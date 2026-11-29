@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { MAX_PHOTO_BYTES } from '@shared/locations'
 import type { PickedPhoto, PickedPhotoData } from '@shared/types'
-import { sniffImage } from './photos'
+import { sniffImage } from '../host/photos'
 
 /** The parts of Electron's dialog.showOpenDialog the picker needs (injectable for tests). */
 export type OpenDialog = (options: {

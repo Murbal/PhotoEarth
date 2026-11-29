@@ -24,6 +24,7 @@ import { useForecastFeed } from './hooks/useForecastFeed'
 import { useShortcuts } from './hooks/useShortcuts'
 import { saveCurrentView } from './lib/locations'
 import { appState, useAppStore } from './store/appStore'
+import { useSheetFront } from './hooks/useSheets'
 
 async function boot(): Promise<void> {
   const api = window.photoearth
@@ -63,10 +64,14 @@ function usePersistence(): void {
       if (engine) settings.lastCamera = engine.currentView()
       window.photoearth.settings.flush(settings)
     }
+    // iOS suspends (and may then end) a backgrounded app without unloading the page.
+    const hidden = () => document.visibilityState === 'hidden' && flush()
     window.addEventListener('beforeunload', flush)
+    document.addEventListener('visibilitychange', hidden)
     return () => {
       unsubscribe()
       window.removeEventListener('beforeunload', flush)
+      document.removeEventListener('visibilitychange', hidden)
     }
   }, [])
 }
@@ -180,6 +185,7 @@ export function App() {
   useShortcuts()
   useForecastFeed()
   useOverlayLayout(overlayRef, stackRef, topRef)
+  useSheetFront()
 
   if (bootError) {
     return (

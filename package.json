@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "build:ios": "vite build --config vite.ios.config.ts",
     "preview": "electron-vite preview",
     "start": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -22,6 +23,7 @@
     "package:win": "npm run build && node scripts/package-win.mjs",
     "package:linux": "npm run build && electron-builder --linux",
     "package:mac": "npm run build && electron-builder --mac --arm64",
+    "ios": "node scripts/ios.mjs",
     "build:test": "cross-env VITE_PHOTOEARTH_TEST=1 electron-vite build"
   },
   "devDependencies": {

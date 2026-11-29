@@ -21,6 +21,7 @@ import {
 import { compassPoint } from '../lib/units'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
+import { useSheet } from '../hooks/useSheets'
 
 function useViewportSize(): { width: number; height: number } {
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
@@ -145,6 +146,7 @@ function NumberField({
 
 /** Lens controls and the readout, in the bottom stack while viewfinder mode is on. */
 export function ViewfinderPanel() {
+  const sheet = useSheet('viewfinder')
   const on = useAppStore((s) => s.viewfinder)
   const settings = useAppStore((s) => s.settings.viewfinder)
   const showCore = useAppStore((s) => s.settings.showMilkyWayIndicator)
@@ -167,7 +169,7 @@ export function ViewfinderPanel() {
       : null
 
   return (
-    <div className="panel viewfinder-panel" role="region" aria-label="Viewfinder">
+    <div {...sheet} className="panel viewfinder-panel" role="region" aria-label="Viewfinder">
       <div className="vf-header">
         <Icon name="viewfinder" size={18} style={{ color: 'var(--accent)', flex: 'none' }} />
         <div className="vf-readout">

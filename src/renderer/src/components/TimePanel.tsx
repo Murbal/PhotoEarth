@@ -42,6 +42,7 @@ import { CloudLanes, ForecastSection, useViewForecast } from './Forecast'
 import { Icon } from './Icon'
 import { MoonDisc } from './MoonDisc'
 import { TrackSlider, type SliderMarker } from './Slider'
+import { useSheet } from '../hooks/useSheets'
 
 /** Slider shading for each sky band. */
 const BAND_COLORS: Record<SkyBand, string> = {
@@ -174,6 +175,7 @@ const MONTH_STARTS = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335]
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
 
 export function TimePanel() {
+  const sheet = useSheet('time')
   const open = useAppStore((s) => s.panels.time)
   const sim = useAppStore((s) => s.sim)
   const sun = useAppStore((s) => s.sun)
@@ -291,7 +293,7 @@ export function TimePanel() {
   const simulated = settings.lighting === 'sun'
 
   return (
-    <div className="panel time-panel">
+    <div {...sheet} className="panel time-panel">
       <div className="time-header">
         <div className="time-big mono">{formatClock(sim.minutes)}</div>
         <div className="time-title">

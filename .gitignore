@@ -9,3 +9,9 @@ test-results/
 .env
 .env.*
 *.tsbuildinfo
+
+# iOS: web content built by `npm run build:ios`, Xcode build output
+ios/PhotoEarth/www/
+ios/build/
+ios/*.xcodeproj/xcuserdata/
+ios/*.xcodeproj/project.xcworkspace/xcuserdata/

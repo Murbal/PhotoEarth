@@ -20,6 +20,7 @@ import type { CameraView, NavigationSettings } from '@shared/types'
 import { LockedMouse } from '../lib/lockedMouse'
 import { MovementSpeed } from './MovementSpeed'
 import { cameraTarget, clamp, pickSurface, pickSurfaceCpu, raycastSurface, surfaceHeight, toDeg, toRad } from './util'
+import { TouchGestures, type GestureEvent, type GestureInertia, type GestureMode } from './TouchGestures'
 import { GESTURE_GAP_MS, WheelClassifier } from './WheelInput'
 
 /** Standing eye height for eye-level mode, meters. */
@@ -60,6 +61,15 @@ const MAX_PAN_STEP = 0.25
 /** Trackpad orbiting can't tilt the view above this pitch (the camera would sink below the pivot). */
 const MAX_ORBIT_TILT = CesiumMath.toRadians(-1)
 
+/** Double-tap-and-drag zoom: log of the distance factor per pixel dragged (down zooms in). */
+const TOUCH_ZOOM_RATE = 0.009
+/** Two-finger tap: zoom out by this factor. */
+const TWO_FINGER_TAP_ZOOM = 2.5
+/** Stands in for a pointer id while a touch gesture follows the terrain. */
+const TOUCH_FOLLOW = -2
+/** Touch flings slow down over about this long (seconds) at full inertia. */
+const TOUCH_INERTIA_TAU = 0.45
+
 const MOVEMENT_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 
 export interface CameraCallbacks {
@@ -69,6 +79,12 @@ export interface CameraCallbacks {
   onUserInput: () => void
   /** Return false to ignore keyboard movement (e.g. while a dialog has focus). */
   keyboardEnabled: () => boolean
+  /** Touch: a tap on the map (canvas pixels), like a click. */
+  onTap: (position: Cartesian2) => void
+  /** Touch: a second tap began right after a tap; drop what the first one started. */
+  onTapCancel: () => void
+  /** Touch: a double tap, like a double-click. */
+  onDoubleTap: (position: Cartesian2) => void
   /** Precise ground height (ellipsoidal) at a location, from the active surface source. */
   sampleGround: (longitude: number, latitude: number) => Promise<number | undefined>
 }
@@ -98,7 +114,8 @@ const scratchQuat = new Quaternion()
 /**
  * Navigation: Cesium's ScreenSpaceCameraController handles grab-pan, orbit and
  * cursor-anchored zoom (remapped to the Orbit scheme); this class adds heading rotation around
- * the cursor point, keyboard / fly mode, eye-level mode, ground clearance and smooth resets.
+ * the cursor point, trackpad and touch gestures (TouchGestures), keyboard / fly mode, eye-level
+ * mode, ground clearance and smooth resets.
  */
 export class CameraController {
   private readonly keys = new Set<string>()
@@ -148,6 +165,15 @@ export class CameraController {
    * (null over the sky), where the cursor was, and the time of its last event.
    */
   private touchpad: { anchor: Cartesian3 | null; x: number; y: number; time: number } | null = null
+  private readonly touch = new TouchGestures()
+  /** Touch pointers that started on the map (all of them, even a third finger TouchGestures ignores). */
+  private readonly touchIds = new Set<number>()
+  /** The touch gesture in progress: its mode and the surface point grabbed when it began (null over the sky). */
+  private touchGesture: { mode: GestureMode; anchor: Cartesian3 | null; pivot: Cartesian3 } | null = null
+  private touchFling: (GestureInertia & { mode: GestureMode; anchor: Cartesian3 | null; pivot: Cartesian3 }) | null = null
+  private touchFlingRaf: number | null = null
+  /** When the last touch pointer event came (to drop the dblclick WebKit may synthesize). */
+  private lastTouchAt = Number.NEGATIVE_INFINITY
   private readonly disposers: Array<() => void> = []
 
   constructor(
@@ -158,8 +184,8 @@ export class CameraController {
     // Orbit scheme. LEFT_DRAG on the globe in 3D keeps the grabbed point under the cursor.
     c.rotateEventTypes = CameraEventType.LEFT_DRAG
     c.tiltEventTypes = [CameraEventType.RIGHT_DRAG, { eventType: CameraEventType.LEFT_DRAG, modifier: KeyboardEventModifier.CTRL }]
-    // Chromium reports trackpad pinch as ctrl+wheel.
-    c.zoomEventTypes = [CameraEventType.WHEEL, CameraEventType.PINCH, { eventType: CameraEventType.WHEEL, modifier: KeyboardEventModifier.CTRL }]
+    // Chromium reports trackpad pinch as ctrl+wheel. Touch never reaches Cesium (onTouchPointer).
+    c.zoomEventTypes = [CameraEventType.WHEEL, { eventType: CameraEventType.WHEEL, modifier: KeyboardEventModifier.CTRL }]
     c.translateEventTypes = []
     c.lookEventTypes = []
     c.enableCollisionDetection = true
@@ -210,6 +236,14 @@ export class CameraController {
     this.listen(window, 'keydown', (e) => this.onKey(e, true))
     this.listen(window, 'keyup', (e) => this.onKey(e, false))
     this.listen(window, 'blur', () => this.keys.clear())
+    // Touch first, on the window in the capture phase: touch pointers on the map are taken away
+    // from Cesium's camera controller (and the mouse handling below) and go to TouchGestures.
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) {
+      this.listen(window, type, (e) => this.onTouchPointer(e))
+    }
+    this.listen(window, 'dblclick', (e) => {
+      if (e.target === canvas && performance.now() - this.lastTouchAt < 1000) e.stopPropagation()
+    })
     this.listen(canvas, 'pointerdown', (e) => this.onPointerDown(e))
     this.listen(window, 'pointermove', (e) => this.onPointerMove(e))
     this.listen(window, 'pointerup', (e) => this.onPointerUp(e))
@@ -217,6 +251,8 @@ export class CameraController {
     // wheel zoom on the canvas. Window wheel listeners are passive unless told otherwise.
     this.listen(window, 'wheel', (e) => this.onWheel(e), false)
     this.listen(canvas, 'mousemove', (e) => {
+      // Not the mouse WebKit emulates after a tap: on touch, eye level stands at the center.
+      if (performance.now() - this.lastTouchAt < 1000) return
       this.mouse = { x: e.offsetX, y: e.offsetY }
     })
     this.listen(canvas, 'mouseleave', () => {
@@ -232,11 +268,13 @@ export class CameraController {
 
   destroy(): void {
     this.disposers.forEach((d) => d())
+    this.stopTouchFling()
     if (this.raf !== null) cancelAnimationFrame(this.raf)
     if (this.fovRaf !== null) cancelAnimationFrame(this.fovRaf)
   }
 
   private userInput({ exitEyeLevel = false, keepFollow = false } = {}): void {
+    this.stopTouchFling()
     this.scene.camera.cancelFlight()
     this.animationToken++
     if (!keepFollow) this.endFollow()
@@ -324,6 +362,188 @@ export class CameraController {
     this.headingDrag = null
     if (Math.abs(this.headingVelocity) > 1e-4 && this.settings.inertia > 0) this.startLoop()
     else this.headingVelocity = 0
+  }
+
+  // ───────────────────────────── touch ─────────────────────────────
+
+  /**
+   * Touch pointers on the map go to TouchGestures instead of Cesium's camera controller, whose
+   * touch handling mixes pinch zoom with tilt and twist, and to the Engine's tap handling.
+   */
+  private onTouchPointer(e: PointerEvent): void {
+    if (e.pointerType !== 'touch') return
+    const canvas = this.scene.canvas
+    if (e.type === 'pointerdown') {
+      if (e.target !== canvas) return
+      this.touchIds.add(e.pointerId)
+    } else if (!this.touchIds.has(e.pointerId)) {
+      return
+    }
+    if (e.type === 'pointerup' || e.type === 'pointercancel') this.touchIds.delete(e.pointerId)
+    e.stopPropagation()
+    this.lastTouchAt = performance.now()
+    this.mouse = null
+    if (this.flyMode) return
+    const rect = canvas.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    const id = e.pointerId
+    const events =
+      e.type === 'pointerdown'
+        ? this.touch.down(id, x, y, e.timeStamp)
+        : e.type === 'pointermove'
+          ? this.touch.move(id, x, y, e.timeStamp)
+          : e.type === 'pointerup'
+            ? this.touch.up(id, x, y, e.timeStamp)
+            : this.touch.cancel(id)
+    for (const g of events) this.onGesture(g)
+  }
+
+  private onGesture(g: GestureEvent): void {
+    switch (g.type) {
+      case 'touch':
+        this.userInput()
+        this.headingVelocity = 0
+        return
+      case 'tap':
+        this.callbacks.onTap(new Cartesian2(g.x, g.y))
+        return
+      case 'tapCancel':
+        this.callbacks.onTapCancel()
+        return
+      case 'doubleTap':
+        this.callbacks.onDoubleTap(new Cartesian2(g.x, g.y))
+        return
+      case 'twoFingerTap':
+        void this.zoomBy(TWO_FINGER_TAP_ZOOM)
+        return
+      case 'begin':
+        this.beginTouch(g.mode, g.x, g.y)
+        return
+      case 'end':
+        this.endTouch(g.mode, g.inertia)
+        return
+    }
+    const gesture = this.touchGesture
+    if (!gesture) return
+    const cam = this.scene.camera
+    if (!Matrix4.equals(cam.transform, Matrix4.IDENTITY)) cam.lookAtTransform(Matrix4.IDENTITY)
+    switch (g.type) {
+      case 'pan':
+        // At eye level the view turns in place, following the finger like a panorama.
+        if (this.eyeLevel) this.lookBy(g.x0 - g.x, g.y0 - g.y)
+        else this.panBy(g.x, g.y, g.x0 - g.x, g.y0 - g.y, gesture.anchor)
+        break
+      case 'pinch':
+        this.touchPinch(g.x, g.y, g.x0 - g.x, g.y0 - g.y, g.scale, g.rotation, gesture.anchor)
+        break
+      case 'tilt':
+        // Fingers up tilt toward the horizon (at eye level: look up).
+        if (this.eyeLevel) this.lookBy(0, g.dy)
+        else this.orbitBy(0, -g.dy, gesture.pivot)
+        break
+      case 'zoomDrag':
+        this.zoomToward(gesture.pivot, Math.exp(-g.dy * TOUCH_ZOOM_RATE))
+        break
+    }
+  }
+
+  private beginTouch(mode: GestureMode, x: number, y: number): void {
+    // Pinching at eye level backs out of it, like the mouse wheel.
+    this.userInput({ exitEyeLevel: mode === 'pinch' || mode === 'zoomDrag' })
+    const anchor = pickSurfaceCpu(this.scene, x, y) ?? null
+    // Tilting pivots on the point at the screen center, zooming on the point under the finger.
+    const pivot = mode === 'tilt' || !anchor ? cameraTarget(this.scene, true) : anchor
+    this.touchGesture = { mode, anchor, pivot }
+    // Panning keeps the height above ground, like a left-drag.
+    if (!this.eyeLevel && (mode === 'pan' || mode === 'pinch')) {
+      this.startFollow()
+      this.followPointer = TOUCH_FOLLOW
+    }
+  }
+
+  private endTouch(mode: GestureMode, inertia: GestureInertia | null): void {
+    const gesture = this.touchGesture
+    this.touchGesture = null
+    if (this.followPointer === TOUCH_FOLLOW) this.followPointer = null
+    if (!gesture || !inertia || this.settings.inertia <= 0 || (mode !== 'pan' && mode !== 'pinch')) return
+    if (Math.hypot(inertia.vx, inertia.vy) < 60 && Math.abs(inertia.vScale) < 0.3 && Math.abs(inertia.vRotation) < 0.3) return
+    this.touchFling = { ...inertia, mode, anchor: gesture.anchor, pivot: gesture.pivot }
+    if (mode === 'pinch' && this.followAgl === null && !this.eyeLevel) this.startFollow()
+    let last = performance.now()
+    const step = (now: number) => {
+      const dt = Math.min(MAX_TICK_SECONDS, (now - last) / 1000)
+      last = now
+      this.touchFlingRaf = this.touchFlingStep(dt) ? requestAnimationFrame(step) : null
+      if (this.touchFlingRaf === null) this.touchFling = null
+    }
+    this.touchFlingRaf = requestAnimationFrame(step)
+  }
+
+  private stopTouchFling(): void {
+    if (this.touchFlingRaf !== null) cancelAnimationFrame(this.touchFlingRaf)
+    this.touchFlingRaf = null
+    this.touchFling = null
+  }
+
+  /** One frame of a touch fling: the content keeps flowing through where the fingers lifted. */
+  private touchFlingStep(dt: number): boolean {
+    const f = this.touchFling
+    if (!f) return false
+    const cam = this.scene.camera
+    if (!Matrix4.equals(cam.transform, Matrix4.IDENTITY)) cam.lookAtTransform(Matrix4.IDENTITY)
+    const dx = f.vx * dt
+    const dy = f.vy * dt
+    if (f.mode === 'pan') {
+      if (this.eyeLevel) this.lookBy(-dx, -dy)
+      else this.panBy(f.x + dx, f.y + dy, -dx, -dy, f.anchor)
+    } else {
+      this.touchPinch(f.x + dx, f.y + dy, -dx, -dy, Math.exp(f.vScale * dt), f.vRotation * dt, f.anchor)
+    }
+    const tau = (TOUCH_INERTIA_TAU * clamp(this.settings.inertia, 0, 0.95)) / 0.8
+    const decay = Math.exp(-dt / Math.max(0.01, tau))
+    f.vx *= decay
+    f.vy *= decay
+    f.vRotation *= decay
+    // A zoom fling dies down quicker: drifting on toward the ground is unsettling.
+    f.vScale *= decay * decay
+    return Math.hypot(f.vx, f.vy) > 8 || Math.abs(f.vScale) > 0.02 || Math.abs(f.vRotation) > 0.02
+  }
+
+  /**
+   * Two fingers: the grabbed point follows their centroid (now at x, y, moved by dx, dy as in
+   * panBy), zooms by the change in spread and turns with their twist, all around that point.
+   */
+  private touchPinch(x: number, y: number, dx: number, dy: number, scale: number, rotation: number, anchor: Cartesian3 | null): void {
+    if (dx !== 0 || dy !== 0) this.panBy(x, y, dx, dy, anchor)
+    const target = this.grabbedPoint(x, y, anchor)
+    if (rotation !== 0) {
+      // Over the sky there is no point to turn around: turn in place.
+      this.rotateAroundUp(target ?? Cartesian3.clone(this.scene.camera.positionWC), rotation)
+    }
+    if (scale !== 1) {
+      const point = target ?? this.skyPoint(x, y)
+      if (point) this.zoomToward(point, 1 / scale)
+      // Zooming changes the height on purpose: follow the ground at the new one.
+      if (this.followAgl !== null) this.followAgl = Number.NaN
+    }
+  }
+
+  /** Where the ray through (x, y) meets the sphere through the grabbed point (the point panBy keeps under the fingers). */
+  private grabbedPoint(x: number, y: number, anchor: Cartesian3 | null): Cartesian3 | undefined {
+    if (!anchor) return undefined
+    const ray = this.scene.camera.getPickRay(new Cartesian2(x, y))
+    const t = ray && IntersectionTests.raySphere(ray, new BoundingSphere(Cartesian3.ZERO, Cartesian3.magnitude(anchor)))
+    return ray && t && t.start > 0 ? Ray.getPoint(ray, t.start) : undefined
+  }
+
+  /** Over the sky: a point along the ray through (x, y), as far as the camera is above the ground. */
+  private skyPoint(x: number, y: number): Cartesian3 | undefined {
+    const cam = this.scene.camera
+    const ray = cam.getPickRay(new Cartesian2(x, y))
+    if (!ray) return undefined
+    const c = Cartographic.fromCartesian(cam.positionWC)
+    return Ray.getPoint(ray, Math.max(50, c.height - (this.scene.globeHeight ?? 0)))
   }
 
   // ───────────────────────────── wheel / trackpad ─────────────────────────────
@@ -430,15 +650,13 @@ export class CameraController {
 
   /** Pinch: zoom toward the grabbed point (or along the ray to the cursor over the sky). */
   private pinchZoom(x: number, y: number, delta: number, anchor: Cartesian3 | null): void {
+    const target = anchor ?? this.skyPoint(x, y)
+    if (target) this.zoomToward(target, Math.exp(clamp(delta * PINCH_RATE, -0.5, 0.5)))
+  }
+
+  /** Moves the camera toward (factor < 1) or away from `target`, which stays where it is on screen. */
+  private zoomToward(target: Cartesian3, factor: number): void {
     const cam = this.scene.camera
-    const factor = Math.exp(clamp(delta * PINCH_RATE, -0.5, 0.5))
-    let target = anchor
-    if (!target) {
-      const ray = cam.getPickRay(new Cartesian2(x, y))
-      if (!ray) return
-      const c = Cartographic.fromCartesian(cam.positionWC)
-      target = Ray.getPoint(ray, Math.max(50, c.height - (this.scene.globeHeight ?? 0)))
-    }
     const offset = Cartesian3.subtract(cam.positionWC, target, new Cartesian3())
     const distance = Cartesian3.magnitude(offset)
     if (distance === 0) return

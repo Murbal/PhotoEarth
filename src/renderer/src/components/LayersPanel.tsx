@@ -3,9 +3,11 @@ import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
 import { LightPollutionSection } from './LightPollution'
 import { ViewshedSection } from './ViewshedPanel'
+import { useSheet } from '../hooks/useSheets'
 
 /** Map layers and terrain tools: vertical exaggeration, viewshed and light pollution. */
 export function LayersPanel() {
+  const sheet = useSheet('layers')
   const open = useAppStore((s) => s.panels.layers)
   const exaggeration = useAppStore((s) => s.settings.verticalExaggeration)
   const patch = useAppStore((s) => s.patchSettings)
@@ -13,7 +15,7 @@ export function LayersPanel() {
   if (!open) return null
 
   return (
-    <div className="panel side-panel right">
+    <div {...sheet} className="panel side-panel right">
       <div className="panel-header">
         Layers <span className="spacer" />
         <button className="icon-btn small" title="Close" onClick={() => togglePanel('layers', false)}>

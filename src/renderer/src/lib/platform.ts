@@ -1,12 +1,19 @@
-// Platform-specific shortcut handling and labels. macOS uses ⌘ where other platforms use Ctrl.
+// Platform-specific shortcut handling and labels. macOS and iOS use ⌘ where other platforms use Ctrl.
 
 function detectMac(): boolean {
   if (typeof navigator === 'undefined') return false
   const uaPlatform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
-  return /mac/i.test(uaPlatform || navigator.platform || navigator.userAgent)
+  // iPhone and iPad keyboards use ⌘ too.
+  return /mac|iphone|ipad|ipod/i.test(uaPlatform || navigator.platform || navigator.userAgent)
 }
 
 export const isMac = detectMac()
+
+/**
+ * A touch screen with no mouse or trackpad (an iPhone, an iPad without one): hints say "tap"
+ * and leave out keyboard shortcuts.
+ */
+export const isTouchOnly = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches
 
 /** The platform's primary shortcut modifier is held (⌘ on macOS, Ctrl elsewhere). */
 export function hasPrimaryModifier(e: { ctrlKey: boolean; metaKey: boolean }, mac = isMac): boolean {

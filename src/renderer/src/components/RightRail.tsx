@@ -1,9 +1,10 @@
 import { useRef } from 'react'
 import { runCommand } from '../commands'
 import { getEngine } from '../engine/instance'
-import { shortcutLabel } from '../lib/platform'
+import { isTouchOnly, shortcutLabel } from '../lib/platform'
+import { bringSheetForward, useCompactLayout } from '../hooks/useSheets'
 import { haversine } from '../lib/profile'
-import { useAppStore } from '../store/appStore'
+import { useAppStore, type Sheet } from '../store/appStore'
 import { Icon, type IconName } from './Icon'
 
 /** A rail button whose name and shortcut appear beside it at once on hover or focus. */
@@ -14,6 +15,7 @@ function RailButton({
   active,
   pressed,
   small,
+  sheet,
   onClick
 }: {
   icon: IconName
@@ -23,6 +25,8 @@ function RailButton({
   /** For toggles: exposes the on/off state. */
   pressed?: boolean
   small?: boolean
+  /** The panel this button opens: on a phone, when it is open behind another, a tap brings it forward. */
+  sheet?: Sheet
   onClick: () => void
 }) {
   return (
@@ -31,7 +35,9 @@ function RailButton({
       aria-label={label}
       aria-keyshortcuts={keys}
       aria-pressed={pressed}
-      onClick={onClick}
+      onClick={() => {
+        if (!sheet || !bringSheetForward(sheet)) onClick()
+      }}
     >
       <Icon name={icon} size={small ? 16 : 18} />
       <Tip label={label} keys={keys} />
@@ -171,17 +177,26 @@ export function RightRail() {
   const lightPollution = useAppStore((s) => s.settings.lightPollution.enabled)
   const viewfinder = useAppStore((s) => s.viewfinder)
   const patchSettings = useAppStore((s) => s.patchSettings)
+  // Phones: the tools sit in a bar at the bottom; settings and help move up beside the search.
+  const compact = useCompactLayout()
+  const appButtons = (
+    <>
+      <RailButton icon="settings" label="Settings" keys={shortcutLabel('Mod+,')} onClick={() => set({ settingsOpen: true })} />
+      <RailButton icon="help" label="Controls & shortcuts" keys="?" onClick={() => set({ shortcutsOpen: true })} />
+    </>
+  )
 
   return (
     <div className="right-rail">
       <div className="panel toolbar" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-        <RailButton icon="sun" label="Time & sun" keys="T" active={panels.time} pressed={panels.time} onClick={() => togglePanel('time')} />
+        <RailButton icon="sun" label="Time & sun" keys="T" active={panels.time} pressed={panels.time} sheet="time" onClick={() => togglePanel('time')} />
         <RailButton
           icon="layers"
           label="Layers: light pollution, viewshed, exaggeration"
           keys="L"
           active={panels.layers}
           pressed={panels.layers}
+          sheet="layers"
           onClick={() => togglePanel('layers')}
         />
         <RailButton
@@ -190,6 +205,7 @@ export function RightRail() {
           keys="P"
           active={profileOn}
           pressed={profileOn}
+          sheet="profile"
           onClick={() => {
             const e = getEngine()
             if (!e) return
@@ -203,6 +219,7 @@ export function RightRail() {
           keys="H"
           active={horizonOpen}
           pressed={horizonOpen}
+          sheet="horizon"
           onClick={() => getEngine()?.toggleHorizon()}
         />
         <RailButton
@@ -211,6 +228,7 @@ export function RightRail() {
           keys={shortcutLabel('Shift+V')}
           active={viewshedOpen}
           pressed={viewshedOpen}
+          sheet="viewshed"
           onClick={() => getEngine()?.toggleViewshed()}
         />
         <RailButton
@@ -219,6 +237,7 @@ export function RightRail() {
           keys="X"
           active={alignmentOpen}
           pressed={alignmentOpen}
+          sheet="alignment"
           onClick={() => getEngine()?.toggleAlignment()}
         />
         <RailButton
@@ -227,6 +246,7 @@ export function RightRail() {
           keys="V"
           active={viewfinder}
           pressed={viewfinder}
+          sheet="viewfinder"
           onClick={() => set({ viewfinder: !viewfinder })}
         />
         <RailButton
@@ -245,11 +265,25 @@ export function RightRail() {
           pressed={lightPollution}
           onClick={() => runCommand('toggle-light-pollution')}
         />
-        <RailButton icon="bookmark" label="Saved locations" active={panels.bookmarks} pressed={panels.bookmarks} onClick={() => togglePanel('bookmarks')} />
-        <div className="divider" />
-        <RailButton icon="settings" label="Settings" keys={shortcutLabel('Mod+,')} onClick={() => set({ settingsOpen: true })} />
-        <RailButton icon="help" label="Controls & shortcuts" keys="?" onClick={() => set({ shortcutsOpen: true })} />
+        <RailButton
+          icon="bookmark"
+          label="Saved locations"
+          active={panels.bookmarks}
+          pressed={panels.bookmarks}
+          sheet="bookmarks"
+          onClick={() => togglePanel('bookmarks')} />
+        {!compact && (
+          <>
+            <div className="divider" />
+            {appButtons}
+          </>
+        )}
       </div>
+      {compact && (
+        <div className="panel toolbar rail-corner" role="toolbar" aria-label="App">
+          {appButtons}
+        </div>
+      )}
 
       <div className="nav-widgets" role="toolbar" aria-label="Camera" aria-orientation="vertical">
         <Compass />
@@ -259,7 +293,11 @@ export function RightRail() {
             small
             icon="person"
             label={
-              eyeLevel && !pinElsewhere ? 'Leave eye level' : pin ? 'Eye level at the pin (1.7 m)' : 'Eye level at cursor (1.7 m)'
+              eyeLevel && !pinElsewhere ? 'Leave eye level' : pin
+                  ? 'Eye level at the pin (1.7 m)'
+                  : isTouchOnly
+                    ? 'Eye level at the center (1.7 m)'
+                    : 'Eye level at cursor (1.7 m)'
             }
             keys="G"
             active={eyeLevel}

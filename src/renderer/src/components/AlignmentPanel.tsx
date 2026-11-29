@@ -16,6 +16,7 @@ import { compassPoint, FEET_PER_METER, formatDistance, formatElevation } from '.
 import { appState, useAppStore, type AlignmentRangePreset } from '../store/appStore'
 import { Icon } from './Icon'
 import { MoonDisc } from './MoonDisc'
+import { useSheet } from '../hooks/useSheets'
 
 const RANGE_DAYS: Record<Exclude<AlignmentRangePreset, 'custom'>, number> = {
   '30d': 30,
@@ -75,6 +76,7 @@ export function AlignmentPanel() {
 }
 
 function AlignmentPanelBody() {
+  const sheet = useSheet('alignment')
   const state = useAppStore((s) => s.alignment)
   const layersOpen = useAppStore((s) => s.panels.layers)
   const units = useAppStore((s) => s.settings.units)
@@ -184,6 +186,7 @@ function AlignmentPanelBody() {
 
   return (
     <div
+      {...sheet}
       className={`panel side-panel right alignment-panel ${layersOpen ? 'shifted' : ''}`}
       role="region"
       aria-label="Shot alignment planner"

@@ -1,5 +1,6 @@
 import { getEngine } from '../engine/instance'
 import { formatLatLon } from '@shared/coords'
+import { isTouchOnly } from '../lib/platform'
 import { formatClock, formatDuration, formatShortDate, utcToZoned } from '../lib/time'
 import { formatElevation, formatPointForClipboard } from '../lib/units'
 import { appState, useAppStore, type SpotSunInfo } from '../store/appStore'
@@ -29,30 +30,39 @@ export function StatusChips() {
         </span>
       )}
       {lighting === 'flat' && <span className="panel chip">Flat lighting</span>}
-      {eyeLevel && !flyMode && <span className="panel chip">Eye level · 1.7 m — drag to look around, WASD to walk</span>}
+      {eyeLevel && !flyMode && (
+        <span className="panel chip">Eye level · 1.7 m — drag to look around, {isTouchOnly ? 'pinch to leave' : 'WASD to walk'}</span>
+      )}
       {flyMode && <span className="panel chip">Fly mode — WASD move · Q/E down/up · mouse look · Esc exit</span>}
       {profileDrawing && (
         <span className="panel chip" role="status">
-          {profilePoints === 0
-            ? 'Elevation profile: click the map to set the start point · Esc cancel'
-            : profilePoints === 1
-              ? 'Start point set: click a second point · Backspace undo · Esc cancel'
-              : 'Click to add points · Enter or double-click to finish · Backspace undo'}
+          {isTouchOnly
+            ? profilePoints === 0
+              ? 'Elevation profile: tap the map to set the start point'
+              : profilePoints === 1
+                ? 'Start point set: tap a second point'
+                : 'Tap to add points · double-tap to finish'
+            : profilePoints === 0
+              ? 'Elevation profile: click the map to set the start point · Esc cancel'
+              : profilePoints === 1
+                ? 'Start point set: click a second point · Backspace undo · Esc cancel'
+                : 'Click to add points · Enter or double-click to finish · Backspace undo'}
         </span>
       )}
       {alignPick && !profileDrawing && (
         <span className="panel chip" role="status">
-          <Icon name="alignment" size={14} /> Shot alignment: click the map to place the {alignPick === 'camera' ? 'Camera' : 'Subject'} pin · Esc cancel
+          <Icon name="alignment" size={14} /> Shot alignment: {isTouchOnly ? 'tap' : 'click'} the map to place the {alignPick === 'camera' ? 'Camera' : 'Subject'} pin
+          {isTouchOnly ? '' : ' · Esc cancel'}
         </span>
       )}
       {horizonOpen && !profileDrawing && !alignPick && !viewshedPicking && (
         <span className="panel chip" role="status">
-          Horizon: click the map to move the observer · H or Esc closes
+          {isTouchOnly ? 'Horizon: tap the map to move the observer' : 'Horizon: click the map to move the observer · H or Esc closes'}
         </span>
       )}
       {viewshedPicking && !profileDrawing && !alignPick && (
         <span className="panel chip" role="status">
-          <Icon name="viewshed" size={14} style={{ color: 'var(--ok)' }} /> Viewshed: click a point on the map to set target · Esc cancels
+          <Icon name="viewshed" size={14} style={{ color: 'var(--ok)' }} /> Viewshed: {isTouchOnly ? 'tap a point on the map to set target' : 'click a point on the map to set target · Esc cancels'}
           <button
             className="icon-btn small"
             style={{ width: 22, height: 22 }}

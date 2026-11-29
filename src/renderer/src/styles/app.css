@@ -2031,6 +2031,18 @@ input[type='color'] {
   padding: 4px 0;
 }
 
+/* Gestures read as words, not key caps. */
+.shortcut-row .kbd.gesture {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+
 .onboarding {
   width: min(600px, calc(100% - 32px));
   background: var(--panel-solid);

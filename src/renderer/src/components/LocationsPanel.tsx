@@ -22,6 +22,7 @@ import { shortcutLabel } from '../lib/platform'
 import { formatClock, formatShortDate, utcToZoned } from '../lib/time'
 import { useAppStore, appState } from '../store/appStore'
 import { Icon } from './Icon'
+import { useSheet } from '../hooks/useSheets'
 
 const STATUS_LABEL: Record<LocationStatus, string> = { 'to-visit': 'To visit', visited: 'Visited' }
 
@@ -33,12 +34,13 @@ function savedTime(b: Bookmark): string | null {
 
 /** Saved scouting locations: the list with its filters, or one location's editor. */
 export function LocationsPanel() {
+  const sheet = useSheet('bookmarks')
   const open = useAppStore((s) => s.panels.bookmarks)
   const active = useAppStore((s) => s.bookmarks.find((b) => b.id === s.activeLocation) ?? null)
   const togglePanel = useAppStore((s) => s.togglePanel)
   if (!open) return null
   return (
-    <div className="panel side-panel left locations-panel" role="region" aria-label="Saved locations">
+    <div {...sheet} className="panel side-panel left locations-panel" role="region" aria-label="Saved locations">
       {active ? (
         <LocationEditor key={active.id} location={active} />
       ) : (

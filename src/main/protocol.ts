@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, join, normalize, sep } from 'node:path'
 import { protocol } from 'electron'
 import { PHOTO_HOST, PHOTO_SCHEME } from '@shared/locations'
-import { PHOTO_MIME, sniffImage, type PhotoStore } from './photos'
+import { PHOTO_MIME, sniffImage, type PhotoStore } from '../host/photos'
 import { APP_HOST, APP_SCHEME, contentSecurityPolicy } from './security'
 
 const MIME: Record<string, string> = {

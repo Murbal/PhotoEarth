@@ -111,8 +111,15 @@ export function KeyFields({
           <a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noreferrer">
             Places API (New)
           </a>
-          . Tile requests carry the key, so restrict it <em>by API</em> to those two. If you restrict by HTTP referrer
-          instead, allow <span className="mono">{referer}*</span>.
+          . Tile requests carry the key, so restrict it <em>by API</em> to those two.
+          {referer ? (
+            <>
+              {' '}
+              If you restrict by HTTP referrer instead, allow <span className="mono">{referer}*</span>.
+            </>
+          ) : (
+            ' An HTTP referrer or app restriction would block the map’s tile requests.'
+          )}
         </div>
       </div>
       <div className="key-field">

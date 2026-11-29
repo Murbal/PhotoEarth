@@ -15,9 +15,12 @@
     "src/main/jsonStore.ts",
     "src/main/photoPicker.ts",
     "src/main/photos.ts",
-    "src/main/shortLinks.ts",
     "src/main/wslGpu.ts",
     "vite/cesium.ts",
-    "tests/unit/**/*"
+    "tests/unit/**/*",
+    "src/main/nodeFs.ts",
+    "src/host/**/*",
+    "src/ios/mirrorFs.ts",
+    "src/ios/native.ts"
   ]
 }

@@ -1,0 +1,377 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		08E42A89FF993864A4DAF56B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FFD2C6DB8ACD946298D2DD4D /* Assets.xcassets */; };
+		11B7EDBDFB9BCE8169EBD6E5 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F914BED28E577E87B77163 /* Keychain.swift */; };
+		1365AEE1C3AF5A3BEA1383DE /* WebViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C75870061087DDC0D5BD642 /* WebViewController.swift */; };
+		27E1FC36A8DD3D77621B9673 /* SchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 473F8B4A0AA1337CFC53D7C1 /* SchemeHandler.swift */; };
+		609010D208206B8DA8357CCF /* HTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 379887940CF4BBF73DD5A01E /* HTTP.swift */; };
+		7E9AB6350C08BCD436B36E78 /* www in Resources */ = {isa = PBXBuildFile; fileRef = 67A5760718C34A271C6540C8 /* www */; };
+		82D7B9EA3EDE1B5BAF57677C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434D213D6A57FABF5F2569E8 /* AppDelegate.swift */; };
+		9E197B8A97E2E09967024926 /* PhotoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC694AC8F1845D2B3422C0AF /* PhotoPicker.swift */; };
+		DE3DA5107788DC484F06AA5C /* DataStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94994E71EB2F4A4BFF7CE59 /* DataStore.swift */; };
+		FF8325AF87BFDD54AC7423B0 /* BackgroundTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33943AA008C491ABC196922 /* BackgroundTask.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		18F914BED28E577E87B77163 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		379887940CF4BBF73DD5A01E /* HTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTP.swift; sourceTree = "<group>"; };
+		434D213D6A57FABF5F2569E8 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		473F8B4A0AA1337CFC53D7C1 /* SchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemeHandler.swift; sourceTree = "<group>"; };
+		67A5760718C34A271C6540C8 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; name = www; path = PhotoEarth/www; sourceTree = SOURCE_ROOT; };
+		9C75870061087DDC0D5BD642 /* WebViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewController.swift; sourceTree = "<group>"; };
+		A33943AA008C491ABC196922 /* BackgroundTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundTask.swift; sourceTree = "<group>"; };
+		D94994E71EB2F4A4BFF7CE59 /* DataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataStore.swift; sourceTree = "<group>"; };
+		DC694AC8F1845D2B3422C0AF /* PhotoPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPicker.swift; sourceTree = "<group>"; };
+		FDD8A8DD6839550F0CE46BD1 /* PhotoEarth.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoEarth.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FFD2C6DB8ACD946298D2DD4D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0A43F132619BFDAE1D1DAA6B /* PhotoEarth */ = {
+			isa = PBXGroup;
+			children = (
+				FFD2C6DB8ACD946298D2DD4D /* Assets.xcassets */,
+				67A5760718C34A271C6540C8 /* www */,
+				EC7D64E90B19FCBF0E0D4BCB /* Sources */,
+			);
+			path = PhotoEarth;
+			sourceTree = "<group>";
+		};
+		895F723447EDDB629B1527C2 = {
+			isa = PBXGroup;
+			children = (
+				0A43F132619BFDAE1D1DAA6B /* PhotoEarth */,
+				AA6C9B314E78AAD4189A2D29 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA6C9B314E78AAD4189A2D29 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FDD8A8DD6839550F0CE46BD1 /* PhotoEarth.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		EC7D64E90B19FCBF0E0D4BCB /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				434D213D6A57FABF5F2569E8 /* AppDelegate.swift */,
+				A33943AA008C491ABC196922 /* BackgroundTask.swift */,
+				D94994E71EB2F4A4BFF7CE59 /* DataStore.swift */,
+				379887940CF4BBF73DD5A01E /* HTTP.swift */,
+				18F914BED28E577E87B77163 /* Keychain.swift */,
+				DC694AC8F1845D2B3422C0AF /* PhotoPicker.swift */,
+				473F8B4A0AA1337CFC53D7C1 /* SchemeHandler.swift */,
+				9C75870061087DDC0D5BD642 /* WebViewController.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0061A17081F8C6EC1FE7D4E4 /* PhotoEarth */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 62806DC478C6281189F12216 /* Build configuration list for PBXNativeTarget "PhotoEarth" */;
+			buildPhases = (
+				F77F27DA5235672D52012F5F /* Check web content */,
+				EFF04DEDD47AF89D479BA6CC /* Sources */,
+				23DE5BB4C5DA2BCA89CC5F52 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PhotoEarth;
+			packageProductDependencies = (
+			);
+			productName = PhotoEarth;
+			productReference = FDD8A8DD6839550F0CE46BD1 /* PhotoEarth.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A862131E2F81C46B51E550B5 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					0061A17081F8C6EC1FE7D4E4 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 05CE0F3A6EE2FB49E003472E /* Build configuration list for PBXProject "PhotoEarth" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 895F723447EDDB629B1527C2;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = AA6C9B314E78AAD4189A2D29 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0061A17081F8C6EC1FE7D4E4 /* PhotoEarth */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		23DE5BB4C5DA2BCA89CC5F52 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				08E42A89FF993864A4DAF56B /* Assets.xcassets in Resources */,
+				7E9AB6350C08BCD436B36E78 /* www in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		F77F27DA5235672D52012F5F /* Check web content */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check web content";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ ! -f \"${SRCROOT}/PhotoEarth/www/index.html\" ]; then\n  echo \"error: ios/PhotoEarth/www is missing. Run 'npm run build:ios' (or 'npm run ios') in the project root first.\"\n  exit 1\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		EFF04DEDD47AF89D479BA6CC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				82D7B9EA3EDE1B5BAF57677C /* AppDelegate.swift in Sources */,
+				FF8325AF87BFDD54AC7423B0 /* BackgroundTask.swift in Sources */,
+				DE3DA5107788DC484F06AA5C /* DataStore.swift in Sources */,
+				609010D208206B8DA8357CCF /* HTTP.swift in Sources */,
+				11B7EDBDFB9BCE8169EBD6E5 /* Keychain.swift in Sources */,
+				9E197B8A97E2E09967024926 /* PhotoPicker.swift in Sources */,
+				27E1FC36A8DD3D77621B9673 /* SchemeHandler.swift in Sources */,
+				1365AEE1C3AF5A3BEA1383DE /* WebViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		6CE45C909DD976BF09D161A5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 57C8Y382VK;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PhotoEarth/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.photoearth.ios;
+				PRODUCT_NAME = PhotoEarth;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AF82216E4E8F7E09F15E961F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		C7F9B2E42853971F72F215D5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 57C8Y382VK;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PhotoEarth/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.photoearth.ios;
+				PRODUCT_NAME = PhotoEarth;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		DACB2F4A5D3BA73BB625B4FF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		05CE0F3A6EE2FB49E003472E /* Build configuration list for PBXProject "PhotoEarth" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DACB2F4A5D3BA73BB625B4FF /* Debug */,
+				AF82216E4E8F7E09F15E961F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		62806DC478C6281189F12216 /* Build configuration list for PBXNativeTarget "PhotoEarth" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6CE45C909DD976BF09D161A5 /* Debug */,
+				C7F9B2E42853971F72F215D5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A862131E2F81C46B51E550B5 /* Project object */;
+}

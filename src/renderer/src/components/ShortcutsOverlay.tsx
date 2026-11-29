@@ -1,8 +1,23 @@
 import { useRef } from 'react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { shortcutLabel } from '../lib/platform'
+import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { Icon } from './Icon'
 import { useAppStore } from '../store/appStore'
+
+const TOUCH: [string, Array<[string, string]>] = [
+  'Touch',
+  [
+    ['Drag', 'Pan (grab the ground)'],
+    ['Pinch', 'Zoom around your fingers'],
+    ['Twist two fingers', 'Rotate the heading'],
+    ['Two fingers up / down', 'Tilt toward the horizon / top-down'],
+    ['Tap', 'Inspect point (coordinates, elevation, sky brightness)'],
+    ['Double-tap', 'Fly closer to the point'],
+    ['Double-tap, then drag', 'Zoom (down: in, up: out)'],
+    ['Two-finger tap', 'Zoom out'],
+    ['Drag at eye level', 'Look around from where you stand (pinch to leave)']
+  ]
+]
 
 const GROUPS: Array<[string, Array<[string, string]>]> = [
   [
@@ -66,6 +81,9 @@ const GROUPS: Array<[string, Array<[string, string]>]> = [
   ]
 ]
 
+/** Touch-only devices get the gestures (and no keys); anything with a touch screen gets them first. */
+const SHOWN = isTouchOnly ? [TOUCH] : typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 ? [TOUCH, ...GROUPS] : GROUPS
+
 export function ShortcutsOverlay() {
   const open = useAppStore((s) => s.shortcutsOpen)
   return open ? <ShortcutsDialog /> : null
@@ -78,22 +96,22 @@ function ShortcutsDialog() {
   const close = () => set({ shortcutsOpen: false })
   return (
     <div className="scrim center" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div ref={dialogRef} tabIndex={-1} className="panel dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" style={{ width: 'min(760px, calc(100% - 32px))' }}>
+      <div ref={dialogRef} tabIndex={-1} className="panel dialog" role="dialog" aria-modal="true" aria-label={isTouchOnly ? 'Touch controls' : 'Keyboard shortcuts'} style={{ width: 'min(760px, calc(100% - 32px))' }}>
         <div className="dialog-header">
-          <h2>Controls & shortcuts</h2>
+          <h2>{isTouchOnly ? 'Touch controls' : 'Controls & shortcuts'}</h2>
           <button className="icon-btn small" title="Close" onClick={close}>
             <Icon name="close" size={14} />
           </button>
         </div>
         <div className="dialog-body">
           <div className="shortcut-grid">
-            {GROUPS.map(([title, rows]) => (
+            {SHOWN.map(([title, rows]) => (
               <div key={title} style={{ display: 'contents' }}>
-                <h3>{title}</h3>
+                {SHOWN.length > 1 && <h3>{title}</h3>}
                 {rows.map(([keys, label]) => (
                   <div key={keys} className="shortcut-row">
                     <span className="muted">{label}</span>
-                    <span className="kbd">{keys}</span>
+                    <span className={title === 'Touch' ? 'kbd gesture' : 'kbd'}>{keys}</span>
                   </div>
                 ))}
               </div>

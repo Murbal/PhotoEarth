@@ -14,6 +14,8 @@
   },
   "include": [
     "src/renderer/src/**/*",
-    "src/shared/**/*"
+    "src/shared/**/*",
+    "src/host/**/*",
+    "src/ios/**/*"
   ]
 }

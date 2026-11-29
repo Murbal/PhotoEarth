@@ -12,10 +12,12 @@
   },
   "include": [
     "electron.vite.config.ts",
+    "vite.ios.config.ts",
     "vite/**/*",
     "vitest.config.ts",
     "src/main/**/*",
     "src/preload/**/*",
-    "src/shared/**/*"
+    "src/shared/**/*",
+    "src/host/**/*"
   ]
 }

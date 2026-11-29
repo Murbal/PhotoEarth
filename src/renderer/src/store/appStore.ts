@@ -114,6 +114,9 @@ export interface MilkyWayInfo extends GalacticCoreState, BodyDay {
 
 export type Panel = 'time' | 'layers' | 'bookmarks'
 
+/** Every tool panel; on a phone they share one sheet, showing one at a time (see useSheets). */
+export type Sheet = Panel | 'alignment' | 'horizon' | 'viewshed' | 'profile' | 'viewfinder'
+
 export interface ProfileState {
   active: boolean
   points: GeoPoint[]
@@ -357,6 +360,8 @@ export interface AppState {
   milkyWay: MilkyWayInfo | null
   banners: Banner[]
   panels: Record<Panel, boolean>
+  /** The open panel shown in the phone layout's sheet (the others stay open behind it). */
+  sheetFront: Sheet | null
   profile: ProfileState
   horizon: HorizonState
   alignment: AlignmentState
@@ -441,6 +446,7 @@ export const useAppStore = create<AppState>()(
     milkyWay: null,
     banners: [],
     panels: { time: false, layers: false, bookmarks: false },
+    sheetFront: null,
     profile: emptyProfile,
     horizon: emptyHorizon,
     alignment: emptyAlignment(todayIn().date),

@@ -42,7 +42,9 @@ function KeysSection() {
         <div className="small muted" style={{ marginBottom: 4 }}>
           {secrets.memoryOnly
             ? `No system keyring (${secrets.backend}): keys are held in memory for this session only.`
-            : 'Keys are encrypted with the operating system’s keyring (Electron safeStorage).'}
+            : secrets.backend === 'keychain'
+              ? 'Keys are stored in the iOS Keychain, on this device only.'
+              : 'Keys are encrypted with the operating system’s keyring (Electron safeStorage).'}
         </div>
       )}
       <KeyFields keys={keys} setKeys={setKeys} result={result} referer={info?.googleReferer ?? ''} />

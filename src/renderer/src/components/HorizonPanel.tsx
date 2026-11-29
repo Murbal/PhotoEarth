@@ -34,6 +34,7 @@ import { lookupTimeZone } from '../lib/timezone'
 import { compassPoint, formatDistance, formatElevation } from '../lib/units'
 import { useAppStore, type HorizonPeak } from '../store/appStore'
 import { Icon } from './Icon'
+import { useSheet } from '../hooks/useSheets'
 
 const HEIGHT = 210
 const PAD = { left: 36, right: 10, top: 8, bottom: 20 }
@@ -95,6 +96,7 @@ export function HorizonPanel() {
 }
 
 function HorizonPanelBody() {
+  const sheet = useSheet('horizon')
   const state = useAppStore((s) => s.horizon)
   const sunUtc = useAppStore((s) => s.sun?.utc ?? null)
   const units = useAppStore((s) => s.settings.units)
@@ -345,7 +347,7 @@ function HorizonPanelBody() {
   const hover = hoverAz !== null && horizon ? hoverInfo(horizon, hoverAz, sky, state.geoid) : null
 
   return (
-    <div className="panel horizon-panel" role="region" aria-label="Horizon panorama">
+    <div {...sheet} className="panel horizon-panel" role="region" aria-label="Horizon panorama">
       <div className="row horizon-head">
         <strong>Horizon</strong>
         {observer && <span className="mono small muted">{formatLatLon(observer.latitude, observer.longitude, coordFormat)}</span>}

@@ -203,6 +203,13 @@ export class Engine {
       onEyeLevelChange: (eyeLevel) => appState().set({ eyeLevel }),
       onUserInput: () => undefined,
       keyboardEnabled: () => !appState().isModalOpen(),
+      // Touch never reaches Cesium's event handler: the camera controller passes taps on.
+      onTap: (position) => this.onClick(position),
+      onTapCancel: () => {
+        if (this.clickTimer !== null) window.clearTimeout(this.clickTimer)
+        this.clickTimer = null
+      },
+      onDoubleTap: (position) => this.onDoubleClick(position),
       sampleGround: (lon, lat) => this.preciseGround(lon, lat)
     })
     this.viewfinder = new Viewfinder(scene, this.camera)

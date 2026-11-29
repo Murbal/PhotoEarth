@@ -13,6 +13,7 @@ import {
 } from '../lib/viewshed'
 import { useAppStore, appState } from '../store/appStore'
 import { Icon } from './Icon'
+import { useSheet } from '../hooks/useSheets'
 
 function formatRadiusLabel(meters: number, units: Units): string {
   if (units === 'imperial') return `${Math.round(meters / 1609.344)} mi`
@@ -76,6 +77,7 @@ function OffsetField({
 
 /** Compact bottom-stack control panel shown while a viewshed overlay is active. */
 export function ViewshedPanel() {
+  const sheet = useSheet('viewshed')
   const state = useAppStore((s) => s.viewshed)
   const settings = useAppStore((s) => s.settings.viewshed)
   const units = useAppStore((s) => s.settings.units)
@@ -94,7 +96,7 @@ export function ViewshedPanel() {
   const area = state.stats ? formatArea(state.stats.visibleAreaM2, units) : null
 
   return (
-    <div className="panel viewshed-panel" role="region" aria-label="Viewshed analysis">
+    <div {...sheet} className="panel viewshed-panel" role="region" aria-label="Viewshed analysis">
       <div className="row vs-head">
         <Icon name="viewshed" size={17} style={{ color: 'var(--ok)', flex: 'none' }} />
         <strong>Viewshed</strong>

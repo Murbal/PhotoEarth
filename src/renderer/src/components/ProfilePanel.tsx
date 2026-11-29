@@ -5,12 +5,14 @@ import { nearestSampleIndex } from '../lib/profile'
 import { FEET_PER_METER, formatDistance, formatElevation } from '../lib/units'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
+import { useSheet } from '../hooks/useSheets'
 
 const W = 820
 const H = 150
 const PAD = { left: 52, right: 12, top: 10, bottom: 22 }
 
 export function ProfilePanel() {
+  const sheet = useSheet('profile')
   const profile = useAppStore((s) => s.profile)
   const units = useAppStore((s) => s.settings.units)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -62,7 +64,7 @@ export function ProfilePanel() {
   }
 
   return (
-    <div className="panel profile-panel">
+    <div {...sheet} className="panel profile-panel">
       <div className="row">
         <strong>Elevation profile</strong>
         {savedName && <span className="muted">· {savedName}</span>}

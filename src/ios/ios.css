@@ -1,0 +1,414 @@
+/*
+ * iOS-only layout on top of the desktop stylesheet (app.css): keeps overlays clear of the
+ * notch, Dynamic Island and home indicator, makes touch targets work, and on phone-sized
+ * screens turns the side panels and bottom stack into full-width sheets.
+ */
+
+:root[data-platform='ios'] {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  /* No rubber-band scrolling or text callouts on the app chrome. */
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-platform='ios'] body {
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+[data-platform='ios'] input,
+[data-platform='ios'] textarea,
+[data-platform='ios'] [contenteditable] {
+  -webkit-user-select: text;
+}
+
+/* The map fills the screen; everything drawn over it stays inside the safe area. */
+[data-platform='ios'] .overlay-root {
+  top: var(--safe-top);
+  right: var(--safe-right);
+  bottom: 0;
+  left: var(--safe-left);
+}
+
+[data-platform='ios'] .statusbar {
+  height: calc(30px + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  margin: 0 calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left));
+  padding-left: calc(12px + var(--safe-left));
+  padding-right: calc(12px + var(--safe-right));
+}
+
+[data-platform='ios'] .right-rail {
+  bottom: calc(44px + var(--safe-bottom));
+}
+
+[data-platform='ios'] .bottom-stack {
+  bottom: calc(40px + var(--safe-bottom));
+}
+
+[data-platform='ios'] .scrim {
+  padding-top: max(12vh, var(--safe-top));
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  padding-bottom: var(--safe-bottom);
+}
+
+[data-platform='ios'] .scrim.center {
+  padding-top: var(--safe-top);
+}
+
+/* iOS keeps :hover after a tap, which would leave tooltips and shortcut hints up. */
+@media (hover: none) {
+  [data-platform='ios'] .rail-tip,
+  [data-platform='ios'] .kbd:not(.gesture) {
+    display: none;
+  }
+}
+
+/* First-person fly mode needs pointer lock (a mouse or trackpad). */
+@media (pointer: coarse) and (hover: none) {
+  [data-platform='ios'] .rail-btn[aria-label^='Fly mode'] {
+    display: none;
+  }
+}
+
+/* Inputs under 16px make iOS zoom the page on focus. */
+@media (pointer: coarse) {
+  [data-platform='ios'] input,
+  [data-platform='ios'] select,
+  [data-platform='ios'] textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* ───────────── phones: compact width (portrait) or height (landscape) ─────────────
+ * The tools sit in a bar at the bottom, settings and help beside the search, the compass column
+ * below them. Every panel opens in one sheet, one at a time (useSheets: the others stay open
+ * behind it, marked data-behind): above the tool bar in portrait, down the left in landscape.
+ * Keep the media query in step with COMPACT_QUERY in hooks/useSheets.ts.
+ */
+
+@media (max-width: 640px), (max-height: 500px) {
+  [data-platform='ios'] .overlay-root {
+    --gap: 6px;
+    --top-row: 42px;
+    --bar-h: 44px;
+    --bar-bottom: calc(30px + var(--safe-bottom) + var(--gap));
+    --sheet-top: calc(var(--top-row) + 2 * var(--gap));
+    --sheet-bottom: calc(var(--bar-bottom) + var(--bar-h) + var(--gap));
+  }
+
+  [data-platform='ios'] [data-behind] {
+    display: none !important;
+  }
+
+  [data-platform='ios'] .topbar {
+    top: var(--gap);
+    left: var(--gap);
+    /* Clear of the settings / help pair. */
+    right: calc(2 * var(--gap) + 80px);
+  }
+
+  [data-platform='ios'] .search-pill {
+    width: 100%;
+    min-width: 0;
+    height: var(--top-row);
+  }
+
+  /* The rail's parts are placed on their own. */
+  [data-platform='ios'] .right-rail {
+    display: contents;
+  }
+
+  [data-platform='ios'] .right-rail > * {
+    position: absolute;
+    pointer-events: auto;
+  }
+
+  [data-platform='ios'] .right-rail > .toolbar {
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+  }
+
+  [data-platform='ios'] .right-rail > .toolbar:not(.rail-corner) {
+    left: var(--gap);
+    right: var(--gap);
+    bottom: var(--bar-bottom);
+    height: var(--bar-h);
+    padding: 0 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  [data-platform='ios'] .right-rail > .toolbar:not(.rail-corner) .rail-btn {
+    flex: 1 1 0;
+    min-width: 34px;
+    height: 38px;
+  }
+
+  [data-platform='ios'] .rail-corner {
+    top: var(--gap);
+    right: var(--gap);
+    height: var(--top-row);
+    padding: 0 3px;
+  }
+
+  [data-platform='ios'] .right-rail > .nav-widgets {
+    top: var(--sheet-top);
+    right: var(--gap);
+    margin: 0;
+    gap: 6px;
+  }
+
+  [data-platform='ios'] .compass {
+    width: 44px;
+    height: 44px;
+  }
+
+  [data-platform='ios'] .compass svg {
+    width: 40px;
+    height: 40px;
+  }
+
+  [data-platform='ios'] .tilt-widget {
+    width: 36px;
+    height: 36px;
+  }
+
+  /* Pinch zooms and tilts; the compass, level-horizon and eye-level buttons stay. */
+  [data-platform='ios'] .nav-widgets .zoom-widget:last-child {
+    display: none;
+  }
+
+  /* Status chips and banners: below the search, clear of the compass column. */
+  [data-platform='ios'] .top-center {
+    top: var(--sheet-top);
+    left: var(--gap);
+    right: calc(2 * var(--gap) + 44px);
+    max-width: none;
+  }
+
+  [data-platform='ios'] .banners {
+    gap: 6px;
+  }
+
+  [data-platform='ios'] .banner {
+    gap: 8px;
+    padding: 7px 6px 7px 10px;
+    font-size: 13px;
+  }
+
+  [data-platform='ios'] .banner .actions {
+    margin-top: 5px;
+  }
+
+  [data-platform='ios'] .banner .actions .btn {
+    height: 26px;
+    padding: 0 9px;
+  }
+
+  /* The sheet: portrait, full width above the tool bar, under half the screen. */
+  [data-platform='ios'] .side-panel,
+  [data-platform='ios'] .side-panel.left,
+  [data-platform='ios'] .side-panel.right,
+  [data-platform='ios'] .alignment-panel,
+  [data-platform='ios'] .alignment-panel.shifted {
+    top: auto;
+    left: var(--gap);
+    right: var(--gap);
+    bottom: var(--sheet-bottom);
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    max-height: min(46%, calc(100% - var(--sheet-bottom) - var(--sheet-top)));
+  }
+
+  [data-platform='ios'] .bottom-stack {
+    left: var(--gap);
+    right: var(--gap);
+    bottom: var(--sheet-bottom);
+    max-width: none;
+    max-height: min(46%, calc(100% - var(--sheet-bottom) - var(--sheet-top)));
+    margin: 0;
+  }
+
+  [data-platform='ios'] .bottom-stack > .panel {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  [data-platform='ios'] .side-panel .scroll {
+    overscroll-behavior: contain;
+  }
+
+  [data-platform='ios'] .toast {
+    bottom: calc(var(--sheet-bottom) + var(--gap));
+  }
+
+  [data-platform='ios'] .fps {
+    bottom: var(--sheet-bottom);
+  }
+
+  /* Time panel: the controls wrap under the clock, the tables shrink to fit. */
+  [data-platform='ios'] .time-panel {
+    padding: 8px 12px 10px;
+  }
+
+  [data-platform='ios'] .time-controls {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  [data-platform='ios'] .time-controls .input {
+    flex: 1 1 100px;
+    width: auto !important;
+    min-width: 0;
+  }
+
+  [data-platform='ios'] .sky-readouts {
+    max-width: 100%;
+    overflow-x: auto;
+    gap: 3px 10px;
+    font-size: 11px;
+  }
+
+  /* The season names collide on a narrow slider; their lines (and titles) stay. */
+  [data-platform='ios'] .slider-track .marker.season span {
+    display: none;
+  }
+
+  [data-platform='ios'] .statusbar {
+    gap: 10px;
+    font-size: 11px;
+  }
+
+  /* Cursor position and elevation follow a hovering pointer; heading and pitch show on the compass. */
+  [data-platform='ios'] .statusbar > .item:nth-child(1),
+  [data-platform='ios'] .statusbar > .item:nth-child(2),
+  [data-platform='ios'] .statusbar > .item:nth-child(4) {
+    display: none;
+  }
+
+  /* The map data credits (Google, Cesium) must stay visible: they get the rest of the row. */
+  [data-platform='ios'] .statusbar .credits {
+    flex: 1 1 0;
+  }
+}
+
+/* Landscape phones: the sheet runs down the left, the tool bar sits bottom right. */
+@media (max-height: 500px) and (min-width: 641px) {
+  [data-platform='ios'] .overlay-root {
+    --sheet-width: min(380px, calc(100% - 386px));
+  }
+
+  [data-platform='ios'] .topbar {
+    right: auto;
+    width: var(--sheet-width);
+  }
+
+  [data-platform='ios'] .right-rail > .toolbar:not(.rail-corner) {
+    left: auto;
+    max-width: calc(100% - var(--sheet-width) - 3 * var(--gap));
+  }
+
+  [data-platform='ios'] .right-rail > .toolbar:not(.rail-corner) .rail-btn {
+    flex: 0 0 34px;
+  }
+
+  [data-platform='ios'] .side-panel,
+  [data-platform='ios'] .side-panel.left,
+  [data-platform='ios'] .side-panel.right,
+  [data-platform='ios'] .alignment-panel,
+  [data-platform='ios'] .alignment-panel.shifted,
+  [data-platform='ios'] .bottom-stack {
+    top: var(--sheet-top);
+    right: auto;
+    bottom: auto;
+    width: var(--sheet-width);
+    max-height: calc(100% - var(--sheet-top) - var(--bar-bottom));
+  }
+
+  /* Chips and banners: between the search and the settings / help pair. */
+  [data-platform='ios'] .top-center {
+    top: var(--gap);
+    left: calc(var(--sheet-width) + 2 * var(--gap));
+    right: calc(2 * var(--gap) + 80px);
+    max-height: calc(100% - var(--sheet-top) - var(--bar-bottom) - var(--bar-h));
+    overflow-y: auto;
+  }
+
+  [data-platform='ios'] .toast {
+    bottom: var(--sheet-bottom);
+  }
+
+  [data-platform='ios'] .scrim,
+  [data-platform='ios'] .scrim.center {
+    padding-top: 6px;
+    padding-bottom: calc(6px + var(--safe-bottom));
+  }
+
+  [data-platform='ios'] .dialog {
+    max-height: 100%;
+  }
+}
+
+/* ───────────── phones (compact width): dialogs ───────────── */
+
+@media (max-width: 640px) {
+  [data-platform='ios'] .dialog {
+    width: calc(100% - 16px);
+    max-height: calc(100% - 16px);
+  }
+
+  [data-platform='ios'] .scrim {
+    padding-top: calc(var(--safe-top) + 8px);
+  }
+
+  /* Settings: the section list becomes a row of tabs above the content. */
+  [data-platform='ios'] .settings-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    min-height: 0;
+  }
+
+  [data-platform='ios'] .settings-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0 12px 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--panel-border);
+  }
+
+  [data-platform='ios'] .settings-nav button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  [data-platform='ios'] .settings-content {
+    padding-top: 8px;
+  }
+
+  [data-platform='ios'] .shortcut-grid {
+    grid-template-columns: 1fr;
+  }
+
+  [data-platform='ios'] .shortcut-row {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--panel-border);
+  }
+
+  [data-platform='ios'] .dialog .row,
+  [data-platform='ios'] .dialog .dialog-footer {
+    flex-wrap: wrap;
+  }
+}

@@ -5,7 +5,7 @@ import {
   normalizeShortLink,
   resolveShortLink,
   type ManualRedirectFetch
-} from '../../src/main/shortLinks'
+} from '../../src/host/shortLinks'
 
 const PLACE =
   'https://www.google.com/maps/place/Kleine+Scheidegg/@46.5850,7.9610,15z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d46.5853!4d7.9617'
