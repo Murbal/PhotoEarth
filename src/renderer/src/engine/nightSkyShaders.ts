@@ -42,8 +42,7 @@ void main() {
 
   vec3 mwColor = vec3(0.0);
   if (u_hasTexture > 0.5) {
-    // Seam-free equirectangular derivatives across the l = +/-180 deg wrap edge, with a gentle
-    // mip softening so diffuse Milky Way clouds stay silky while vector catalog stars stay crisp.
+    // Seam-free equirectangular derivatives across the l = +/-180 deg wrap edge.
     float wrapU = fract(texU + 0.5);
     float dux1 = dFdx(texU);
     float duy1 = dFdy(texU);
@@ -51,15 +50,15 @@ void main() {
     float duy2 = dFdy(wrapU);
     float dux = abs(dux1) < abs(dux2) ? dux1 : dux2;
     float duy = abs(duy1) < abs(duy2) ? duy1 : duy2;
-    vec2 gradX = vec2(dux, dFdx(texV)) * 1.35;
-    vec2 gradY = vec2(duy, dFdy(texV)) * 1.35;
+    vec2 gradX = vec2(dux, dFdx(texV));
+    vec2 gradY = vec2(duy, dFdy(texV));
     vec3 raw = textureGrad(u_milkyWay, vec2(texU, texV), gradX, gradY).rgb;
-    // Remove the dark-sky JPEG noise floor (~15/255), suppress pole pinch at |b| > 75 deg,
+    // Subtle dark-sky floor for JPEG rounding, suppress pole pinch at |b| > 75 deg,
     // and apply a soft highlight shoulder so the Galactic Core never clips flat white.
-    vec3 clean = max(raw - vec3(0.06), vec3(0.0)) * (1.0 / 0.94);
+    vec3 clean = max(raw - vec3(0.008), vec3(0.0)) * (1.0 / 0.992);
     float poleFade = smoothstep(0.985, 0.90, abs(gal.z));
-    vec3 lifted = pow(clean, vec3(1.55)) * (1.85 * u_brightness * poleFade);
-    mwColor = lifted / (vec3(1.0) + lifted * 0.45);
+    vec3 lifted = pow(clean, vec3(1.35)) * (1.25 * u_brightness * poleFade);
+    mwColor = lifted / (vec3(1.0) + lifted * 0.55);
   }
 
   // Deep natural night-sky base with subtle atmospheric horizon extinction.

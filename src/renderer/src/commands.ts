@@ -164,6 +164,13 @@ export function getCommands(): Command[] {
       keywords: 'galactic core orion m42 andromeda pleiades sirius planets stars labels night sky',
       run: toggleSetting((d) => void (d.nightSky.labels = !d.nightSky.labels))
     },
+    {
+      id: 'toggle-moon-label',
+      title: 'Moon label (night sky) on / off',
+      group: 'Time & sun',
+      keywords: 'moon lunar label reticle finder night sky',
+      run: toggleSetting((d) => void (d.nightSky.moonLabel = !d.nightSky.moonLabel))
+    },
     ...(['galactic-core', 'orion', 'm31', 'm45', 'polaris'] as const).map((id): Command => {
       const def = SKY_TARGETS.find((t) => t.id === id)!
       return {

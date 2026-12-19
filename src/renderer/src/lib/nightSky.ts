@@ -77,6 +77,21 @@ export function transposeMat3(m: Mat3RowMajor): Mat3RowMajor {
 }
 
 /**
+ * Unit ECEF direction vector from a camera position (ECEF meters) toward a target point
+ * (ECEF meters), preserving exact topocentric parallax for nearby bodies like the Moon.
+ */
+export function directionToEcefPoint(
+  targetEcef: readonly [number, number, number],
+  cameraEcef: readonly [number, number, number]
+): [number, number, number] {
+  const dx = targetEcef[0] - cameraEcef[0]
+  const dy = targetEcef[1] - cameraEcef[1]
+  const dz = targetEcef[2] - cameraEcef[2]
+  const len = Math.hypot(dx, dy, dz) || 1
+  return [dx / len, dy / len, dz / len]
+}
+
+/**
  * Exact 3×3 rotation matrix from J2000 Mean Equatorial (EQJ) to Earth-Centered Earth-Fixed
  * (ECEF) at `utcMs`: applies IAU precession & nutation (EQJ -> EQD) followed by Greenwich
  * Apparent Sidereal Time (matches `moonEarthFixed` in `moon.ts` to arcsecond precision).

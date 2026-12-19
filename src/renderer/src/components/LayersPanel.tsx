@@ -16,7 +16,7 @@ function NightSkySection() {
           Night sky (Milky Way &amp; stars)
         </label>
       </div>
-      <div className="row" style={{ marginTop: 6, gap: 14 }}>
+      <div className="row" style={{ marginTop: 6, gap: 14, flexWrap: 'wrap' }}>
         <label className="switch small">
           <input
             type="checkbox"
@@ -34,6 +34,14 @@ function NightSkySection() {
             onChange={(ev) => patch((d) => void (d.nightSky.labels = ev.target.checked))}
           />
           Sky labels
+        </label>
+        <label className="switch small" title="Show a label and subtle ring on the Moon once it is dark">
+          <input
+            type="checkbox"
+            checked={ns.moonLabel}
+            onChange={(ev) => patch((d) => void (d.nightSky.moonLabel = ev.target.checked))}
+          />
+          Moon label
         </label>
       </div>
       <div className="row" style={{ marginTop: 6 }}>

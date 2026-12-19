@@ -84,7 +84,7 @@ export function defaultViewshed(): ViewshedSettings {
 }
 
 export function defaultNightSky(): NightSkySettings {
-  return { enabled: true, constellations: true, labels: true, brightness: 1.25 }
+  return { enabled: true, constellations: true, labels: true, moonLabel: true, brightness: 1.25 }
 }
 
 export function defaultSettings(): Settings {
@@ -260,6 +260,7 @@ export function sanitizeSettings(raw: Json): Settings {
       enabled: bool(ns.enabled, d.nightSky.enabled),
       constellations: bool(ns.constellations, d.nightSky.constellations),
       labels: bool(ns.labels, d.nightSky.labels),
+      moonLabel: bool(ns.moonLabel, d.nightSky.moonLabel),
       brightness: num(ns.brightness, d.nightSky.brightness, NIGHT_SKY_BRIGHTNESS_RANGE.min, NIGHT_SKY_BRIGHTNESS_RANGE.max)
     },
     viewfinder: sanitizeViewfinder(r.viewfinder),

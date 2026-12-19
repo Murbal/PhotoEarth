@@ -120,6 +120,8 @@ export interface NightSkySettings {
   constellations: boolean
   /** Draw terrain-occluded sky labels (Galactic Core, constellations, DSOs, bright stars & planets). */
   labels: boolean
+  /** Draw a terrain-occluded label & subtle ring on the Moon once it is dark. */
+  moonLabel: boolean
   /** Exposure / brightness multiplier (0.5 = subtle naked eye, 1.25 = default astro preview, up to 2.5). */
   brightness: number
 }
