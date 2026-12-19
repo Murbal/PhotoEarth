@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bvToRgb,
+  directionToEcefPoint,
   eqjToFixedMatrix,
   eqjToHorizon,
   fixedToGalacticMatrix,
@@ -14,6 +15,7 @@ import {
   skyTargetReadings,
   transposeMat3
 } from '@renderer/lib/nightSky'
+import { moonEarthFixed, moonPosition } from '@renderer/lib/moon'
 import {
   BRIGHT_STARS,
   CONSTELLATION_SEGMENT_COUNT,
@@ -198,15 +200,38 @@ describe('planets, star colors, visibility & sky targets', () => {
     expect(atTransit.altitude).toBeCloseTo(90 - (lat - orion.dec!), 0)
   })
 
+  it('aligns topocentric Moon ECEF direction from camera with moonPosition parallax', () => {
+    const utc = Date.UTC(2026, 6, 28, 22, 0, 0)
+    const lat = 46.5
+    const lon = 7.9
+    const rEarth = 6_371_000
+    const latRad = lat * DEG
+    const lonRad = lon * DEG
+    const observerEcef: [number, number, number] = [
+      rEarth * Math.cos(latRad) * Math.cos(lonRad),
+      rEarth * Math.cos(latRad) * Math.sin(lonRad),
+      rEarth * Math.sin(latRad)
+    ]
+    const moonDir = directionToEcefPoint(moonEarthFixed(utc), observerEcef)
+    expect(Math.hypot(moonDir[0], moonDir[1], moonDir[2])).toBeCloseTo(1, 6)
+    const geom = ecefToLocalAzAlt(moonDir, lat, lon)
+    const apparent = moonPosition(utc, lat, lon)
+    const dAz = Math.abs(((geom.azimuth - apparent.azimuth + 540) % 360) - 180)
+    expect(dAz).toBeLessThan(0.1)
+    // Refraction shifts altitude slightly near the horizon; geometric & apparent stay close.
+    expect(Math.abs(geom.altitude - apparent.altitude)).toBeLessThan(0.6)
+  })
+
   it('sanitizes nightSky settings with defaults and clamped brightness', () => {
     const defaults = defaultSettings().nightSky
-    expect(defaults).toEqual({ enabled: true, constellations: true, labels: true, brightness: 1.25 })
+    expect(defaults).toEqual({ enabled: true, constellations: true, labels: true, moonLabel: true, brightness: 1.25 })
 
-    const clean = sanitizeSettings({ nightSky: { enabled: false, constellations: false, labels: true, brightness: 99 } })
+    const clean = sanitizeSettings({ nightSky: { enabled: false, constellations: false, labels: true, moonLabel: false, brightness: 99 } })
     expect(clean.nightSky).toEqual({
       enabled: false,
       constellations: false,
       labels: true,
+      moonLabel: false,
       brightness: NIGHT_SKY_BRIGHTNESS_RANGE.max
     })
 

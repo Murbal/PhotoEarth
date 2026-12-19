@@ -607,6 +607,14 @@ export function TimePanel() {
           />
           Sky labels
         </label>
+        <label className="switch" title="Show a label and subtle ring on the Moon in the 3D sky once it is dark">
+          <input
+            type="checkbox"
+            checked={settings.nightSky.moonLabel}
+            onChange={(e) => patchSettings((d) => void (d.nightSky.moonLabel = e.target.checked))}
+          />
+          Moon label
+        </label>
         <label className="switch" title="Cloud, visibility, wind and fog forecast for the view center from Open-Meteo (sends its coordinates)">
           <input type="checkbox" checked={settings.forecast} onChange={(e) => patchSettings((d) => void (d.forecast = e.target.checked))} />
           Forecast

@@ -25,9 +25,11 @@ import {
   type Scene
 } from 'cesium'
 import type { NightSkySettings } from '@shared/types'
-import milkyWayUrl from '../assets/milkyway-gal-4k.jpg'
+import milkyWayUrl from '../assets/milkyway-gal-8k.jpg'
+import { moonEarthFixed } from '../lib/moon'
 import {
   bvToRgb,
+  directionToEcefPoint,
   eqjToFixedMatrix,
   fixedToGalacticMatrix,
   nakedEyePlanets,
@@ -56,6 +58,9 @@ import {
 const DEG = Math.PI / 180
 const MAX_VISIBLE_LABELS = 96
 const PLANET_COUNT = 5
+const RETICLE_STEPS = 32
+const MOON_RING_RADIUS_DEG = 0.5
+const MOON_RING_RADIUS_RAD = MOON_RING_RADIUS_DEG * DEG
 const LABEL_FONT_FAMILY = "'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, Inter, Roboto, sans-serif"
 
 interface AtlasEntry {
@@ -77,6 +82,7 @@ interface AtlasEntry {
   readonly v1: number
   readonly alpha: number
   readonly isPlanet?: boolean
+  readonly isMoon?: boolean
 }
 
 interface LabelSpec {
@@ -90,6 +96,7 @@ interface LabelSpec {
   color: string
   alpha: number
   isPlanet?: boolean
+  isMoon?: boolean
 }
 
 interface CompositeCommand {
@@ -103,7 +110,7 @@ interface CompositeCommand {
  *
  * 1. Replaces `scene.skyBox` (drawn in Pass.ENVIRONMENT before SkyAtmosphere, Sun, Moon and
  *    all terrain/3D tiles) with:
- *    - The 4K NASA SVS / Gaia DR2 Galactic Milky Way sky dome in true IAU Galactic coordinates,
+ *    - The 8K NASA SVS / Gaia DR2 Galactic Milky Way sky dome in true IAU Galactic coordinates,
  *    - 5,044 Hipparcos/XHIP vector stars + 5 live naked-eye planets with Planckian B-V colors.
  * 2. Registers a companion environment overlay command (drawn after SkyAtmosphere & Moon, still
  *    before terrain, globe and 3D tiles so mountains, ridges and buildings occlude it pixel-for-
@@ -116,11 +123,15 @@ interface CompositeCommand {
 export class NightSky {
   private readonly scene: Scene
   private readonly credit = new Credit('Star map: NASA SVS / ESA Gaia DR2 · Catalog: XHIP / IAU (d3-celestial)')
-  private settings: NightSkySettings = { enabled: true, constellations: true, labels: true, brightness: 1.25 }
+  private settings: NightSkySettings = { enabled: true, constellations: true, labels: true, moonLabel: true, brightness: 1.25 }
   private sunAltitude = 45
   private flatLighting = false
   private utcMs = Date.now()
   private planetsUtcMs = Number.NaN
+  private moonUtcMs = Number.NaN
+  private moonWc: [number, number, number] = [384_400_000, 0, 0]
+  private moonDirWc: [number, number, number] = [1, 0, 0]
+  private moonRingDir: [number, number, number] = [0, 0, 0]
 
   private eqjToFixedRow: Mat3RowMajor = [1, 0, 0, 0, 1, 0, 0, 0, 1]
   private readonly eqjToFixed = Matrix3.clone(Matrix3.IDENTITY)
@@ -130,6 +141,7 @@ export class NightSky {
   private mwAlpha = 0
   private starsAlpha = 0
   private guidesAlpha = 0
+  private darkGuidesAlpha = 0
 
   // Background skybox resources (Milky Way + Stars + Planets)
   private mwImage: HTMLImageElement | null = null
@@ -142,9 +154,12 @@ export class NightSky {
   private planetsData = new Float32Array(PLANET_COUNT * 7)
   private planetsDirty = true
 
-  // Overlay resources (Constellation lines + Core reticle + GPU sky labels)
+  // Overlay resources (Constellation lines + Core & Moon reticles + GPU sky labels)
   private linesCommand: DrawCommand | null = null
   private coreGuideCommand: DrawCommand | null = null
+  private moonGuideBuffer: Buffer | null = null
+  private moonGuideData = new Float32Array(RETICLE_STEPS * 2 * 7)
+  private moonGuideCommand: DrawCommand | null = null
   private labelAtlas: Texture | null = null
   private labelEntries: AtlasEntry[] = []
   private readonly planetEntries = new Map<string, AtlasEntry>()
@@ -217,6 +232,12 @@ export class NightSky {
       this.updatePlanets(utcMs)
     }
 
+    // Moon moves ~0.5°/h; keep its ECEF position exact for every simulated instant.
+    if (utcMs !== this.moonUtcMs) {
+      this.moonUtcMs = utcMs
+      this.moonWc = moonEarthFixed(utcMs)
+    }
+
     this.refreshVisibility()
     this.scene.requestRender()
   }
@@ -238,6 +259,7 @@ export class NightSky {
     this.destroyCommand(this.planetsCommand, true)
     this.destroyCommand(this.linesCommand, true)
     this.destroyCommand(this.coreGuideCommand, true)
+    this.destroyCommand(this.moonGuideCommand, true)
     this.destroyCommand(this.labelsCommand, true)
     this.mwTexture = null
     this.labelAtlas = null
@@ -247,6 +269,8 @@ export class NightSky {
     this.planetsBuffer = null
     this.linesCommand = null
     this.coreGuideCommand = null
+    this.moonGuideCommand = null
+    this.moonGuideBuffer = null
     this.labelsCommand = null
     this.labelBuffer = null
   }
@@ -261,13 +285,14 @@ export class NightSky {
   }
 
   private refreshVisibility(): void {
+    const vis = nightSkyVisibility(this.sunAltitude, this.flatLighting)
+    this.darkGuidesAlpha = vis.guides
     if (!this.settings.enabled) {
       this.mwAlpha = 0
       this.starsAlpha = 0
       this.guidesAlpha = 0
       return
     }
-    const vis = nightSkyVisibility(this.sunAltitude, this.flatLighting)
     this.mwAlpha = vis.milkyWay
     this.starsAlpha = vis.stars
     this.guidesAlpha = vis.guides
@@ -320,6 +345,9 @@ export class NightSky {
 
     if (this.mwImageReady && !this.mwTexture && this.mwImage) {
       this.uploadMilkyWayTexture(context, this.mwImage)
+      this.mwImage.onload = null
+      this.mwImage.onerror = null
+      this.mwImage = null
     }
 
     if (this.planetsDirty && this.planetsBuffer) {
@@ -359,6 +387,7 @@ export class NightSky {
         source = canvas
       }
     }
+    const maxAnisotropy = Math.max(1, Math.min(ContextLimits.maximumTextureFilterAnisotropy || 1, 8))
     const tex = new Texture({
       context,
       source,
@@ -367,7 +396,8 @@ export class NightSky {
         wrapS: TextureWrap.REPEAT,
         wrapT: TextureWrap.CLAMP_TO_EDGE,
         minificationFilter: TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,
-        magnificationFilter: TextureMagnificationFilter.LINEAR
+        magnificationFilter: TextureMagnificationFilter.LINEAR,
+        maximumAnisotropy: maxAnisotropy
       })
     })
     tex.generateMipmap()
@@ -553,6 +583,34 @@ export class NightSky {
       owner: this
     })
 
+    // 4b. Moon finder ring (subtle lunar silver-blue ring around Cesium's rendered Moon once dark)
+    this.moonGuideBuffer = Buffer.createVertexBuffer({
+      context,
+      sizeInBytes: this.moonGuideData.byteLength,
+      usage: BufferUsage.DYNAMIC_DRAW
+    })
+    const moonVa = new VertexArray({
+      context,
+      attributes: [
+        { index: 0, vertexBuffer: this.moonGuideBuffer, componentsPerAttribute: 3, componentDatatype: ComponentDatatype.FLOAT, offsetInBytes: 0, strideInBytes: 28 },
+        { index: 1, vertexBuffer: this.moonGuideBuffer, componentsPerAttribute: 4, componentDatatype: ComponentDatatype.FLOAT, offsetInBytes: 12, strideInBytes: 28 }
+      ]
+    })
+    this.moonGuideCommand = new DrawCommand({
+      vertexArray: moonVa,
+      primitiveType: PrimitiveType.LINES,
+      count: RETICLE_STEPS * 2,
+      pass: Pass.ENVIRONMENT,
+      renderState: noDepthAlpha,
+      shaderProgram: linesShader,
+      uniformMap: {
+        u_eqjToFixed: () => Matrix3.IDENTITY,
+        u_cameraUp: () => this.cameraUp,
+        u_alpha: () => this.darkGuidesAlpha
+      },
+      owner: this
+    })
+
     // 5. Crisp GPU sky label atlas & dynamic billboard quad buffer
     this.buildLabelAtlas(context, noDepthAlpha)
 
@@ -564,6 +622,20 @@ export class NightSky {
 
   private buildLabelAtlas(context: CesiumContext, renderState: RenderState): void {
     const specs: LabelSpec[] = []
+
+    // Tier 0: Moon (live topocentric ECEF direction; wins decluttering so it is never hidden by stars)
+    specs.push({
+      id: 'moon',
+      text: 'Moon',
+      priority: -1,
+      minFovDeg: 180,
+      dirEqj: [1, 0, 0],
+      offsetY: 16,
+      font: `600 12px ${LABEL_FONT_FAMILY}`,
+      color: '#dce8ff',
+      alpha: 0.98,
+      isMoon: true
+    })
 
     // Tier 1: Galactic Core
     const core = DEEP_SKY_OBJECTS.find((d) => d.id === 'sgr-a')
@@ -721,7 +793,8 @@ export class NightSky {
         v1: 1 - p.y / atlasH,
         v0: 1 - (p.y + p.h) / atlasH,
         alpha: p.spec.alpha,
-        isPlanet: p.spec.isPlanet
+        isPlanet: p.spec.isPlanet,
+        isMoon: p.spec.isMoon
       }
       this.labelEntries.push(entry)
       if (p.spec.isPlanet) {
@@ -769,7 +842,7 @@ export class NightSky {
       shaderProgram: labelsShader,
       uniformMap: {
         u_atlas: () => this.labelAtlas ?? context.defaultTexture,
-        u_alpha: () => this.guidesAlpha
+        u_alpha: () => this.darkGuidesAlpha
       },
       owner: this
     })
@@ -787,17 +860,44 @@ export class NightSky {
   }
 
   private executeOverlay(context: CesiumContext, passState?: unknown): void {
-    if (this.destroyed || !this.settings.enabled || this.guidesAlpha <= 0.002) return
-    if (this.settings.constellations) {
+    if (this.destroyed || this.darkGuidesAlpha <= 0.002) return
+    const showSkyGuides = this.settings.enabled && this.guidesAlpha > 0.002
+    const showSkyLabels = showSkyGuides && this.settings.labels
+    const showMoonLabel = this.settings.moonLabel
+    if (showSkyGuides && this.settings.constellations) {
       this.linesCommand?.execute(context, passState)
     }
-    if (this.settings.labels) {
+    if (showSkyLabels) {
       this.coreGuideCommand?.execute(context, passState)
-      this.renderLabels(context, passState)
+    }
+    if (showMoonLabel) {
+      const camPos = this.scene.camera.positionWC
+      this.moonDirWc = directionToEcefPoint(this.moonWc, [camPos.x, camPos.y, camPos.z])
+      this.renderMoonRing(context, passState)
+    }
+    if (showSkyLabels || showMoonLabel) {
+      this.renderLabels(context, passState, showSkyLabels, showMoonLabel)
     }
   }
 
-  private renderLabels(context: CesiumContext, passState?: unknown): void {
+  private renderMoonRing(context: CesiumContext, passState?: unknown): void {
+    if (!this.moonGuideCommand || !this.moonGuideBuffer) return
+    const [mx, my, mz] = this.moonDirWc
+    const altSin = mx * this.cameraUp.x + my * this.cameraUp.y + mz * this.cameraUp.z
+    if (altSin < -0.06) return
+    if (
+      Math.abs(mx - this.moonRingDir[0]) > 1e-6 ||
+      Math.abs(my - this.moonRingDir[1]) > 1e-6 ||
+      Math.abs(mz - this.moonRingDir[2]) > 1e-6
+    ) {
+      writeRingReticle(this.moonGuideData, mx, my, mz, MOON_RING_RADIUS_RAD, 0.78, 0.87, 1.0, 0.68, RETICLE_STEPS)
+      this.moonGuideBuffer.copyFromArrayView(this.moonGuideData)
+      this.moonRingDir = [mx, my, mz]
+    }
+    this.moonGuideCommand.execute(context, passState)
+  }
+
+  private renderLabels(context: CesiumContext, passState: unknown, showSkyLabels: boolean, showMoonLabel: boolean): void {
     if (!this.labelsCommand || !this.labelBuffer || this.labelEntries.length === 0) return
     const width = this.scene.canvas.clientWidth
     const height = this.scene.canvas.clientHeight
@@ -812,6 +912,9 @@ export class NightSky {
     const p9 = proj[9]
     // Vertical FOV in degrees from projection matrix: p5 = 1 / tan(fovy / 2).
     const fovYDeg = p5 > 1e-4 ? (2 * Math.atan(1 / p5)) / DEG : 60
+    // Keep the Moon label cleanly above the lunar finder ring (and ~0.27° Moon disc) at any focal length.
+    const moonRingPx = (MOON_RING_RADIUS_DEG / Math.max(fovYDeg, 0.5)) * height
+    const moonOffsetY = Math.max(16, moonRingPx + 12)
 
     const m = this.eqjToFixedRow
     const upX = this.cameraUp.x
@@ -827,13 +930,27 @@ export class NightSky {
 
     for (let i = 0; i < this.labelEntries.length && count < MAX_VISIBLE_LABELS; i++) {
       const e = this.labelEntries[i]
+      if (e.isMoon) {
+        if (!showMoonLabel) continue
+      } else if (!showSkyLabels) {
+        continue
+      }
       if (fovYDeg > e.minFovDeg) continue
 
-      const [ex0, ey0, ez0] = e.dirEqj
-      // EQJ -> ECEF
-      const wx = m[0] * ex0 + m[1] * ey0 + m[2] * ez0
-      const wy = m[3] * ex0 + m[4] * ey0 + m[5] * ez0
-      const wz = m[6] * ex0 + m[7] * ey0 + m[8] * ez0
+      let wx: number
+      let wy: number
+      let wz: number
+      if (e.isMoon) {
+        wx = this.moonDirWc[0]
+        wy = this.moonDirWc[1]
+        wz = this.moonDirWc[2]
+      } else {
+        const [ex0, ey0, ez0] = e.dirEqj
+        // EQJ -> ECEF
+        wx = m[0] * ex0 + m[1] * ey0 + m[2] * ez0
+        wy = m[3] * ex0 + m[4] * ey0 + m[5] * ez0
+        wz = m[6] * ex0 + m[7] * ey0 + m[8] * ez0
+      }
 
       // Skip objects well below the geometric horizon so they don't consume declutter slots.
       const altSin = wx * upX + wy * upY + wz * upZ
@@ -852,7 +969,7 @@ export class NightSky {
 
       // Screen box in CSS pixels (origin bottom-left to match NDC Y-up)
       const cx = (ndcX * 0.5 + 0.5) * width
-      const cy = (ndcY * 0.5 + 0.5) * height + e.offsetY
+      const cy = (ndcY * 0.5 + 0.5) * height + (e.isMoon ? moonOffsetY : e.offsetY)
       const hw = e.width * 0.5
       const hh = e.height * 0.5
       const x0 = cx - hw
@@ -937,11 +1054,19 @@ function buildConstellationLines(): Float32Array {
   return new Float32Array(verts)
 }
 
-/** Builds a delicate 1.4° angular-radius reticle ring around Sagittarius A* (Galactic Core). */
-function buildCoreReticle(): Float32Array {
-  const core = DEEP_SKY_OBJECTS.find((d) => d.id === 'sgr-a')
-  const [cx, cy, cz] = core ? raDecToEqj(core.ra, core.dec) : raDecToEqj(266.4168, -29.0078)
-  // Orthonormal tangent basis (u, v) at Sagittarius A*
+/** Writes a ring of line segments around unit vector (cx, cy, cz) into `out` as [x, y, z, r, g, b, a]. */
+function writeRingReticle(
+  out: Float32Array,
+  cx: number,
+  cy: number,
+  cz: number,
+  radiusRad: number,
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  steps: number
+): void {
   const ref: [number, number, number] = Math.abs(cz) < 0.9 ? [0, 0, 1] : [1, 0, 0]
   let ux = cy * ref[2] - cz * ref[1]
   let uy = cz * ref[0] - cx * ref[2]
@@ -954,29 +1079,33 @@ function buildCoreReticle(): Float32Array {
   const vy = cz * ux - cx * uz
   const vz = cx * uy - cy * ux
 
-  const radius = 1.4 * DEG
-  const cosR = Math.cos(radius)
-  const sinR = Math.sin(radius)
-  const steps = 32
-  const verts: number[] = []
-  const r = 0.78
-  const g = 0.56
-  const b = 0.99
-  const a = 0.65
+  const cosR = Math.cos(radiusRad)
+  const sinR = Math.sin(radiusRad)
 
-  const pt = (ang: number): [number, number, number] => {
+  let p1x = cx * cosR + ux * sinR
+  let p1y = cy * cosR + uy * sinR
+  let p1z = cz * cosR + uz * sinR
+  for (let i = 0; i < steps; i++) {
+    const ang = ((i + 1) / steps) * Math.PI * 2
     const ca = Math.cos(ang)
     const sa = Math.sin(ang)
-    return [
-      cx * cosR + (ux * ca + vx * sa) * sinR,
-      cy * cosR + (uy * ca + vy * sa) * sinR,
-      cz * cosR + (uz * ca + vz * sa) * sinR
-    ]
+    const p2x = cx * cosR + (ux * ca + vx * sa) * sinR
+    const p2y = cy * cosR + (uy * ca + vy * sa) * sinR
+    const p2z = cz * cosR + (uz * ca + vz * sa) * sinR
+    const off = i * 14
+    out[off] = p1x; out[off + 1] = p1y; out[off + 2] = p1z
+    out[off + 3] = r; out[off + 4] = g; out[off + 5] = b; out[off + 6] = a
+    out[off + 7] = p2x; out[off + 8] = p2y; out[off + 9] = p2z
+    out[off + 10] = r; out[off + 11] = g; out[off + 12] = b; out[off + 13] = a
+    p1x = p2x; p1y = p2y; p1z = p2z
   }
-  for (let i = 0; i < steps; i++) {
-    const p1 = pt((i / steps) * Math.PI * 2)
-    const p2 = pt(((i + 1) / steps) * Math.PI * 2)
-    verts.push(p1[0], p1[1], p1[2], r, g, b, a, p2[0], p2[1], p2[2], r, g, b, a)
-  }
-  return new Float32Array(verts)
+}
+
+/** Builds a delicate 1.4° angular-radius reticle ring around Sagittarius A* (Galactic Core). */
+function buildCoreReticle(): Float32Array {
+  const core = DEEP_SKY_OBJECTS.find((d) => d.id === 'sgr-a')
+  const [cx, cy, cz] = core ? raDecToEqj(core.ra, core.dec) : raDecToEqj(266.4168, -29.0078)
+  const out = new Float32Array(RETICLE_STEPS * 2 * 7)
+  writeRingReticle(out, cx, cy, cz, 1.4 * DEG, 0.78, 0.56, 0.99, 0.65, RETICLE_STEPS)
+  return out
 }
