@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { GLOBE_SHADER } from '@renderer/engine/GlobeMaterial'
 import { LIGHT_POLLUTION_RECEIVER_GLSL } from '@renderer/engine/LightPollution'
+import {
+  LABELS_FS,
+  LABELS_VS,
+  LINES_FS,
+  LINES_VS,
+  MILKY_WAY_FS,
+  MILKY_WAY_VS,
+  STARS_FS,
+  STARS_VS
+} from '@renderer/engine/nightSkyShaders'
 import { COMPUTE_FS, COMPUTE_VS, RECEIVER_GLSL } from '@renderer/engine/shadows/shaders'
 import { VIEWSHED_COMPUTE_FS, VIEWSHED_RECEIVER_GLSL } from '@renderer/engine/viewshed/shaders'
 
@@ -34,7 +44,15 @@ describe('GLSL sources', () => {
     RECEIVER_GLSL,
     VIEWSHED_COMPUTE_FS,
     VIEWSHED_RECEIVER_GLSL,
-    LIGHT_POLLUTION_RECEIVER_GLSL
+    LIGHT_POLLUTION_RECEIVER_GLSL,
+    MILKY_WAY_VS,
+    MILKY_WAY_FS,
+    STARS_VS,
+    STARS_FS,
+    LINES_VS,
+    LINES_FS,
+    LABELS_VS,
+    LABELS_FS
   }
   it.each(Object.entries(sources))('%s names nothing with a reserved word', (_, source) => {
     const names = declaredNames(source)
