@@ -35,6 +35,7 @@ import { Readouts } from './Readouts'
 import { SearchMarker } from './SearchMarker'
 import { MilkyWayController } from './MilkyWayController'
 import { MoonController } from './MoonController'
+import { NightSky } from './NightSky'
 import { installDetailShadowPatch } from './shadows/detailShadowPatch'
 import { SpotSun } from './SpotSun'
 import { SunController } from './SunController'
@@ -82,6 +83,7 @@ export class Engine {
   readonly sun: SunController
   readonly moon: MoonController
   readonly milkyWay: MilkyWayController
+  readonly nightSky: NightSky
   readonly globeMaterial: GlobeMaterial
   readonly profile: ProfileTool
   readonly horizon: HorizonTool
@@ -216,6 +218,7 @@ export class Engine {
     this.sun = new SunController(this.widget, this.tiles)
     this.moon = new MoonController(this.widget)
     this.milkyWay = new MilkyWayController(this.widget)
+    this.nightSky = new NightSky(scene)
     this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed)
     this.profile = new ProfileTool(this.widget, (points) => this.sampleProfile(points))
     this.horizon = new HorizonTool(this.widget, {
@@ -266,6 +269,8 @@ export class Engine {
     this.sun.update()
     this.moon.update()
     this.milkyWay.update()
+    this.nightSky.configure(s.settings.nightSky)
+    this.updateNightSky()
     void this.setKeys(keys)
     void loadGeoid().then(() => {
       if (this.destroyed) return
@@ -284,6 +289,7 @@ export class Engine {
     this.spotSun.destroy()
     this.moon.destroy()
     this.milkyWay.destroy()
+    this.nightSky.destroy()
     this.readouts.destroy()
     this.imagery.destroy()
     this.lightPollution.destroy()
@@ -413,6 +419,7 @@ export class Engine {
       )
     )
     s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.detailShadows], () => this.applyLighting()))
+    s.push(subscribeJson((st) => st.settings.nightSky, (ns) => this.nightSky.configure(ns)))
     s.push(subscribeJson((st) => st.settings.showSunIndicator, () => this.sun.update()))
     s.push(subscribeJson((st) => st.settings.showMoonIndicator, () => this.moon.updateIndicator()))
     s.push(subscribeJson((st) => st.settings.showMilkyWayIndicator, () => this.milkyWay.updateIndicator()))
@@ -440,7 +447,10 @@ export class Engine {
         () => this.applyTerrainShadows()
       )
     )
-    s.push(useAppStore.subscribe((st) => st.sun, () => this.updateTerrainSun()))
+    s.push(useAppStore.subscribe((st) => st.sun, () => {
+      this.updateTerrainSun()
+      this.updateNightSky()
+    }))
     s.push(
       useAppStore.subscribe(
         (st) => st.camera?.heightAgl ?? null,
@@ -542,6 +552,13 @@ export class Engine {
     const { settings } = appState()
     this.sun.configure(settings.lighting, settings.shadows, settings.detailShadows)
     this.sun.update()
+    this.updateNightSky()
+  }
+
+  private updateNightSky(): void {
+    const { sun, settings } = appState()
+    if (!sun || !this.nightSky) return
+    this.nightSky.setState(sun.utc, sun.altitude, settings.lighting === 'flat')
   }
 
   private applyQuality(): void {
@@ -911,6 +928,20 @@ export class Engine {
     const spot = this.horizon.spot
     if (!spot) return Promise.resolve()
     return this.camera.goToEyeLevel(spot, { heading: azimuth, pitch: altitude })
+  }
+
+  /**
+   * Points the camera toward a sky target (azimuth & altitude in degrees): if already at
+   * eye level, rotates in place; otherwise drops to eye level at the active pin or view center.
+   */
+  lookAtSky(azimuth: number, altitude: number): Promise<void> {
+    const pitch = Math.max(-10, Math.min(85, altitude))
+    if (appState().eyeLevel) {
+      this.camera.setView({ ...this.currentView(), heading: azimuth, pitch, roll: 0 })
+      return Promise.resolve()
+    }
+    const spot = this.eyeLevelSpot ?? cameraTarget(this.scene)
+    return this.camera.goToEyeLevel(spot, { heading: azimuth, pitch })
   }
 
   /** X: opens or closes the Camera → Subject shot alignment planner. */

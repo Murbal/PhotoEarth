@@ -28,6 +28,7 @@ import {
   type GalacticCoreState,
   type MilkyWayArchPoint
 } from '../lib/milkyWay'
+import { skyTargetReadings, type SkyTargetReading } from '../lib/nightSky'
 import { sunDay, sunPosition } from '../lib/sun'
 import { addDays, formatClock, formatDuration, localMinutesOf, utcToZoned, zoneAbbreviation, zonedToUtc } from '../lib/time'
 import { lookupTimeZone } from '../lib/timezone'
@@ -141,11 +142,12 @@ function HorizonPanelBody() {
     return { start, end, sun, moon, milkyWay, sunrise: day.sunrise, sunset: day.sunset, moonPhase: moonPhase((start + end) / 2) }
   }, [horizon, observer, date, timeZone, prefs.moon, prefs.milkyWay])
 
-  const milkyWayInstant = useMemo((): { arch: MilkyWayArchPoint[]; core: GalacticCoreState } | null => {
+  const milkyWayInstant = useMemo((): { arch: MilkyWayArchPoint[]; core: GalacticCoreState; targets: SkyTargetReading[] } | null => {
     if (!prefs.milkyWay || !observer || sunUtc === null) return null
     return {
       arch: milkyWayArch(sunUtc, observer.latitude, observer.longitude, 4),
-      core: galacticCoreState(sunUtc, observer.latitude, observer.longitude)
+      core: galacticCoreState(sunUtc, observer.latitude, observer.longitude),
+      targets: skyTargetReadings(sunUtc, observer.latitude, observer.longitude).filter((t) => t.showOnHorizon)
     }
   }, [prefs.milkyWay, observer, sunUtc])
 
@@ -504,6 +506,9 @@ function HorizonPanelBody() {
               {milkyWayInstant && (
                 <CoreMarker pos={milkyWayInstant.core} frame={frame} view={view} color="var(--milky-way)" />
               )}
+              {milkyWayInstant && (
+                <HorizonSkyTargets targets={milkyWayInstant.targets} horizon={horizon} frame={frame} view={view} />
+              )}
               {sky?.moon && sunUtc !== null && observer && sunUtc >= sky.start && sunUtc < sky.end && (
                 <Disc pos={moonPosition(sunUtc, observer.latitude, observer.longitude)} radius={MOON_RADIUS} frame={frame} view={view} color="var(--moon)" />
               )}
@@ -845,6 +850,47 @@ function CoreMarker({ pos, frame, view, color }: { pos: { azimuth: number; altit
     <g pointerEvents="none" className="horizon-core-marker">
       <circle cx={cx} cy={cy} r={8} fill={color} fillOpacity="0.22" />
       <path d={`M${cx},${cy - 5}L${cx + 5},${cy}L${cx},${cy + 5}L${cx - 5},${cy}Z`} fill={color} stroke="var(--panel-solid)" strokeWidth="1" />
+    </g>
+  )
+}
+
+/** Key night-sky landmarks (Orion, Andromeda, Pleiades, Crux, Polaris) at the simulated instant. */
+function HorizonSkyTargets({
+  targets,
+  horizon,
+  frame,
+  view
+}: {
+  targets: readonly SkyTargetReading[]
+  horizon: Horizon
+  frame: Frame
+  view: View
+}) {
+  return (
+    <g pointerEvents="none" className="horizon-sky-targets">
+      {targets.map((t) => {
+        if (t.altitude < frame.lo || t.altitude > frame.hi) return null
+        if (Math.abs(azDelta(t.azimuth, view.center)) > view.span / 2) return null
+        const visible = aboveSkyline(horizon, t, 0)
+        const cx = frame.x(t.azimuth)
+        const cy = frame.y(t.altitude)
+        return (
+          <g key={t.id} opacity={visible ? 0.92 : 0.4}>
+            <circle cx={cx} cy={cy} r={2.6} fill="#93c5fd" stroke="var(--panel-solid)" strokeWidth="1" />
+            <text
+              x={cx + 5}
+              y={cy + 3}
+              fontSize="9.5"
+              fill="#bae6fd"
+              stroke="var(--panel-solid)"
+              strokeWidth="2.8"
+              paintOrder="stroke"
+            >
+              {t.shortName}
+            </text>
+          </g>
+        )
+      })}
     </g>
   )
 }

@@ -17,7 +17,50 @@ declare module 'cesium' {
     context: CesiumContext
     frameNumber: number
     commandList: unknown[]
+    panoramaCommandList: unknown[]
+    creditDisplay: { addCreditToNextFrame(credit: Credit): void }
     passes: { render: boolean; pick: boolean }
+    mode: SceneMode
+  }
+
+  export const TextureWrap: {
+    readonly CLAMP_TO_EDGE: number
+    readonly REPEAT: number
+    readonly MIRRORED_REPEAT: number
+  }
+
+  export const BufferUsage: {
+    readonly STATIC_DRAW: number
+    readonly DYNAMIC_DRAW: number
+    readonly STREAM_DRAW: number
+  }
+
+  export class Buffer {
+    static createVertexBuffer(options: {
+      context: CesiumContext
+      typedArray?: ArrayBufferView
+      sizeInBytes?: number
+      usage: number
+    }): Buffer
+    copyFromArrayView(arrayView: ArrayBufferView, offsetInBytes?: number): void
+    isDestroyed(): boolean
+    destroy(): void
+  }
+
+  export interface VertexArrayAttribute {
+    index: number
+    vertexBuffer: Buffer
+    componentsPerAttribute: number
+    componentDatatype: ComponentDatatype
+    normalize?: boolean
+    offsetInBytes?: number
+    strideInBytes?: number
+  }
+
+  export class VertexArray {
+    constructor(options: { context: CesiumContext; attributes: VertexArrayAttribute[] })
+    isDestroyed(): boolean
+    destroy(): void
   }
 
   export class Sampler {
@@ -38,7 +81,7 @@ declare module 'cesium' {
       height?: number
       pixelFormat?: PixelFormat
       pixelDatatype?: PixelDatatype
-      source?: { arrayBufferView: ArrayBufferView; width: number; height: number } | HTMLCanvasElement | ImageBitmap
+      source?: { arrayBufferView: ArrayBufferView; width: number; height: number } | HTMLCanvasElement | HTMLImageElement | ImageBitmap
       flipY?: boolean
       sampler?: Sampler
     })
@@ -86,19 +129,24 @@ declare module 'cesium' {
     constructor(options?: {
       vertexArray?: unknown
       primitiveType?: PrimitiveType
+      count?: number
+      pass?: number
       renderState?: RenderState
       shaderProgram?: ShaderProgram
       uniformMap?: Record<string, () => unknown>
       framebuffer?: Framebuffer
       owner?: unknown
     })
+    count: number | undefined
     renderState: RenderState
     framebuffer: Framebuffer | undefined
+    shaderProgram: ShaderProgram | undefined
+    derivedCommands: Record<string, unknown>
     uniformMap: Record<string, () => unknown>
     execute(context: CesiumContext, passState?: unknown): void
   }
 
-  export const Pass: { readonly COMPUTE: number }
+  export const Pass: { readonly ENVIRONMENT: number; readonly COMPUTE: number }
 
   /** WebGL limits of the current context (filled in when the first context is created). */
   export const ContextLimits: { readonly maximumTextureSize: number; readonly maximumSamples: number }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { getEngine } from '../engine/instance'
 import { PLAYBACK_SPEEDS } from '../engine/SunController'
 import { sunlitBands } from '../lib/horizon'
@@ -10,6 +10,7 @@ import {
   type AstroNight,
   type TimeSpan
 } from '../lib/milkyWay'
+import { nextTargetTransit, skyTargetReadings } from '../lib/nightSky'
 import { seasonEvents } from '../lib/seasons'
 import {
   LIGHT_WINDOWS,
@@ -536,6 +537,7 @@ export function TimePanel() {
           onChangeMinAlt={(alt) => patchSettings((d) => void (d.astro.minCoreAltitude = alt))}
           onToggleLowMoon={(allow) => patchSettings((d) => void (d.astro.allowLowMoon = allow))}
           onPick={(t) => engine?.sun.setInstant(t)}
+          onLook={(az, alt) => void engine?.lookAtSky(az, alt)}
         />
       )}
 
@@ -586,6 +588,24 @@ export function TimePanel() {
             onChange={(e) => patchSettings((d) => void (d.showMilkyWayIndicator = e.target.checked))}
           />
           Core direction
+        </label>
+        <label className="switch" title="Show IAU constellation stick-figures in the 3D night sky">
+          <input
+            type="checkbox"
+            checked={settings.nightSky.constellations}
+            disabled={!settings.nightSky.enabled}
+            onChange={(e) => patchSettings((d) => void (d.nightSky.constellations = e.target.checked))}
+          />
+          Constellations
+        </label>
+        <label className="switch" title="Show sky labels (Galactic Core, Orion, M42, Andromeda, bright stars & planets) in the 3D night sky">
+          <input
+            type="checkbox"
+            checked={settings.nightSky.labels}
+            disabled={!settings.nightSky.enabled}
+            onChange={(e) => patchSettings((d) => void (d.nightSky.labels = e.target.checked))}
+          />
+          Sky labels
         </label>
         <label className="switch" title="Cloud, visibility, wind and fog forecast for the view center from Open-Meteo (sends its coordinates)">
           <input type="checkbox" checked={settings.forecast} onChange={(e) => patchSettings((d) => void (d.forecast = e.target.checked))} />
@@ -686,7 +706,8 @@ function AstroWindowSection({
   allowLowMoon,
   onChangeMinAlt,
   onToggleLowMoon,
-  onPick
+  onPick,
+  onLook
 }: {
   astro: AstroNight
   milkyWay: MilkyWayInfo | null
@@ -701,7 +722,11 @@ function AstroWindowSection({
   onChangeMinAlt: (alt: number) => void
   onToggleLowMoon: (allow: boolean) => void
   onPick: (utc: number) => void
+  onLook: (azimuth: number, altitude: number) => void
 }) {
+  const [targetId, setTargetId] = useState('orion')
+  const readings = useMemo(() => skyTargetReadings(utc, latitude, longitude), [utc, latitude, longitude])
+  const selectedTarget = readings.find((r) => r.id === targetId) ?? readings[0]
   const nextDay = addDays(astro.date, 1)
   const nightLabel = `${formatShortDate(astro.date)}–${parseDate(nextDay).day}`
   const status = coreVisibilityStatus(utc, latitude, longitude, {
@@ -838,6 +863,49 @@ function AstroWindowSection({
           </span>
         )}
       </div>
+
+      {selectedTarget && (
+        <div className="astro-row astro-targets">
+          <span className="k">Sky target</span>
+          <select
+            className="input astro-target-select"
+            aria-label="Night sky target"
+            value={selectedTarget.id}
+            onChange={(e) => setTargetId(e.target.value)}
+          >
+            {readings.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.altitude >= 0 ? `+${r.altitude.toFixed(0)}°` : `${r.altitude.toFixed(0)}°`})
+              </option>
+            ))}
+          </select>
+          <span className="mono small">
+            {selectedTarget.azimuth.toFixed(1)}° {compassPoint(selectedTarget.azimuth)} ·{' '}
+            <span style={{ color: selectedTarget.altitude < 0 ? 'var(--text-muted)' : 'var(--milky-way)' }}>
+              {selectedTarget.altitude >= 0 ? '+' : ''}
+              {selectedTarget.altitude.toFixed(1)}°
+            </span>
+            {selectedTarget.mag !== undefined && <span className="muted"> · mag {selectedTarget.mag.toFixed(1)}</span>}
+          </span>
+          <button
+            className="time-link mw"
+            onClick={() => onLook(selectedTarget.azimuth, Math.max(0, selectedTarget.altitude))}
+            title={`Aim the 3D camera toward ${selectedTarget.name} from eye level`}
+          >
+            Look
+          </button>
+          <button
+            className="time-link mw"
+            onClick={() => {
+              const transitUtc = nextTargetTransit(selectedTarget, utc, latitude, longitude)
+              if (transitUtc !== null) onPick(transitUtc)
+            }}
+            title={`Jump to the next upper transit (highest point in the sky) of ${selectedTarget.name}`}
+          >
+            Peak transit
+          </button>
+        </div>
+      )}
     </div>
   )
 }

@@ -1250,6 +1250,17 @@ input[type='color'] {
   width: 58px;
 }
 
+.astro-target-select {
+  height: 22px;
+  padding: 0 22px 0 6px;
+  font-size: 11px;
+  width: 190px;
+}
+
+.astro-targets {
+  padding-top: 2px;
+}
+
 .astro-status-visible {
   color: var(--milky-way);
   background: color-mix(in srgb, var(--milky-way) 16%, transparent);

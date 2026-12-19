@@ -3,6 +3,7 @@ import { getEngine } from './engine/instance'
 import { saveCurrentView } from './lib/locations'
 import { GUIDES, nudgeFocal, stepFocal } from './lib/lens'
 import { astroNight, LOW_MOON_ILLUMINATION } from './lib/milkyWay'
+import { SKY_TARGETS, skyTargetReadings } from './lib/nightSky'
 import { shortcutLabel } from './lib/platform'
 import { addDays } from './lib/time'
 import { appState } from './store/appStore'
@@ -142,6 +143,49 @@ export function getCommands(): Command[] {
       keywords: 'milky way galactic core sagittarius astro night sky direction arrow',
       run: toggleSetting((d) => void (d.showMilkyWayIndicator = !d.showMilkyWayIndicator))
     },
+    {
+      id: 'toggle-night-sky',
+      title: 'Night sky simulation (Milky Way, stars & planets) on / off',
+      group: 'Time & sun',
+      keywords: 'milky way core orion stars planets constellations astro night sky',
+      run: toggleSetting((d) => void (d.nightSky.enabled = !d.nightSky.enabled))
+    },
+    {
+      id: 'toggle-constellations',
+      title: 'Constellation lines on / off',
+      group: 'Time & sun',
+      keywords: 'orion scorpius sagittarius cassiopeia ursa major crux constellations night sky',
+      run: toggleSetting((d) => void (d.nightSky.constellations = !d.nightSky.constellations))
+    },
+    {
+      id: 'toggle-sky-labels',
+      title: 'Night sky labels on / off',
+      group: 'Time & sun',
+      keywords: 'galactic core orion m42 andromeda pleiades sirius planets stars labels night sky',
+      run: toggleSetting((d) => void (d.nightSky.labels = !d.nightSky.labels))
+    },
+    ...(['galactic-core', 'orion', 'm31', 'm45', 'polaris'] as const).map((id): Command => {
+      const def = SKY_TARGETS.find((t) => t.id === id)!
+      return {
+        id: `look-sky-${id}`,
+        title: `Look at ${def.name} in the 3D sky`,
+        group: 'Time & sun',
+        keywords: `night sky astro look aim ${def.name.toLowerCase()} milky way stars constellations`,
+        run: () => {
+          const eng = engine()
+          const s = appState()
+          if (!eng) return
+          const lat = s.target?.latitude ?? s.camera?.latitude ?? 0
+          const lon = s.target?.longitude ?? s.camera?.longitude ?? 0
+          const reading = skyTargetReadings(eng.sun.utc, lat, lon).find((r) => r.id === id)
+          if (!reading) return
+          if (reading.altitude < -2) {
+            appState().showToast(`${def.name} is below the horizon (${reading.altitude.toFixed(1)}°) — try Peak transit in Time & sun`)
+          }
+          void eng.lookAtSky(reading.azimuth, Math.max(0, reading.altitude))
+        }
+      }
+    }),
     {
       id: 'jump-milky-way-peak',
       title: 'Jump to peak Galactic Core dark window',

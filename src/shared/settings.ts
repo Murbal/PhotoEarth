@@ -4,6 +4,7 @@ import type {
   FrameAspect,
   ImageryType,
   LightPollutionSourceId,
+  NightSkySettings,
   QualityOverrides,
   QualityPreset,
   ScrollGesture,
@@ -54,6 +55,8 @@ export const MIN_EXAGGERATION = 1
 export const MAX_EXAGGERATION = 3
 /** Minimum Galactic Core altitude range for the astro dark-window setting, degrees. */
 export const MIN_CORE_ALTITUDE_RANGE = { min: 0, max: 45 } as const
+/** 3D night sky brightness / exposure multiplier range. */
+export const NIGHT_SKY_BRIGHTNESS_RANGE = { min: 0.4, max: 2.5 } as const
 /**
  * Detail shadow range override, meters; 0 turns detail shadows off. Ultra uses 2500; past
  * ~5 km one shadow map spreads too thin for buildings and the heightmap shades terrain anyway.
@@ -78,6 +81,10 @@ export function defaultViewfinder(): ViewfinderSettings {
 
 export function defaultViewshed(): ViewshedSettings {
   return { radius: 15000, targetOffset: 1.7, viewerOffset: 1.7, opacity: 0.45, colorMode: 'distance', showRings: true }
+}
+
+export function defaultNightSky(): NightSkySettings {
+  return { enabled: true, constellations: true, labels: true, brightness: 1.25 }
 }
 
 export function defaultSettings(): Settings {
@@ -113,6 +120,7 @@ export function defaultSettings(): Settings {
     showMilkyWayIndicator: false,
     forecast: true,
     astro: { minCoreAltitude: 5, allowLowMoon: false },
+    nightSky: defaultNightSky(),
     viewfinder: defaultViewfinder(),
     horizon: { moon: true, milkyWay: true, peakNames: true },
     viewshed: defaultViewshed(),
@@ -194,6 +202,7 @@ export function sanitizeSettings(raw: Json): Settings {
   const n = isObject(r.navigation) ? r.navigation : {}
   const horizon = isObject(r.horizon) ? r.horizon : {}
   const astro = isObject(r.astro) ? r.astro : {}
+  const ns = isObject(r.nightSky) ? r.nightSky : {}
   const vs = isObject(r.viewshed) ? r.viewshed : {}
   const lp = isObject(r.lightPollution) ? r.lightPollution : {}
   const cascades = o.shadowCascades === 1 || o.shadowCascades === 4 ? o.shadowCascades : null
@@ -246,6 +255,12 @@ export function sanitizeSettings(raw: Json): Settings {
     astro: {
       minCoreAltitude: num(astro.minCoreAltitude, d.astro.minCoreAltitude, MIN_CORE_ALTITUDE_RANGE.min, MIN_CORE_ALTITUDE_RANGE.max),
       allowLowMoon: bool(astro.allowLowMoon, d.astro.allowLowMoon)
+    },
+    nightSky: {
+      enabled: bool(ns.enabled, d.nightSky.enabled),
+      constellations: bool(ns.constellations, d.nightSky.constellations),
+      labels: bool(ns.labels, d.nightSky.labels),
+      brightness: num(ns.brightness, d.nightSky.brightness, NIGHT_SKY_BRIGHTNESS_RANGE.min, NIGHT_SKY_BRIGHTNESS_RANGE.max)
     },
     viewfinder: sanitizeViewfinder(r.viewfinder),
     horizon: {

@@ -112,6 +112,18 @@ export interface AstroSettings {
   allowLowMoon: boolean
 }
 
+/** 3D night sky simulation settings (Milky Way, Hipparcos stars, planets, constellations & sky labels). */
+export interface NightSkySettings {
+  /** Show the simulated 3D night sky (Milky Way, stars & planets). */
+  enabled: boolean
+  /** Draw IAU constellation stick-figures in the 3D sky. */
+  constellations: boolean
+  /** Draw terrain-occluded sky labels (Galactic Core, constellations, DSOs, bright stars & planets). */
+  labels: boolean
+  /** Exposure / brightness multiplier (0.5 = subtle naked eye, 1.25 = default astro preview, up to 2.5). */
+  brightness: number
+}
+
 export type ViewshedColorMode = 'distance' | 'solid'
 
 /** Viewshed analysis overlay: line-of-sight visibility from a selected target point. */
@@ -162,6 +174,8 @@ export interface Settings {
   forecast: boolean
   /** Astrophotography / Milky Way dark-window preferences. */
   astro: AstroSettings
+  /** 3D night sky simulation (Milky Way, stars, constellations & labels). */
+  nightSky: NightSkySettings
   viewfinder: ViewfinderSettings
   horizon: HorizonSettings
   viewshed: ViewshedSettings
