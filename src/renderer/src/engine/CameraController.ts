@@ -1251,6 +1251,12 @@ export class CameraController {
     })
   }
 
+  /** Restores eye-level input mode without moving the camera (used after exact view reconstruction). */
+  restoreEyeLevel(active: boolean): void {
+    this.eyeLevelReturn = null
+    this.setEyeLevel(active)
+  }
+
   /** Flies to a geographic location with an eased arc. */
   flyToLocation(latitude: number, longitude: number, opts: FlyToLocationOptions = {}): Promise<void> {
     this.endFollow()

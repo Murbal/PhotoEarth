@@ -98,6 +98,13 @@ final class DataStore {
         }
     }
 
+    /// Waits until all queued writes have reached disk.
+    func flush() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async { continuation.resume() }
+        }
+    }
+
     /// Runs on the serial queue, inside a background task so a write that has started finishes
     /// even when the app leaves the screen right after.
     private func run(_ work: @escaping () throws -> Void) async throws {

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { NO_FILTER, type LocationFilter } from '@shared/locations'
 import { defaultSettings } from '@shared/settings'
-import type { ApiKeys, Bookmark, SavedProfile, SecretsStatus, Settings } from '@shared/types'
+import type { ApiKeys, Bookmark, SavedProfile, SavedShot, SecretsStatus, Settings } from '@shared/types'
 import type { BodyDay } from '../lib/celestial'
 import {
   DEFAULT_EYE_HEIGHT,
@@ -345,8 +345,11 @@ export interface AppState {
   shortcutsOpen: boolean
   settingsOpen: boolean
   onboardingOpen: boolean
+  compositionsOpen: boolean
   photoViewer: PhotoViewerState | null
   toast: Toast | null
+  /** Incremented each time a viewfinder composition is captured, for a brief shutter flash. */
+  shutterFlash: number
   settings: Settings
   keys: ApiKeys
   secrets: SecretsStatus | null
@@ -383,6 +386,8 @@ export interface AppState {
   bookmarks: Bookmark[]
   /** Saved elevation profile paths. */
   profiles: SavedProfile[]
+  /** Saved viewfinder compositions (images + exact view state). */
+  shots: SavedShot[]
   /** What the locations panel and the map markers show. */
   locationFilter: LocationFilter
   /** The location open in the editor, highlighted on the map. */
@@ -431,8 +436,10 @@ export const useAppStore = create<AppState>()(
     shortcutsOpen: false,
     settingsOpen: false,
     onboardingOpen: false,
+    compositionsOpen: false,
     photoViewer: null,
     toast: null,
+    shutterFlash: 0,
     settings: defaultSettings(),
     keys: { googleApiKey: null, cesiumIonToken: null },
     secrets: null,
@@ -464,6 +471,7 @@ export const useAppStore = create<AppState>()(
     viewfinder: false,
     bookmarks: [],
     profiles: [],
+    shots: [],
     locationFilter: NO_FILTER,
     activeLocation: null,
     terrainReady: false,
@@ -481,7 +489,7 @@ export const useAppStore = create<AppState>()(
     },
     isModalOpen: () => {
       const s = get()
-      return s.paletteOpen || s.settingsOpen || s.shortcutsOpen || s.onboardingOpen || !!s.photoViewer
+      return s.paletteOpen || s.settingsOpen || s.shortcutsOpen || s.onboardingOpen || s.compositionsOpen || !!s.photoViewer
     },
     patchSettings: (recipe) => {
       const draft = structuredClone(get().settings)

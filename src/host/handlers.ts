@@ -1,11 +1,13 @@
 import { IPC } from '@shared/ipc'
 import { ALL_NEARBY_KINDS, CITIES_MAX_SPAN_DEG } from '@shared/places'
 import { sanitizeSettings } from '@shared/settings'
+import { safeShotFilename } from '@shared/shots'
 import type {
   ApiKeys,
   AppInfo,
   AutocompleteRequest,
   CitiesRequest,
+  ExportShotResult,
   NearbyRequest,
   PickedPhoto,
   PickedPhotoData,
@@ -36,6 +38,8 @@ export interface HostContext {
   /** The native photo picker; [] when cancelled. */
   pickPhotos: (title: string) => Promise<PickedPhoto[]>
   readPickedPhoto: (token: string) => Promise<PickedPhotoData>
+  /** Exports a stored composition PNG (`<uuid>.png`) to disk (Electron) or the share sheet (iOS). */
+  exportShot: (file: string, suggestedName: string) => Promise<ExportShotResult>
   /** Called after the stored keys change. */
   onKeysChanged?: (keys: ApiKeys) => void
 }
@@ -108,6 +112,15 @@ export function createHandlers(ctx: HostContext): Handlers {
     [IPC.profilesCreate]: (input) => bookmarks.createProfile(input),
     [IPC.profilesUpdate]: (id, patch) => bookmarks.updateProfile(str(id, 100), patch),
     [IPC.profilesRemove]: (id) => bookmarks.removeProfile(str(id, 100)),
+    [IPC.shotsList]: () => bookmarks.listShots(),
+    [IPC.shotsCreate]: (input) => bookmarks.createShot(input),
+    [IPC.shotsUpdate]: (id, patch) => bookmarks.updateShot(str(id, 100), patch),
+    [IPC.shotsRemove]: (id) => bookmarks.removeShot(str(id, 100)),
+    [IPC.shotsExport]: (id) => {
+      const shot = bookmarks.listShots().find((s) => s.id === str(id, 100))
+      if (!shot) return Promise.resolve({ ok: false, error: 'The composition no longer exists.' } satisfies ExportShotResult)
+      return ctx.exportShot(shot.file, `${safeShotFilename(shot.name)}.png`)
+    },
 
     [IPC.placesAutocomplete]: (req) => {
       if (placesOff()) return PLACES_OFF

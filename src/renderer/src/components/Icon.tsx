@@ -170,6 +170,50 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M7 16V4M7 4 4 7M7 4l3 3" />
       <path d="M17 8v12M17 20l-3-3M17 20l3-3" />
     </>
+  ),
+  /** Camera shutter: capture viewfinder composition. */
+  camera: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H8l1.4-2h5.2L16 5h1.5A2.5 2.5 0 0 1 20 7.5v10A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z" />
+      <circle cx="12" cy="12.5" r="3.5" />
+    </>
+  ),
+  /** Side-by-side frames: compare compositions. */
+  compare: (
+    <>
+      <rect x="3" y="4.5" width="7.5" height="15" rx="1.5" />
+      <rect x="13.5" y="4.5" width="7.5" height="15" rx="1.5" />
+    </>
+  ),
+  /** Split curtain: A/B composition slider. */
+  split: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M12 3v18M9 12H6.5M17.5 12H15" />
+    </>
+  ),
+  /** 2×2 grid: gallery view. */
+  grid: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  /** Export / save file to disk. */
+  download: (
+    <>
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M4.5 19.5h15" />
+    </>
+  ),
+  /** Import file from disk. */
+  upload: (
+    <>
+      <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5" />
+      <path d="M4.5 19.5h15" />
+    </>
   )
 }
 

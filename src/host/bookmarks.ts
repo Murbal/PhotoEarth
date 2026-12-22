@@ -9,7 +9,8 @@ import {
   sanitizeBookmark,
   type BookmarksFile
 } from '@shared/locations'
-import type { Bookmark, PhotoResult, SavedProfile } from '@shared/types'
+import { applyShotPatch, MAX_SHOTS, sanitizeSavedShot } from '@shared/shots'
+import type { Bookmark, PhotoResult, SavedProfile, SavedShot, ShotResult } from '@shared/types'
 import { joinPath, type HostFs } from './fs'
 import { JsonFile } from './jsonStore'
 import { PhotoError, PhotoStore, type PhotoInput } from './photos'
@@ -48,7 +49,7 @@ export class BookmarkStore {
       console.error('[photoearth] Keeping all stored photos: bookmarks.json was not fully read.')
     } else {
       try {
-        this.photos.removeOrphans(this.list().flatMap((b) => b.photos))
+        this.photos.removeOrphans([...this.list().flatMap((b) => b.photos), ...this.listShots()])
       } catch (err) {
         console.error('[photoearth] Could not clean up the photo directory:', err)
       }
@@ -61,6 +62,10 @@ export class BookmarkStore {
 
   listProfiles(): SavedProfile[] {
     return this.file.get().profiles
+  }
+
+  listShots(): SavedShot[] {
+    return this.file.get().shots
   }
 
   private save(patch: Partial<Omit<BookmarksFile, 'version'>>): void {
@@ -87,7 +92,8 @@ export class BookmarkStore {
     if (!gone) return false
     this.save({
       bookmarks: list.filter((b) => b.id !== id),
-      profiles: this.listProfiles().filter((p) => p.locationId !== id)
+      profiles: this.listProfiles().filter((p) => p.locationId !== id),
+      shots: this.listShots().map((s) => (s.locationId === id ? { ...s, locationId: null } : s))
     })
     // The record goes first: a crash now leaves orphan files (removed at the next start),
     // never a location pointing at missing photos.
@@ -155,6 +161,70 @@ export class BookmarkStore {
     const next = list.filter((p) => p.id !== id)
     if (next.length === list.length) return false
     this.save({ profiles: next })
+    return true
+  }
+
+  createShot(input: unknown): ShotResult {
+    const list = this.listShots()
+    if (list.length >= MAX_SHOTS) {
+      return { ok: false, error: `You can keep at most ${MAX_SHOTS} saved compositions.` }
+    }
+    const fields = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
+    let photo
+    try {
+      photo = this.photos.save({
+        name: typeof fields.name === 'string' ? `${fields.name}.png` : 'composition.png',
+        data: fields.data,
+        thumb: fields.thumb,
+        width: fields.width,
+        height: fields.height
+      })
+    } catch (err) {
+      if (err instanceof PhotoError) return { ok: false, error: err.message }
+      console.error('[photoearth] Could not store a viewfinder composition:', err)
+      return { ok: false, error: 'The composition image could not be saved.' }
+    }
+    const shot = sanitizeSavedShot(
+      {
+        ...fields,
+        id: photo.id,
+        file: photo.file,
+        bytes: photo.bytes,
+        width: photo.width,
+        height: photo.height,
+        createdAt: photo.addedAt
+      },
+      photo.addedAt
+    )
+    if (!shot) {
+      this.photos.remove(photo)
+      return { ok: false, error: 'Invalid composition details.' }
+    }
+    const attached = shot.locationId && this.list().some((b) => b.id === shot.locationId) ? shot : { ...shot, locationId: null }
+    this.save({ shots: [...list, attached] })
+    return { ok: true, shot: attached }
+  }
+
+  updateShot(id: string, patch: unknown): SavedShot | null {
+    const list = this.listShots()
+    const index = list.findIndex((s) => s.id === id)
+    if (index < 0) return null
+    const updated = applyShotPatch(list[index], patch)
+    if (!updated) return null
+    if (updated.locationId && !this.list().some((b) => b.id === updated.locationId)) updated.locationId = null
+    const next = [...list]
+    next[index] = updated
+    this.save({ shots: next })
+    return updated
+  }
+
+  removeShot(id: string): boolean {
+    const list = this.listShots()
+    const gone = list.find((s) => s.id === id)
+    if (!gone) return false
+    this.save({ shots: list.filter((s) => s.id !== id) })
+    this.file.flush()
+    this.photos.remove(gone)
     return true
   }
 

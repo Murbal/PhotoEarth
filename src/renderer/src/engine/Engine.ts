@@ -14,9 +14,26 @@ import {
 } from 'cesium'
 import { estimateTarget, matchesFilter } from '@shared/locations'
 import { DEFAULT_VIEW } from '@shared/settings'
-import type { ApiCheck, ApiKeys, Bookmark, CameraView, GeoPosition, NewBookmark, PlaceDetails, SavedProfile, Settings } from '@shared/types'
+import { shotSceneFromSettings } from '@shared/shots'
+import type {
+  ApiCheck,
+  ApiKeys,
+  Bookmark,
+  BookmarkTime,
+  CameraView,
+  GeoPosition,
+  NewBookmark,
+  PlaceDetails,
+  SavedProfile,
+  SavedShot,
+  Settings,
+  ShotMeta,
+  ShotSceneState,
+  ViewfinderSettings
+} from '@shared/types'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
 import { loadGeoid } from '../lib/geoid'
+import { fitFrame, FRAME_INSET, lensView } from '../lib/lens'
 import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
 import { appState, useAppStore, type AppState } from '../store/appStore'
@@ -814,6 +831,104 @@ export class Engine {
     }
     await this.camera.flyToView(b.camera)
     if (b.position.height === null) void this.measureLocation(b)
+  }
+
+  /**
+   * Captures the exact viewfinder crop rectangle from the WebGL canvas along with every
+   * camera, lens, time, and scene parameter needed to reconstruct the exact view later.
+   */
+  async captureViewfinder(): Promise<{
+    blob: Blob
+    width: number
+    height: number
+    camera: CameraView
+    viewfinder: ViewfinderSettings
+    time: BookmarkTime
+    scene: ShotSceneState
+    meta: ShotMeta
+  } | null> {
+    if (this.destroyed) return null
+    const wasActive = appState().viewfinder
+    const vf = structuredClone(appState().settings.viewfinder)
+    if (!wasActive) appState().set({ viewfinder: true })
+    // Snap the exact lens FOV (no 300 ms ease) before rendering the captured frame.
+    this.viewfinder.snap(vf)
+    // With preserveDrawingBuffer: false and requestRenderMode: true, render synchronously
+    // and read the canvas in the exact same turn before the browser composites it.
+    this.scene.requestRender()
+    this.widget.render()
+
+    const src = this.scene.canvas
+    const cssW = src.clientWidth
+    const cssH = src.clientHeight
+    if (cssW <= 0 || cssH <= 0 || src.width <= 0 || src.height <= 0) return null
+    const frame = fitFrame(cssW, cssH, lensView(vf).ratio, FRAME_INSET)
+    const scaleX = src.width / cssW
+    const scaleY = src.height / cssH
+    const sx = Math.max(0, Math.round(frame.x * scaleX))
+    const sy = Math.max(0, Math.round(frame.y * scaleY))
+    const sw = Math.max(1, Math.min(src.width - sx, Math.round(frame.width * scaleX)))
+    const sh = Math.max(1, Math.min(src.height - sy, Math.round(frame.height * scaleY)))
+
+    const out = document.createElement('canvas')
+    out.width = sw
+    out.height = sh
+    const ctx = out.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh)
+
+    const s = appState()
+    const camera = this.currentView()
+    const time: BookmarkTime = { utc: new Date(this.sun.utc).toISOString(), timeZone: s.sim.timeZone }
+    const scene = shotSceneFromSettings(s.settings)
+    const meta: ShotMeta = {
+      heightMsl: s.camera?.heightMsl ?? null,
+      heightAgl: s.camera?.heightAgl ?? null,
+      eyeLevel: s.eyeLevel,
+      target: s.target ? { latitude: s.target.latitude, longitude: s.target.longitude } : null,
+      sun: s.sun ? { azimuth: s.sun.azimuth, altitude: s.sun.altitude } : null,
+      moon: s.moon ? { azimuth: s.moon.azimuth, altitude: s.moon.altitude, illumination: s.moon.illumination } : null,
+      milkyWay: s.milkyWay ? { azimuth: s.milkyWay.azimuth, altitude: s.milkyWay.altitude } : null
+    }
+
+    const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
+    if (!blob) return null
+    return { blob, width: sw, height: sh, camera, viewfinder: vf, time, scene, meta }
+  }
+
+  /**
+   * Reconstructs a saved composition's exact view: camera pose, eye-level state, lens/frame,
+   * exact UTC instant & time zone, lighting, shadows, exaggeration, night sky & overlays.
+   */
+  restoreShot(shot: Pick<SavedShot, 'camera' | 'viewfinder' | 'time' | 'scene' | 'meta'>): void {
+    if (this.destroyed) return
+    this.sun.pause()
+    appState().patchSettings((d) => {
+      d.viewfinder = structuredClone(shot.viewfinder)
+      d.lighting = shot.scene.lighting
+      d.shadows = shot.scene.shadows
+      d.detailShadows = shot.scene.detailShadows
+      d.verticalExaggeration = shot.scene.verticalExaggeration
+      d.imagery = shot.scene.imagery
+      d.placeLabels = shot.scene.placeLabels
+      d.lightPollution = structuredClone(shot.scene.lightPollution)
+      d.nightSky = structuredClone(shot.scene.nightSky)
+      d.showSunIndicator = shot.scene.showSunIndicator
+      d.showMoonIndicator = shot.scene.showMoonIndicator
+      d.showMilkyWayIndicator = shot.scene.showMilkyWayIndicator
+    })
+    appState().set({ viewfinder: true })
+    this.viewfinder.snap(shot.viewfinder)
+    this.camera.setView(shot.camera)
+    this.camera.restoreEyeLevel(shot.meta.eyeLevel)
+    // Update target/timeZone first, then apply the exact saved UTC instant & time zone so
+    // crossing into a different time zone cannot shift the simulated instant.
+    this.readouts.refresh()
+    const utc = Date.parse(shot.time.utc)
+    if (Number.isFinite(utc)) this.sun.setInstant(utc, shot.time.timeZone)
+    this.labels.onMoveEnd()
+    this.lightPollution.onViewSettled()
+    this.requestRender()
   }
 
   /**
