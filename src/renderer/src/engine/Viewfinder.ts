@@ -51,6 +51,13 @@ export class Viewfinder {
     else if (toggled) this.camera.setFovOverride(null, true)
   }
 
+  /** Immediately applies the exact lens FOV with no easing (for capture and exact reconstruction). */
+  snap(settings: ViewfinderSettings): void {
+    this.active = true
+    this.settings = settings
+    this.apply(false)
+  }
+
   private apply(ease: boolean): void {
     if (!this.settings) return
     const canvas = this.scene.canvas

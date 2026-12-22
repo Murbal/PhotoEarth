@@ -192,6 +192,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
         case "photos.pick":
             let picked = await picker.pick(from: self)
             return picked.map { ["token": $0.token, "name": $0.name, "bytes": $0.bytes] }
+        case "shots.export":
+            return await exportShot(file: try string("file"), suggestedName: try string("suggestedName"))
 
         case "log":
             let text = args["message"] as? String ?? ""
@@ -209,6 +211,47 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
     private func openExternal(_ string: String) {
         guard let url = URL(string: string), ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
         UIApplication.shared.open(url)
+    }
+
+    /// Copies a saved composition PNG to a clean temporary filename and opens the iOS share sheet.
+    private func exportShot(file: String, suggestedName: String) async -> [String: Any] {
+        let pattern = #"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|gif|avif)$"#
+        guard file.range(of: pattern, options: .regularExpression) != nil else {
+            return ["ok": false, "error": "The image file could not be found."]
+        }
+        await store.flush()
+        let source = store.photosDirectory.appendingPathComponent(file)
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            return ["ok": false, "error": "The image file could not be found."]
+        }
+        let cleanName = suggestedName.components(separatedBy: CharacterSet(charactersIn: "/\\:")).joined(separator: "-")
+        let fileName = cleanName.isEmpty ? "photoearth-composition.png" : cleanName
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let tempURL = tempDir.appendingPathComponent(fileName)
+        do {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: tempURL)
+        } catch {
+            try? FileManager.default.removeItem(at: tempDir)
+            return ["ok": false, "error": "Could not prepare image for export."]
+        }
+        return await withCheckedContinuation { continuation in
+            let sheet = UIActivityViewController(activityItems: [tempURL], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = self.view
+                popover.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1, height: 1)
+                popover.permittedArrowDirections = []
+            }
+            sheet.completionWithItemsHandler = { _, completed, _, _ in
+                try? FileManager.default.removeItem(at: tempDir)
+                if completed {
+                    continuation.resume(returning: ["ok": true, "fileName": fileName])
+                } else {
+                    continuation.resume(returning: ["ok": true, "cancelled": true])
+                }
+            }
+            self.present(sheet, animated: true)
+        }
     }
 
     // MARK: Navigation: the page stays on app://photoearth; links open in Safari.

@@ -2,6 +2,7 @@
 // the sanitizers shared by the main process (disk, IPC) and the renderer (filters). Pure.
 
 import { sanitizeCameraView, sanitizeViewfinder } from './settings'
+import { MAX_SHOTS, sanitizeSavedShot } from './shots'
 import type {
   Bookmark,
   BookmarkPatch,
@@ -12,16 +13,18 @@ import type {
   LocationStatus,
   NewProfile,
   ProfilePatch,
-  SavedProfile
+  SavedProfile,
+  SavedShot
 } from './types'
 
-/** Version 1: `{ version: 1, bookmarks }` with views only. Version 2 adds the location fields and profiles. */
+/** Version 1: `{ version: 1, bookmarks }` with views only. Version 2 adds the location fields, profiles and shots. */
 export const BOOKMARKS_FILE_VERSION = 2
 
 export interface BookmarksFile {
   version: typeof BOOKMARKS_FILE_VERSION
   bookmarks: Bookmark[]
   profiles: SavedProfile[]
+  shots: SavedShot[]
 }
 
 export const LOCATION_STATUSES: readonly LocationStatus[] = ['to-visit', 'visited']
@@ -253,7 +256,14 @@ export function migrateBookmarksFile(raw: Json, now = new Date().toISOString()):
     if (!p || profiles.some((x) => x.id === p.id)) continue
     profiles.push(p.locationId && !ids.has(p.locationId) ? { ...p, locationId: null } : p)
   }
-  return { version: BOOKMARKS_FILE_VERSION, bookmarks, profiles }
+  const shots: SavedShot[] = []
+  for (const item of Array.isArray(r.shots) ? r.shots : []) {
+    const s = sanitizeSavedShot(item, now)
+    if (!s || shots.some((x) => x.id === s.id)) continue
+    shots.push(s.locationId && !ids.has(s.locationId) ? { ...s, locationId: null } : s)
+    if (shots.length >= MAX_SHOTS) break
+  }
+  return { version: BOOKMARKS_FILE_VERSION, bookmarks, profiles, shots }
 }
 
 // ───────────────────────────── filtering (panel, markers) ─────────────────────────────

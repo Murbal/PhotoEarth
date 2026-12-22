@@ -218,8 +218,8 @@ describe('migrateBookmarksFile', () => {
   })
 
   it('reads a missing or broken file as empty, and drops unreadable and duplicate records', () => {
-    expect(migrateBookmarksFile(undefined)).toEqual({ version: 2, bookmarks: [], profiles: [] })
-    expect(migrateBookmarksFile({ bookmarks: 'x' })).toEqual({ version: 2, bookmarks: [], profiles: [] })
+    expect(migrateBookmarksFile(undefined)).toEqual({ version: 2, bookmarks: [], profiles: [], shots: [] })
+    expect(migrateBookmarksFile({ bookmarks: 'x' })).toEqual({ version: 2, bookmarks: [], profiles: [], shots: [] })
     expect(fileVersion({ bookmarks: [] })).toBe(1)
     const m = migrateBookmarksFile({ bookmarks: [v1Bookmark, { id: 'bad' }, v1Bookmark] })
     expect(m.bookmarks.map((b) => b.id)).toEqual(['b1'])

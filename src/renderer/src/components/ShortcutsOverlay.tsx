@@ -70,6 +70,8 @@ const GROUPS: Array<[string, Array<[string, string]>]> = [
       [shortcutLabel('Shift+V'), 'Viewshed analysis: line-of-sight overlay'],
       ['X', 'Shot alignment: camera → subject & sun/moon finder'],
       ['V', 'Viewfinder: lens, crop frame & guides'],
+      ['C', 'Viewfinder: capture composition image & exact view'],
+      [shortcutLabel('Shift+C'), 'Viewfinder: compare saved compositions'],
       [', / .', 'Viewfinder: shorter / longer focal length preset'],
       [shortcutLabel('Shift+, / .'), 'Viewfinder: focal length ∓5 %'],
       ['Space', 'Play / pause sun (time panel open)'],

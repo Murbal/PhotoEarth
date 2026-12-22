@@ -32,6 +32,13 @@ const api: PhotoEarthApi = {
     update: (id, patch) => ipcRenderer.invoke(IPC.profilesUpdate, id, patch),
     remove: (id) => ipcRenderer.invoke(IPC.profilesRemove, id)
   },
+  shots: {
+    list: () => ipcRenderer.invoke(IPC.shotsList),
+    create: (shot) => ipcRenderer.invoke(IPC.shotsCreate, shot),
+    update: (id, patch) => ipcRenderer.invoke(IPC.shotsUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(IPC.shotsRemove, id),
+    exportImage: (id) => ipcRenderer.invoke(IPC.shotsExport, id)
+  },
   places: {
     autocomplete: (request) => ipcRenderer.invoke(IPC.placesAutocomplete, request),
     details: (placeId, sessionToken) => ipcRenderer.invoke(IPC.placesDetails, placeId, sessionToken),

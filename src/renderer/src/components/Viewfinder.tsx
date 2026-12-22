@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SENSOR_SIZE_RANGE } from '@shared/settings'
 import type { CompositionGuide, FrameAspect, SensorId, ViewfinderSettings } from '@shared/types'
 import {
@@ -18,6 +18,8 @@ import {
   sliderToFocal,
   type LensView
 } from '../lib/lens'
+import { shortcutLabel } from '../lib/platform'
+import { captureViewfinderShot } from '../lib/shots'
 import { compassPoint } from '../lib/units'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
@@ -41,6 +43,8 @@ function useViewportSize(): { width: number; height: number } {
 export function ViewfinderFrame() {
   const on = useAppStore((s) => s.viewfinder)
   const settings = useAppStore((s) => s.settings.viewfinder)
+  const shutterFlash = useAppStore((s) => s.shutterFlash)
+  const initialFlash = useRef(shutterFlash)
   const { width, height } = useViewportSize()
   if (!on || width === 0 || height === 0) return null
   const lens = lensView(settings)
@@ -55,6 +59,7 @@ export function ViewfinderFrame() {
         fillRule="evenodd"
         d={`M0 0H${width}V${height}H0Z M${f.x} ${f.y}v${f.height}h${f.width}v${-f.height}Z`}
       />
+      {shutterFlash > initialFlash.current && <rect key={shutterFlash} className="vf-flash" x={f.x} y={f.y} width={f.width} height={f.height} />}
       {lines.map(([x1, y1, x2, y2], i) => {
         const p = { x1: px(x1, f.width, f.x), y1: px(y1, f.height, f.y), x2: px(x2, f.width, f.x), y2: px(y2, f.height, f.y) }
         return (
@@ -153,10 +158,18 @@ export function ViewfinderPanel() {
   const milkyWay = useAppStore((s) => s.milkyWay)
   const heading = useAppStore((s) => s.camera?.heading ?? null)
   const pitch = useAppStore((s) => s.camera?.pitch ?? null)
+  const shotCount = useAppStore((s) => s.shots.length)
   const patchSettings = useAppStore((s) => s.patchSettings)
   const set = useAppStore((s) => s.set)
   const [collapsed, setCollapsed] = useState(false)
+  const [capturing, setCapturing] = useState(false)
   if (!on) return null
+
+  const capture = () => {
+    if (capturing) return
+    setCapturing(true)
+    void captureViewfinderShot().finally(() => setCapturing(false))
+  }
 
   const lens = lensView(settings)
   const patch = (fn: (v: ViewfinderSettings) => void) => patchSettings((d) => fn(d.viewfinder))
@@ -194,6 +207,23 @@ export function ViewfinderPanel() {
               </span>
             </>
           )}
+        </div>
+        <div className="vf-actions">
+          <button
+            className="btn primary vf-action"
+            disabled={capturing}
+            title="Save an image of the viewfinder and its exact view details (C)"
+            onClick={capture}
+          >
+            <Icon name="camera" size={14} /> {capturing ? 'Saving…' : 'Capture'}
+          </button>
+          <button
+            className="btn vf-action"
+            title={`Compare saved compositions (${shortcutLabel('Shift+C')})`}
+            onClick={() => set({ compositionsOpen: true })}
+          >
+            <Icon name="compare" size={14} /> {shotCount > 0 ? `Compare (${shotCount})` : 'Compositions'}
+          </button>
         </div>
         <button
           className="icon-btn small"

@@ -411,4 +411,13 @@
   [data-platform='ios'] .dialog .dialog-footer {
     flex-wrap: wrap;
   }
+
+  [data-platform='ios'] .comp-dialog {
+    width: calc(100% - 12px);
+    height: calc(100% - 12px);
+  }
+
+  [data-platform='ios'] .comp-col-stage {
+    height: 200px;
+  }
 }

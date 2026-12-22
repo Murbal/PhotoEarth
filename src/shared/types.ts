@@ -312,6 +312,96 @@ export interface ProfilePatch {
   locationId?: string | null
 }
 
+/** Scene rendering settings captured with a viewfinder composition so the exact view can be reconstructed. */
+export interface ShotSceneState {
+  lighting: LightingMode
+  shadows: boolean
+  detailShadows: boolean
+  verticalExaggeration: number
+  imagery: ImageryType
+  placeLabels: boolean
+  lightPollution: LightPollutionSettings
+  nightSky: NightSkySettings
+  showSunIndicator: boolean
+  showMoonIndicator: boolean
+  showMilkyWayIndicator: boolean
+}
+
+/** Instantaneous sky & vantage readings at capture time, for comparing compositions. */
+export interface ShotMeta {
+  /** Camera elevation above sea level, meters. */
+  heightMsl: number | null
+  /** Camera height above the rendered surface, meters. */
+  heightAgl: number | null
+  /** Whether eye-level mode was active when captured. */
+  eyeLevel: boolean
+  /** Point the camera looked at (view center), when known. */
+  target: LatLng | null
+  /** Sun azimuth & altitude at capture instant (degrees). */
+  sun: { azimuth: number; altitude: number } | null
+  /** Moon azimuth, altitude (degrees) & illumination fraction (0..1). */
+  moon: { azimuth: number; altitude: number; illumination: number } | null
+  /** Galactic Core azimuth & altitude (degrees). */
+  milkyWay: { azimuth: number; altitude: number } | null
+}
+
+/** Portable exact view recipe embedded inside exported composition PNGs (iTXt `PhotoEarth` chunk). */
+export interface ShotRecipe {
+  version: 1
+  name: string
+  notes: string
+  capturedAt: string
+  camera: CameraView
+  viewfinder: ViewfinderSettings
+  time: BookmarkTime
+  scene: ShotSceneState
+  meta: ShotMeta
+}
+
+/** A saved viewfinder composition: cropped image + exact view reconstruction details. */
+export interface SavedShot {
+  id: string
+  name: string
+  createdAt: string
+  notes: string
+  /** Stored image file in the photo store (`<id>.png`), served via photo://local/<file>. */
+  file: string
+  bytes: number
+  width: number
+  height: number
+  camera: CameraView
+  viewfinder: ViewfinderSettings
+  time: BookmarkTime
+  scene: ShotSceneState
+  meta: ShotMeta
+  locationId: string | null
+}
+
+/** Payload sent from the renderer to save a captured viewfinder composition. */
+export interface NewShotUpload {
+  name: string
+  notes?: string
+  camera: CameraView
+  viewfinder: ViewfinderSettings
+  time: BookmarkTime
+  scene: ShotSceneState
+  meta: ShotMeta
+  locationId?: string | null
+  data: Uint8Array
+  thumb: Uint8Array
+  width: number
+  height: number
+}
+
+export interface ShotPatch {
+  name?: string
+  notes?: string
+  locationId?: string | null
+}
+
+export type ShotResult = { ok: true; shot: SavedShot } | { ok: false; error: string }
+export type ExportShotResult = { ok: true; cancelled?: boolean; fileName?: string } | { ok: false; error: string }
+
 export interface ApiKeys {
   googleApiKey: string | null
   cesiumIonToken: string | null
@@ -464,6 +554,8 @@ export type MenuCommand =
   | 'toggle-bookmarks'
   | 'toggle-time-panel'
   | 'toggle-viewfinder'
+  | 'capture-viewfinder'
+  | 'open-compositions'
 
 export interface PhotoEarthApi {
   info(): Promise<AppInfo>
@@ -498,6 +590,14 @@ export interface PhotoEarthApi {
     create(profile: NewProfile): Promise<SavedProfile | null>
     update(id: string, patch: ProfilePatch): Promise<SavedProfile | null>
     remove(id: string): Promise<boolean>
+  }
+  shots: {
+    list(): Promise<SavedShot[]>
+    create(shot: NewShotUpload): Promise<ShotResult>
+    update(id: string, patch: ShotPatch): Promise<SavedShot | null>
+    remove(id: string): Promise<boolean>
+    /** Saves the composition PNG (with embedded exact-view metadata) to disk or shares it. */
+    exportImage(id: string): Promise<ExportShotResult>
   }
   places: {
     autocomplete(request: AutocompleteRequest): Promise<Result<PlaceSuggestion[]>>

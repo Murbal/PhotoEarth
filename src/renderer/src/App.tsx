@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { AlignmentPanel } from './components/AlignmentPanel'
 import { Banners } from './components/Banners'
 import { CommandPalette } from './components/CommandPalette'
+import { CompositionsDialog } from './components/CompositionsDialog'
 import { PartBoundary } from './components/ErrorBoundary'
 import { HorizonPanel } from './components/HorizonPanel'
 import { LayersPanel } from './components/LayersPanel'
@@ -23,18 +24,20 @@ import { getEngine } from './engine/instance'
 import { useForecastFeed } from './hooks/useForecastFeed'
 import { useShortcuts } from './hooks/useShortcuts'
 import { saveCurrentView } from './lib/locations'
+import { captureViewfinderShot } from './lib/shots'
 import { appState, useAppStore } from './store/appStore'
 import { useSheetFront } from './hooks/useSheets'
 
 async function boot(): Promise<void> {
   const api = window.photoearth
-  const [info, settings, keys, secrets, bookmarks, profiles] = await Promise.all([
+  const [info, settings, keys, secrets, bookmarks, profiles, shots] = await Promise.all([
     api.info(),
     api.settings.get(),
     api.keys.get(),
     api.keys.status(),
     api.bookmarks.list(),
-    api.profiles.list()
+    api.profiles.list(),
+    api.shots.list()
   ])
   appState().set({
     settings,
@@ -42,6 +45,7 @@ async function boot(): Promise<void> {
     secrets,
     bookmarks,
     profiles,
+    shots,
     disable3dTiles: !!info.disable3dTiles,
     onboardingOpen: !settings.onboardingComplete,
     booted: true
@@ -98,6 +102,10 @@ function useMenuCommands(): void {
             return s.togglePanel('time')
           case 'toggle-viewfinder':
             return runCommand('toggle-viewfinder')
+          case 'capture-viewfinder':
+            return void captureViewfinderShot()
+          case 'open-compositions':
+            return s.set({ compositionsOpen: true })
         }
       }),
     []
@@ -167,7 +175,7 @@ function useOverlayLayout(
 export function App() {
   const booted = useAppStore((s) => s.booted)
   const theme = useAppStore((s) => s.settings.theme)
-  const modalOpen = useAppStore((s) => s.paletteOpen || s.settingsOpen || s.shortcutsOpen || s.onboardingOpen || !!s.photoViewer)
+  const modalOpen = useAppStore((s) => s.paletteOpen || s.settingsOpen || s.shortcutsOpen || s.onboardingOpen || s.compositionsOpen || !!s.photoViewer)
   const overlayRef = useRef<HTMLDivElement>(null)
   const stackRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
@@ -241,6 +249,9 @@ export function App() {
       </PartBoundary>
       <PartBoundary name="Photo viewer" onCrash={() => appState().set({ photoViewer: null })}>
         <PhotoViewer />
+      </PartBoundary>
+      <PartBoundary name="Compositions" onCrash={() => appState().set({ compositionsOpen: false })}>
+        <CompositionsDialog />
       </PartBoundary>
     </>
   )

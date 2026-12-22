@@ -2,6 +2,7 @@ import type { QualityPreset } from '@shared/types'
 import { getEngine } from './engine/instance'
 import { saveCurrentView } from './lib/locations'
 import { GUIDES, nudgeFocal, stepFocal } from './lib/lens'
+import { captureViewfinderShot } from './lib/shots'
 import { astroNight, LOW_MOON_ILLUMINATION } from './lib/milkyWay'
 import { SKY_TARGETS, skyTargetReadings } from './lib/nightSky'
 import { shortcutLabel } from './lib/platform'
@@ -125,6 +126,22 @@ export function getCommands(): Command[] {
         const i = GUIDES.findIndex((g) => g.id === v.guide)
         v.guide = GUIDES[(i + 1) % GUIDES.length].id
       })
+    },
+    {
+      id: 'capture-viewfinder',
+      title: 'Viewfinder: capture composition image & exact view',
+      group: 'View',
+      keys: 'C',
+      keywords: 'screenshot snapshot photo save viewfinder image frame capture composition',
+      run: () => void captureViewfinderShot()
+    },
+    {
+      id: 'open-compositions',
+      title: 'Viewfinder: compare saved compositions',
+      group: 'View',
+      keys: shortcutLabel('Shift+C'),
+      keywords: 'compare gallery shots split ab side by side reconstruct restore png',
+      run: () => appState().set({ compositionsOpen: true })
     },
     { id: 'toggle-shadows', title: 'Toggle shadows', group: 'Time & sun', run: toggleSetting((d) => void (d.shadows = !d.shadows)) },
     {

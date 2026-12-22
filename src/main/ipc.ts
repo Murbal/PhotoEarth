@@ -1,6 +1,8 @@
+import { copyFile } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { IPC } from '@shared/ipc'
-import type { ApiKeys, Settings } from '@shared/types'
+import type { ApiKeys, ExportShotResult, Settings } from '@shared/types'
 import type { BookmarkStore } from './bookmarks'
 import { createHandlers, type HandledChannel } from '../host/handlers'
 import type { JsonFile } from './jsonStore'
@@ -20,11 +22,30 @@ interface Stores {
 }
 
 export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTrustedSender, onKeysChanged }: Stores): void {
-  // The native picker, attached to the window that asked (dialog is looked up per call).
-  let pickerWindow: BrowserWindow | null = null
+  // The native picker & save dialog, attached to the window that asked.
+  let dialogWindow: BrowserWindow | null = null
   const picker = new PhotoPicker((options) =>
-    pickerWindow ? dialog.showOpenDialog(pickerWindow, options) : dialog.showOpenDialog(options)
+    dialogWindow ? dialog.showOpenDialog(dialogWindow, options) : dialog.showOpenDialog(options)
   )
+
+  const exportShot = async (file: string, suggestedName: string): Promise<ExportShotResult> => {
+    const src = bookmarks.photos.resolve(file)
+    if (!src) return { ok: false, error: 'The image file could not be found.' }
+    const options: Electron.SaveDialogOptions = {
+      title: 'Export composition image',
+      defaultPath: suggestedName,
+      filters: [{ name: 'PNG Image', extensions: ['png'] }]
+    }
+    const res = dialogWindow ? await dialog.showSaveDialog(dialogWindow, options) : await dialog.showSaveDialog(options)
+    if (res.canceled || !res.filePath) return { ok: true, cancelled: true }
+    try {
+      await copyFile(src, res.filePath)
+      return { ok: true, fileName: basename(res.filePath) }
+    } catch (err) {
+      console.error('[photoearth] Could not export composition image:', err)
+      return { ok: false, error: 'The image could not be written to that location.' }
+    }
+  }
 
   const handlers = createHandlers({
     info: () => ({ version: app.getVersion(), platform: process.platform, googleReferer: GOOGLE_REFERER, disable3dTiles: !!disable3dTiles }),
@@ -35,6 +56,7 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
     openExternal: openExternalSafely,
     pickPhotos: (title) => picker.pick(title),
     readPickedPhoto: (token) => picker.read(token),
+    exportShot,
     onKeysChanged
   })
 
@@ -48,7 +70,7 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
     }
     ipcMain.handle(channel, (event, ...args) => {
       if (!isTrustedSender(event)) throw new Error('Untrusted IPC sender')
-      if (channel === IPC.bookmarksPickPhotos) pickerWindow = BrowserWindow.fromWebContents(event.sender)
+      if (channel === IPC.bookmarksPickPhotos || channel === IPC.shotsExport) dialogWindow = BrowserWindow.fromWebContents(event.sender)
       return fn(...args)
     })
   }

@@ -35,6 +35,7 @@ export function useShortcuts(): void {
       const modal = s.isModalOpen()
       if (e.key === 'Escape') {
         if (s.photoViewer) s.set({ photoViewer: null })
+        else if (s.compositionsOpen) s.set({ compositionsOpen: false })
         else if (s.paletteOpen) s.set({ paletteOpen: false })
         else if (s.shortcutsOpen) s.set({ shortcutsOpen: false })
         else if (s.settingsOpen) s.set({ settingsOpen: false })
@@ -90,6 +91,16 @@ export function useShortcuts(): void {
       if (e.shiftKey && key === 'v' && !s.flyMode) {
         e.preventDefault()
         runCommand('viewshed-toggle')
+        return
+      }
+      if (e.shiftKey && key === 'c' && !s.flyMode) {
+        e.preventDefault()
+        runCommand('open-compositions')
+        return
+      }
+      if (key === 'c' && s.viewfinder && !s.flyMode) {
+        e.preventDefault()
+        runCommand('capture-viewfinder')
         return
       }
       const map: Record<string, string> = {

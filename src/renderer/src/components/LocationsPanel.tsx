@@ -61,6 +61,7 @@ export function LocationsPanel() {
 function LocationList() {
   const bookmarks = useAppStore((s) => s.bookmarks)
   const profiles = useAppStore((s) => s.profiles)
+  const shotCount = useAppStore((s) => s.shots.length)
   const filter = useAppStore((s) => s.locationFilter)
   const includeTime = useAppStore((s) => s.settings.bookmarkIncludeTime)
   const patch = useAppStore((s) => s.patchSettings)
@@ -85,6 +86,15 @@ function LocationList() {
           <button className="btn primary grow" onClick={() => void saveCurrentView({ edit: true })}>
             <Icon name="plus" size={14} /> Save current view
           </button>
+          {shotCount > 0 && (
+            <button
+              className="btn"
+              title={`Compare saved viewfinder compositions (${shortcutLabel('Shift+C')})`}
+              onClick={() => set({ compositionsOpen: true })}
+            >
+              <Icon name="compare" size={14} /> {shotCount}
+            </button>
+          )}
         </div>
         <label className="switch small muted" style={{ marginTop: 6 }}>
           <input type="checkbox" checked={includeTime} onChange={(e) => patch((d) => void (d.bookmarkIncludeTime = e.target.checked))} />

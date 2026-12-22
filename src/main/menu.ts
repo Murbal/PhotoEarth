@@ -21,6 +21,7 @@ export function buildMenu(): void {
       submenu: [
         { label: 'Search or Go To…', accelerator: 'CmdOrCtrl+K', click: () => send('open-palette') },
         { label: 'Save Location', accelerator: 'CmdOrCtrl+B', click: () => send('save-bookmark') },
+        { label: 'Capture Viewfinder Composition', click: () => send('capture-viewfinder') },
         { type: 'separator' },
         { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => send('open-settings') },
         { type: 'separator' },
@@ -36,6 +37,7 @@ export function buildMenu(): void {
         { label: 'Saved Locations', click: () => send('toggle-bookmarks') },
         { label: 'Time & Sun Panel', click: () => send('toggle-time-panel') },
         { label: 'Viewfinder', click: () => send('toggle-viewfinder') },
+        { label: 'Compare Compositions', click: () => send('open-compositions') },
         { label: 'FPS Indicator', click: () => send('toggle-fps') },
         { type: 'separator' },
         { role: 'togglefullscreen' },

@@ -1,7 +1,7 @@
 import { IPC } from '@shared/ipc'
 import { MAX_PHOTO_BYTES } from '@shared/locations'
 import { sanitizeSettings } from '@shared/settings'
-import type { ApiKeys, PhotoEarthApi, PickedPhoto, PickedPhotoData, SecretsStatus, Settings } from '@shared/types'
+import type { ApiKeys, ExportShotResult, PhotoEarthApi, PickedPhoto, PickedPhotoData, SecretsStatus, Settings } from '@shared/types'
 import { BookmarkStore } from '../host/bookmarks'
 import { createHandlers, type HandledChannel, type Handlers, type KeyStore } from '../host/handlers'
 import { JsonFile } from '../host/jsonStore'
@@ -146,7 +146,11 @@ export function installBridge(): void {
     network: createNetwork(nativeHttp),
     openExternal: (url) => callNative('openExternal', { url }),
     pickPhotos: (title) => callNative<PickedPhoto[]>('photos.pick', { title }),
-    readPickedPhoto
+    readPickedPhoto,
+    exportShot: async (file, suggestedName) => {
+      await fs.settled()
+      return callNative<ExportShotResult>('shots.export', { file, suggestedName })
+    }
   })
 
   // Like IPC: arguments and results are copies, so neither side can change the other's objects.
@@ -189,6 +193,13 @@ export function installBridge(): void {
       create: (profile) => invoke(IPC.profilesCreate, profile),
       update: (id, patch) => invoke(IPC.profilesUpdate, id, patch),
       remove: (id) => invoke(IPC.profilesRemove, id)
+    },
+    shots: {
+      list: () => invoke(IPC.shotsList),
+      create: (shot) => invoke(IPC.shotsCreate, shot),
+      update: (id, patch) => invoke(IPC.shotsUpdate, id, patch),
+      remove: (id) => invoke(IPC.shotsRemove, id),
+      exportImage: (id) => invoke(IPC.shotsExport, id)
     },
     places: {
       autocomplete: (request) => invoke(IPC.placesAutocomplete, request),
