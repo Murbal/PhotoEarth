@@ -10,6 +10,7 @@ import { handleAppScheme, handlePhotoScheme, registerAppScheme } from './protoco
 import { SecretStore } from './secrets'
 import { mapTilesNeedsReferer } from './network'
 import { APP_ORIGIN, hardenSession, hardenWebContents, setGoogleRefererHook } from './security'
+import { ViewLinks } from './viewLinks'
 import { relaunchForWslGpu } from './wslGpu'
 
 const devServer = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined
@@ -41,6 +42,16 @@ if (relaunching) {
 }
 
 let mainWindow: BrowserWindow | null = null
+const viewLinks = new ViewLinks(() => showWindow())
+
+/** The window, brought forward; on macOS the app can be running without one. */
+function showWindow(): BrowserWindow | null {
+  if (!mainWindow) return null
+  if (mainWindow.isDestroyed()) mainWindow = createWindow()
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  if (!background) mainWindow.focus()
+  return mainWindow
+}
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -120,14 +131,14 @@ void app.whenReady().then(async () => {
     isTrustedSender,
     onKeysChanged: (keys) => updateRefererHook(keys.googleApiKey)
   })
+  viewLinks.register(isTrustedSender)
   buildMenu()
 
   mainWindow = createWindow()
 
-  app.on('second-instance', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.focus()
+  app.on('second-instance', (_event, argv) => {
+    showWindow()
+    viewLinks.fromArguments(argv)
   })
 
   app.on('activate', () => {

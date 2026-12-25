@@ -6,8 +6,10 @@ import { getEngine } from '../engine/instance'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { flyToBookmark, openProfile } from '../lib/locations'
 import { coordinateProblem, formatLatLon, isShortMapsLink, parseLocationInput } from '@shared/coords'
+import { isViewLink, parseViewLink } from '@shared/viewLink'
 import { DEBOUNCE_MS, PlacesSession } from '../lib/places'
 import { resolveShortLink } from '../lib/shortLinks'
+import { BAD_VIEW_LINK, openViewLink } from '../lib/viewLinks'
 import { useAppStore, appState } from '../store/appStore'
 import { Icon, type IconName } from './Icon'
 
@@ -72,17 +74,19 @@ function PaletteDialog() {
   useDialogFocus(dialogRef)
 
   const q = query.trim()
-  const coords = useMemo(() => (q ? parseLocationInput(q) : null), [q])
+  const viewLink = useMemo(() => parseViewLink(q), [q])
+  const viewLinkError = !viewLink && isViewLink(q) ? BAD_VIEW_LINK : null
+  const coords = useMemo(() => (q && !isViewLink(q) ? parseLocationInput(q) : null), [q])
   // Text that reads as coordinates but isn't a valid location is explained, never sent to
   // address search ("91, 181" is not a street address).
-  const coordError = q && !coords ? coordinateProblem(q) : null
+  const coordError = q && !coords && !isViewLink(q) ? coordinateProblem(q) : null
   // Short links carry no coordinates; the main process follows them to the full URL.
   const isShortLink = !coords && isShortMapsLink(q)
   const shortResult = isShortLink && shortLink?.link === q ? shortLink.result : null
   const resolving = isShortLink && !shortResult
   const shortCoords = shortResult?.ok ? shortResult.data.location : null
   const shortError = shortResult && !shortResult.ok ? shortResult.error.message : null
-  const placesEligible = hasGoogleKey && q.length >= MIN_QUERY_LENGTH && !coords && !coordError && !isShortLink
+  const placesEligible = hasGoogleKey && q.length >= MIN_QUERY_LENGTH && !coords && !coordError && !isShortLink && !isViewLink(q)
   // Pending from the first render after a keystroke, so "No matches" never flashes while a
   // search is still on its way.
   const searching = placesEligible && result.query !== q
@@ -121,7 +125,16 @@ function PaletteDialog() {
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []
-    if (coords) {
+    if (viewLink) {
+      out.push({
+        key: 'view-link',
+        group: 'Open view',
+        icon: 'viewfinder',
+        title: `${formatLatLon(viewLink.latitude, viewLink.longitude, 'decimal')} · ${viewLink.focal} mm`,
+        subtitle: 'from PhotoEarth link',
+        run: () => openViewLink(q)
+      })
+    } else if (coords) {
       out.push({
         key: 'coords',
         group: 'Go to coordinates',
@@ -194,7 +207,7 @@ function PaletteDialog() {
       out.push({ key: `cmd-${c.id}`, group: 'Commands', icon: 'command', title: c.title, hint: c.keys, run: c.run })
     }
     return out
-  }, [q, coords, shortCoords, resolving, places, bookmarks, profiles, session])
+  }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, session])
 
   useEffect(() => setSelected(0), [q, places.length])
   useEffect(() => {
@@ -220,6 +233,8 @@ function PaletteDialog() {
     ? 'Resolving short link…'
     : searching
       ? 'Searching places…'
+      : viewLinkError
+        ? viewLinkError
       : coordError
         ? `Invalid coordinates. ${coordError}`
         : shortError
@@ -278,8 +293,9 @@ function PaletteDialog() {
               <strong>Short link not resolved.</strong> {shortError}
             </div>
           )}
+          {viewLinkError && <div className="notice palette-notice">{viewLinkError}</div>}
           {placesError && <div className="notice palette-notice">{placesError}</div>}
-          {items.length === 0 && !coordError && !shortError && !placesError && (
+          {items.length === 0 && !viewLinkError && !coordError && !shortError && !placesError && (
             <div className="muted" style={{ padding: 14 }}>
               {searching ? 'Searching places…' : 'No matches.'}
             </div>

@@ -616,4 +616,6 @@ export interface PhotoEarthApi {
   }
   openExternal(url: string): Promise<void>
   onMenuCommand(listener: (command: MenuCommand) => void): () => void
+  /** photoearth:// links opened outside the app, including one that started it. */
+  onViewLink(listener: (url: string) => void): () => void
 }

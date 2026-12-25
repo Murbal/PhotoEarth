@@ -25,6 +25,7 @@ import { useForecastFeed } from './hooks/useForecastFeed'
 import { useShortcuts } from './hooks/useShortcuts'
 import { saveCurrentView } from './lib/locations'
 import { captureViewfinderShot } from './lib/shots'
+import { openViewLink } from './lib/viewLinks'
 import { appState, useAppStore } from './store/appStore'
 import { useSheetFront } from './hooks/useSheets'
 
@@ -190,6 +191,7 @@ export function App() {
   }, [theme])
   usePersistence()
   useMenuCommands()
+  useEffect(() => window.photoearth.onViewLink((url) => void openViewLink(url)), [])
   useShortcuts()
   useForecastFeed()
   useOverlayLayout(overlayRef, stackRef, topRef)

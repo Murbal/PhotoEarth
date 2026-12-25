@@ -60,7 +60,7 @@ They're loaded in the main process only, so they never end up in the renderer bu
 | `F` | First-person fly mode (pointer lock; `Esc` exits) |
 | `G` | Eye level (1.7 m) at the cursor; WASD then walks along the ground |
 | `N` / `U` / `R` | Face north / top-down / level horizon |
-| `Ctrl+K` | Search places, paste coordinates (decimal, DMS, Google Maps URLs), saved locations and profiles, commands |
+| `Ctrl+K` | Search places, paste coordinates (decimal, DMS, Google Maps URLs) or a view link, saved locations and profiles, commands |
 | `Ctrl+B` | Save the view as a scouting location |
 | `T` / `L` / `P` | Time & sun panel / layers (light pollution, viewshed, exaggeration) / elevation profile |
 | `V` | Viewfinder: frame the view through a real sensor and focal length |
@@ -71,6 +71,24 @@ They're loaded in the main process only, so they never end up in the renderer bu
 | `M` | Place names on / off |
 | `Space`, `[` `]`, `Shift+[` `]` | Play/pause the sun, ±15 min, ±1 day |
 | `?` | All shortcuts |
+
+### View links
+
+A `photoearth://` link opens one exact view in the viewfinder: position, direction, lens and time. Open it anywhere on macOS, Windows or Linux with the installed app, or paste it into the search box (also on iOS).
+
+`photoearth://view?at=46.5775,7.9853&heading=152&pitch=4&focal=35&sensor=apsc&time=2027-06-21T05:30`
+
+| Parameter | Meaning |
+| --- | --- |
+| `at` | Camera position, `latitude,longitude` |
+| `heading`, `pitch` | Degrees from true north, and above (+) or below (−) the horizon |
+| `focal` | Real focal length, 8 to 800 mm |
+| `sensor` | `ff` (default), `apsc`, `apsc-canon`, `m43`, `1in`, `mf44` or `phone` |
+| `portrait` | `1` for an upright frame |
+| `eye` | Camera height above the ground in meters, 1.7 by default |
+| `time` | Local time at the camera. Without it, the simulated time stays |
+
+The height is measured from the surface on screen when the link opens. Sunlight is switched on and vertical exaggeration off.
 
 ### Horizon panorama
 
