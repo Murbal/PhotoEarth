@@ -15,7 +15,7 @@ const TOUCH: [string, Array<[string, string]>] = [
     ['Double-tap', 'Fly closer to the point'],
     ['Double-tap, then drag', 'Zoom (down: in, up: out)'],
     ['Two-finger tap', 'Zoom out'],
-    ['Drag at eye level', 'Look around from where you stand (pinch to leave)']
+    ['Drag low or in viewfinder', 'Look around in place (pinch leaves eye level)']
   ]
 ]
 
@@ -29,16 +29,17 @@ const GROUPS: Array<[string, Array<[string, string]>]> = [
       ['Scroll wheel', 'Zoom toward the cursor'],
       ['Double-click', 'Fly closer to the point'],
       ['Click', 'Inspect point (coordinates, elevation, sky brightness)'],
-      ['Drag at eye level', 'Look around from where you stand']
+      ['Drag near the ground', 'Look around in place'],
+      ['Left-drag in the viewfinder', 'Look around in place']
     ]
   ],
   [
     'Trackpad',
     [
-      ['Two-finger scroll', 'Pan (look around at eye level)'],
+      ['Two-finger scroll', 'Pan (near the ground or in the viewfinder: look around)'],
       ['Pinch', 'Zoom toward the cursor'],
       ['Alt/⌥ + two-finger scroll', 'Orbit around the point'],
-      ['Click-drag', 'Pan (grab the ground)']
+      ['Click-drag', 'Same as left-drag']
     ]
   ],
   [

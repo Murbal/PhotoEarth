@@ -17,6 +17,7 @@ import {
   type Scene
 } from 'cesium'
 import type { CameraView, NavigationSettings } from '@shared/types'
+import { dragLooks } from '../lib/dragLook'
 import { LockedMouse } from '../lib/lockedMouse'
 import { MovementSpeed } from './MovementSpeed'
 import { cameraTarget, clamp, pickSurface, pickSurfaceCpu, raycastSurface, surfaceHeight, toDeg, toRad } from './util'
@@ -138,7 +139,7 @@ export class CameraController {
   private eyeLevelReturn: { position: Cartesian3; heading: number; pitch: number; roll: number; spot: Cartesian3 } | null = null
   private settings: NavigationSettings = { inertia: 0.8, speedMultiplier: 1, invertFlyY: false, minClearance: 2, scrollGesture: 'auto' }
   private headingDrag: { pivot: Cartesian3; lastX: number; pointerId: number } | null = null
-  /** A drag at eye level: turns the view in place, like looking around while standing. */
+  /** A drag that turns the view in place, like looking around while standing (dragLooks). */
   private lookDrag: { lastX: number; lastY: number; pointerId: number } | null = null
   private headingVelocity = 0
   private headingPivot: Cartesian3 | null = null
@@ -162,15 +163,15 @@ export class CameraController {
   private readonly wheel = new WheelClassifier()
   /**
    * The current two-finger trackpad gesture: the surface point under the cursor when it began
-   * (null over the sky), where the cursor was, and the time of its last event.
+   * (null over the sky), whether it looks around, where the cursor was, and the time of its last event.
    */
-  private touchpad: { anchor: Cartesian3 | null; x: number; y: number; time: number } | null = null
+  private touchpad: { anchor: Cartesian3 | null; look: boolean; x: number; y: number; time: number } | null = null
   private readonly touch = new TouchGestures()
   /** Touch pointers that started on the map (all of them, even a third finger TouchGestures ignores). */
   private readonly touchIds = new Set<number>()
-  /** The touch gesture in progress: its mode and the surface point grabbed when it began (null over the sky). */
-  private touchGesture: { mode: GestureMode; anchor: Cartesian3 | null; pivot: Cartesian3 } | null = null
-  private touchFling: (GestureInertia & { mode: GestureMode; anchor: Cartesian3 | null; pivot: Cartesian3 }) | null = null
+  /** The touch gesture in progress: its mode, whether it looks around and the surface point grabbed when it began (null over the sky). */
+  private touchGesture: { mode: GestureMode; look: boolean; anchor: Cartesian3 | null; pivot: Cartesian3 } | null = null
+  private touchFling: (GestureInertia & { mode: GestureMode; look: boolean; anchor: Cartesian3 | null; pivot: Cartesian3 }) | null = null
   private touchFlingRaf: number | null = null
   /** When the last touch pointer event came (to drop the dblclick WebKit may synthesize). */
   private lastTouchAt = Number.NEGATIVE_INFINITY
@@ -302,15 +303,29 @@ export class CameraController {
     }
   }
 
+  /** Whether a drag starting now looks around in place (`main`: the drag that otherwise pans). */
+  private looksInPlace(main: boolean): boolean {
+    const ground = this.scene.globeHeight
+    const c = Cartographic.fromCartesian(this.scene.camera.positionWC)
+    const heightAboveGround = c && ground !== undefined && Number.isFinite(ground) && ground > -1000 ? c.height - ground : null
+    return dragLooks({ eyeLevel: this.eyeLevel, viewfinder: this.fovOverride !== null, heightAboveGround }, main)
+  }
+
   private onPointerDown(e: PointerEvent): void {
-    // Eye level: every drag looks around from where you stand (Cesium's orbit inputs are off).
-    if (this.eyeLevel && !this.flyMode && e.button <= 2) {
+    const c = this.scene.screenSpaceCameraController
+    if (!this.flyMode && e.button <= 2 && this.looksInPlace(e.button === 0 && !e.ctrlKey && !e.shiftKey)) {
       this.userInput()
+      // Cesium's own drags stay off until the next drag that needs them: switched back on at
+      // release, they would add their inertia to this one.
+      c.enableRotate = false
+      c.enableTilt = false
       this.headingVelocity = 0
       this.lookDrag = { lastX: e.clientX, lastY: e.clientY, pointerId: e.pointerId }
       this.scene.canvas.setPointerCapture?.(e.pointerId)
       return
     }
+    if (e.button === 2 || (e.button === 0 && e.ctrlKey)) c.enableTilt = true
+    else if (e.button === 0) c.enableRotate = true
     const exit = e.button === 2 || (e.button === 0 && e.ctrlKey) || e.button === 1
     this.userInput({ exitEyeLevel: exit })
     this.headingVelocity = 0
@@ -430,16 +445,16 @@ export class CameraController {
     if (!Matrix4.equals(cam.transform, Matrix4.IDENTITY)) cam.lookAtTransform(Matrix4.IDENTITY)
     switch (g.type) {
       case 'pan':
-        // At eye level the view turns in place, following the finger like a panorama.
-        if (this.eyeLevel) this.lookBy(g.x0 - g.x, g.y0 - g.y)
+        // Looking around turns the view in place, following the finger like a panorama.
+        if (gesture.look) this.lookBy(g.x0 - g.x, g.y0 - g.y)
         else this.panBy(g.x, g.y, g.x0 - g.x, g.y0 - g.y, gesture.anchor)
         break
       case 'pinch':
         this.touchPinch(g.x, g.y, g.x0 - g.x, g.y0 - g.y, g.scale, g.rotation, gesture.anchor)
         break
       case 'tilt':
-        // Fingers up tilt toward the horizon (at eye level: look up).
-        if (this.eyeLevel) this.lookBy(0, g.dy)
+        // Fingers up tilt toward the horizon (near the ground: look up).
+        if (gesture.look) this.lookBy(0, g.dy)
         else this.orbitBy(0, -g.dy, gesture.pivot)
         break
       case 'zoomDrag':
@@ -454,9 +469,10 @@ export class CameraController {
     const anchor = pickSurfaceCpu(this.scene, x, y) ?? null
     // Tilting pivots on the point at the screen center, zooming on the point under the finger.
     const pivot = mode === 'tilt' || !anchor ? cameraTarget(this.scene, true) : anchor
-    this.touchGesture = { mode, anchor, pivot }
+    const look = (mode === 'pan' || mode === 'tilt') && this.looksInPlace(mode === 'pan')
+    this.touchGesture = { mode, look, anchor, pivot }
     // Panning keeps the height above ground, like a left-drag.
-    if (!this.eyeLevel && (mode === 'pan' || mode === 'pinch')) {
+    if (!look && !this.eyeLevel && (mode === 'pan' || mode === 'pinch')) {
       this.startFollow()
       this.followPointer = TOUCH_FOLLOW
     }
@@ -468,7 +484,7 @@ export class CameraController {
     if (this.followPointer === TOUCH_FOLLOW) this.followPointer = null
     if (!gesture || !inertia || this.settings.inertia <= 0 || (mode !== 'pan' && mode !== 'pinch')) return
     if (Math.hypot(inertia.vx, inertia.vy) < 60 && Math.abs(inertia.vScale) < 0.3 && Math.abs(inertia.vRotation) < 0.3) return
-    this.touchFling = { ...inertia, mode, anchor: gesture.anchor, pivot: gesture.pivot }
+    this.touchFling = { ...inertia, mode, look: gesture.look, anchor: gesture.anchor, pivot: gesture.pivot }
     if (mode === 'pinch' && this.followAgl === null && !this.eyeLevel) this.startFollow()
     let last = performance.now()
     const step = (now: number) => {
@@ -495,7 +511,7 @@ export class CameraController {
     const dx = f.vx * dt
     const dy = f.vy * dt
     if (f.mode === 'pan') {
-      if (this.eyeLevel) this.lookBy(-dx, -dy)
+      if (f.look) this.lookBy(-dx, -dy)
       else this.panBy(f.x + dx, f.y + dy, -dx, -dy, f.anchor)
     } else {
       this.touchPinch(f.x + dx, f.y + dy, -dx, -dy, Math.exp(f.vScale * dt), f.vRotation * dt, f.anchor)
@@ -550,7 +566,7 @@ export class CameraController {
 
   /**
    * Mouse wheel: Cesium zooms toward the cursor. Trackpad: two-finger scroll pans
-   * (looks around at eye level), pinch zooms toward the cursor and Alt/⌥ + scroll orbits.
+   * (looks around near the ground and in the viewfinder), pinch zooms toward the cursor and Alt/⌥ + scroll orbits.
    */
   private onWheel(e: WheelEvent): void {
     const canvas = this.scene.canvas
@@ -577,16 +593,16 @@ export class CameraController {
     const dy = e.deltaY * scale
     const g = this.touchpad
     const fresh = !g || e.timeStamp - g.time > GESTURE_GAP_MS || Math.hypot(x - g.x, y - g.y) > 4
-    if (fresh) this.touchpad = { anchor: pickSurfaceCpu(this.scene, x, y) ?? null, x, y, time: e.timeStamp }
+    if (fresh) this.touchpad = { anchor: pickSurfaceCpu(this.scene, x, y) ?? null, look: this.looksInPlace(!e.altKey), x, y, time: e.timeStamp }
     else g.time = e.timeStamp
-    const anchor = this.touchpad!.anchor
+    const { anchor, look } = this.touchpad!
     const cam = this.scene.camera
     if (!Matrix4.equals(cam.transform, Matrix4.IDENTITY)) cam.lookAtTransform(Matrix4.IDENTITY)
 
     if (e.ctrlKey) {
       this.userInput({ exitEyeLevel: true })
       this.pinchZoom(x, y, dy, anchor)
-    } else if (this.eyeLevel) {
+    } else if (look) {
       this.userInput()
       this.lookBy(dx, dy)
     } else if (e.altKey) {
@@ -681,11 +697,13 @@ export class CameraController {
     this.enforceClearance(false)
   }
 
-  /** Eye level: scroll and drags move the view like a panorama, turning in place. */
+  /** Looking around: scroll and drags move the view like a panorama, turning in place. */
   private lookBy(dx: number, dy: number): void {
     const frustum = this.scene.camera.frustum
     const fov = frustum instanceof PerspectiveFrustum ? (frustum.fov ?? ORBIT_FOV) : ORBIT_FOV
-    const perPixel = fov / Math.max(1, this.scene.canvas.clientWidth)
+    const canvas = this.scene.canvas
+    // Cesium's fov spans the longer side.
+    const perPixel = fov / Math.max(1, canvas.clientWidth, canvas.clientHeight)
     this.turn(this.localUp(), -dx * perPixel)
     this.pitchBy(-dy * perPixel)
   }
@@ -1098,9 +1116,6 @@ export class CameraController {
     this.eyeLevel = active
     const c = this.scene.screenSpaceCameraController
     c.minimumZoomDistance = active ? EYE_HEIGHT * 0.8 : this.settings.minClearance
-    // Drags look around in place at eye level (onPointerDown) instead of orbiting a ground point.
-    c.enableRotate = !active
-    c.enableTilt = !active
     if (!active) this.lookDrag = null
     this.callbacks.onEyeLevelChange(active)
   }

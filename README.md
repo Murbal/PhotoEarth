@@ -47,11 +47,12 @@ They're loaded in the main process only, so they never end up in the renderer bu
 
 | | |
 |---|---|
-| Left-drag | Pan (grab the ground) |
+| Left-drag | Pan (grab the ground); in the viewfinder, look around in place |
+| Any drag within 10 m of the ground | Look around in place |
 | Right-drag / Ctrl+Left-drag | Orbit around the point under the cursor |
 | Middle-drag / Shift+Left-drag | Rotate heading around the point under the cursor |
 | Scroll wheel | Zoom toward the cursor |
-| Trackpad: two-finger scroll / pinch | Pan (look around at eye level) / zoom toward the cursor |
+| Trackpad: two-finger scroll / pinch | Pan (near the ground or in the viewfinder: look around) / zoom toward the cursor |
 | Trackpad: `Alt`/`⌥` + two-finger scroll | Orbit around the point under the cursor |
 | Double-click | Fly closer to the point |
 | Click | Inspect a point: coordinates, elevation, and when the sun actually reaches it over the terrain |
@@ -99,7 +100,7 @@ Adjust target height offset (ground/peak 0 m, eye level 1.7 m, tower or drone up
 
 `V` (or the viewfinder button in the right rail, or the palette) answers "what does a 200 mm shot from this ridge look like?". Pick a sensor (full frame, APS-C, Micro Four Thirds, 1″, 44 × 33 medium format, a phone's main camera by its 35 mm-equivalent focal length, or a custom size), a focal length from 8 to 800 mm and a frame (the sensor's own ratio, 3:2, 4:3, 1:1, 4:5, 5:4, 16:9 or 65:24 panorama, landscape or portrait). The largest frame of that ratio that fits the window shows exactly the lens's angle of view; the rest of the window is dimmed. Rule-of-thirds, phi-grid, center-cross and diagonal guides can be drawn in the frame. The panel reads out the angles of view, the 35 mm-equivalent focal length, and the compass bearing and tilt the lens points at.
 
-Navigation is unchanged: the scroll wheel still moves the camera rather than zooming the lens, and `G` (eye level) plus WASD walk you to the spot. Looking around (arrow keys, fly mode) slows down in proportion to the narrower field of view. The lens settings are remembered, and a bookmark saved in viewfinder mode reopens framed with the same lens.
+Dragging turns the camera in place to aim the lens, at any height; right-drag still orbits and WASD moves. The scroll wheel still moves the camera rather than zooming the lens, and `G` (eye level) plus WASD walk you to the spot. Looking around (dragging, arrow keys, fly mode) slows down in proportion to the narrower field of view. The lens settings are remembered, and a bookmark saved in viewfinder mode reopens framed with the same lens.
 
 ## Development
 
@@ -153,7 +154,7 @@ How it differs from the desktop app:
 - **The page is its own main process.** `src/host/` holds what used to be main-process-only: the stores (settings, locations, profiles, photos), the IPC handlers with their input checks, and the Google, Cesium ion and Open-Meteo requests. Electron runs it in the main process behind `ipcMain`; iOS runs it in the page (`src/ios/bridge.ts`), which exposes the same `window.photoearth` API the preload does. The native side (`ios/PhotoEarth/Sources/`) only provides primitives: atomic file writes in Application Support, the Keychain, requests over `URLSession` (no CORS; fixed `Referer` and `X-Ios-Bundle-Identifier` on Google requests), the photo picker, opening links in Safari, and logging.
 - **Files.** The stores need synchronous reads, so the page keeps a mirror of the data folder: the native side injects its JSON files and file names before any script runs, and the page sends every change back in order (`src/ios/mirrorFs.ts`). Changes are written as the app leaves the screen, inside a background task. API keys are in the Keychain (this device only).
 - **Schemes.** The bundled web content is served at `app://photoearth/` and reference photos at `photo://local/` by `WKURLSchemeHandler`s, as Electron's protocols do. The CSP is a meta tag.
-- **Touch.** One finger pans; two fingers pinch to zoom around them and twist to turn (past a small dead zone, so zooming doesn't wobble the heading); two fingers side by side moved up or down tilt. Tapping inspects a point, double-tapping flies closer, double-tap-and-drag zooms one-handed (down zooms in) and a two-finger tap zooms out. At eye level one finger looks around and a pinch backs out. The help button lists the gestures. Fly mode needs a pointer (an iPad trackpad or mouse); a hardware keyboard gets the same shortcuts.
+- **Touch.** One finger pans; two fingers pinch to zoom around them and twist to turn (past a small dead zone, so zooming doesn't wobble the heading); two fingers side by side moved up or down tilt. Tapping inspects a point, double-tapping flies closer, double-tap-and-drag zooms one-handed (down zooms in) and a two-finger tap zooms out. Near the ground and in the viewfinder one finger looks around in place; at eye level a pinch backs out. The help button lists the gestures. Fly mode needs a pointer (an iPad trackpad or mouse); a hardware keyboard gets the same shortcuts.
 - **Layout.** `src/ios/ios.css` keeps the overlays inside the safe area. On phones (either orientation) the tools move to a bar at the bottom, settings and help sit beside the search, and every panel opens in one sheet, one at a time: above the tool bar in portrait, down the left in landscape. The panel opened last is in front; the others stay open behind it (their buttons stay lit) and a tap on their button brings them back (`src/renderer/src/hooks/useSheets.ts`).
 - **Quality.** A first launch starts at the *medium* preset: *high* allocates more GPU memory than iOS lets a web view keep. If iOS ends the web content process anyway, the app reloads it.
 - **Photos** come from the photo library picker; HEIC and other formats the app doesn't store are converted to JPEG.
