@@ -93,7 +93,7 @@ export async function captureViewfinderShot(opts: { name?: string } = {}): Promi
 export function restoreShot(shot: Pick<SavedShot, 'name' | 'camera' | 'viewfinder' | 'time' | 'scene' | 'meta'>): void {
   const engine = getEngine()
   if (!engine) return
-  engine.restoreShot(shot)
+  engine.restoreShot({ ...shot, eyeLevel: shot.meta.eyeLevel })
   appState().set({ compositionsOpen: false })
   appState().showToast(`Restored “${shot.name}”`)
 }

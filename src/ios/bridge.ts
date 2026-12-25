@@ -215,7 +215,9 @@ export function installBridge(): void {
     },
     openExternal: (url) => invoke(IPC.openExternal, url),
     // No application menu on iOS: shortcuts from a hardware keyboard reach the page directly.
-    onMenuCommand: () => () => {}
+    onMenuCommand: () => () => {},
+    // The iOS app doesn't register the scheme; links can still be pasted into the search box.
+    onViewLink: () => () => {}
   }
   Object.defineProperty(window, 'photoearth', { value: Object.freeze(api), enumerable: true })
 

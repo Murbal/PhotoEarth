@@ -56,6 +56,16 @@ const api: PhotoEarthApi = {
     const handler = (_event: Electron.IpcRendererEvent, command: MenuCommand) => listener(command)
     ipcRenderer.on(IPC.menuCommand, handler)
     return () => ipcRenderer.removeListener(IPC.menuCommand, handler)
+  },
+  onViewLink: (listener) => {
+    const take = async (): Promise<void> => {
+      const url = (await ipcRenderer.invoke(IPC.viewLinkTake)) as string | null
+      if (url) listener(url)
+    }
+    const handler = (): void => void take()
+    ipcRenderer.on(IPC.viewLinkOpened, handler)
+    handler()
+    return () => ipcRenderer.removeListener(IPC.viewLinkOpened, handler)
   }
 }
 

@@ -3,6 +3,8 @@ export const IPC = {
   info: 'app:info',
   openExternal: 'app:open-external',
   menuCommand: 'app:menu-command',
+  viewLinkOpened: 'app:view-link-opened',
+  viewLinkTake: 'app:view-link-take',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
   settingsFlush: 'settings:flush',

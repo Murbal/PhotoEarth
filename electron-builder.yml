@@ -10,6 +10,11 @@ files:
   - package.json
   - '!**/*.map'
 asar: true
+# photoearth://view?… links (src/shared/viewLink.ts).
+protocols:
+  - name: PhotoEarth view
+    role: Viewer
+    schemes: [photoearth]
 win:
   target:
     - target: nsis

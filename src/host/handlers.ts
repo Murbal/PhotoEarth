@@ -45,8 +45,8 @@ export interface HostContext {
 }
 
 type Channel = (typeof IPC)[keyof typeof IPC]
-/** Every channel the renderer calls, except the menu commands that go the other way. */
-export type HandledChannel = Exclude<Channel, typeof IPC.menuCommand>
+/** Every channel the renderer calls, except menu commands and opened links, which come from Electron's side. */
+export type HandledChannel = Exclude<Channel, typeof IPC.menuCommand | typeof IPC.viewLinkOpened | typeof IPC.viewLinkTake>
 export type Handler = (...args: unknown[]) => unknown
 export type Handlers = Record<HandledChannel, Handler>
 

@@ -31,6 +31,9 @@ import type {
   ShotSceneState,
   ViewfinderSettings
 } from '@shared/types'
+import type { ViewLink } from '@shared/viewLink'
+import { zonedToUtc } from '../lib/time'
+import { lookupTimeZone } from '../lib/timezone'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
 import { loadGeoid } from '../lib/geoid'
 import { fitFrame, FRAME_INSET, lensView } from '../lib/lens'
@@ -38,7 +41,7 @@ import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
 import { appState, useAppStore, type AppState } from '../store/appStore'
 import { AlignmentTool } from './AlignmentTool'
-import { CameraController } from './CameraController'
+import { CameraController, EYE_LEVEL_MAX_AGL } from './CameraController'
 import { GlobeMaterial } from './GlobeMaterial'
 import { GoogleImagery } from './GoogleImagery'
 import { HorizonTool } from './HorizonTool'
@@ -124,6 +127,8 @@ export class Engine {
   private terrainOnGlobe: unknown = null
   private keys: ApiKeys = { googleApiKey: null, cesiumIonToken: null }
   private tilesTokenLoaded: string | null = null
+  /** Changes when another link is opened or the user takes over, which ends placing the last one. */
+  private viewLinkToken = 0
   private failed = { tiles: false, terrain: false, imagery: false, labels: false }
   private destroyed = false
 
@@ -220,7 +225,7 @@ export class Engine {
     this.camera = new CameraController(scene, {
       onFlyModeChange: (flyMode) => appState().set({ flyMode }),
       onEyeLevelChange: (eyeLevel) => appState().set({ eyeLevel }),
-      onUserInput: () => undefined,
+      onUserInput: () => void this.viewLinkToken++,
       keyboardEnabled: () => !appState().isModalOpen(),
       // Touch never reaches Cesium's event handler: the camera controller passes taps on.
       onTap: (position) => this.onClick(position),
@@ -900,7 +905,7 @@ export class Engine {
    * Reconstructs a saved composition's exact view: camera pose, eye-level state, lens/frame,
    * exact UTC instant & time zone, lighting, shadows, exaggeration, night sky & overlays.
    */
-  restoreShot(shot: Pick<SavedShot, 'camera' | 'viewfinder' | 'time' | 'scene' | 'meta'>): void {
+  restoreShot(shot: Pick<SavedShot, 'camera' | 'viewfinder' | 'time' | 'scene'> & { eyeLevel: boolean }): void {
     if (this.destroyed) return
     this.sun.pause()
     appState().patchSettings((d) => {
@@ -920,7 +925,7 @@ export class Engine {
     appState().set({ viewfinder: true })
     this.viewfinder.snap(shot.viewfinder)
     this.camera.setView(shot.camera)
-    this.camera.restoreEyeLevel(shot.meta.eyeLevel)
+    this.camera.restoreEyeLevel(shot.eyeLevel)
     // Update target/timeZone first, then apply the exact saved UTC instant & time zone so
     // crossing into a different time zone cannot shift the simulated instant.
     this.readouts.refresh()
@@ -929,6 +934,68 @@ export class Engine {
     this.labels.onMoveEnd()
     this.lightPollution.onViewSettled()
     this.requestRender()
+  }
+
+  /**
+   * Opens the exact view of a photoearth:// link. Its height is above the ground, so the ground
+   * is measured on the surface being shown: the 3D Tiles and the terrain differ by meters.
+   */
+  async openViewLink(link: ViewLink): Promise<void> {
+    const token = ++this.viewLinkToken
+    const current = () => !this.destroyed && token === this.viewLinkToken
+    const wait = async (done: () => boolean, ms: number) => {
+      for (const end = Date.now() + ms; current() && !done() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 100))
+    }
+    // Right after launch, the surface that will be shown is still on its way.
+    await wait(() => {
+      const { tilesetReady, disable3dTiles } = appState()
+      if (tilesetReady || !this.keys.cesiumIonToken) return true
+      return (disable3dTiles || this.failed.tiles) && this.terrain.available
+    }, 20_000)
+    if (!current()) return
+    const { latitude, longitude, heading, pitch, eye } = link
+    const view = async (): Promise<CameraView> => {
+      const ground = (await this.preciseGround(longitude, latitude)) ?? 0
+      return { longitude, latitude, height: ground + eye, heading: (heading + 360) % 360, pitch, roll: 0 }
+    }
+    const eyeLevel = eye <= EYE_LEVEL_MAX_AGL
+    const camera = await view()
+    if (!current()) return
+    const { settings, sim } = appState()
+    const timeZone = link.time ? lookupTimeZone(latitude, longitude) : sim.timeZone
+    const utc = link.time ? zonedToUtc(link.time.date, link.time.minutes, timeZone) : this.sun.utc
+    this.restoreShot({
+      camera,
+      viewfinder: { ...settings.viewfinder, sensor: link.sensor, focalLength: link.focal, portrait: link.portrait, aspect: 'native' },
+      time: { utc: new Date(utc).toISOString(), timeZone },
+      scene: { ...shotSceneFromSettings(settings), lighting: 'sun', verticalExaggeration: 1 },
+      eyeLevel
+    })
+    // Coarse tiles can stand well above or below the real ground until the fine ones load, which
+    // lifts the camera or ends eye level. Put both back until they hold with the view loaded,
+    // unless the user has moved on.
+    let height: number | null = null
+    let steady = 0
+    for (const end = Date.now() + 30_000; steady < 5 && Date.now() < end; ) {
+      await new Promise((r) => setTimeout(r, 200))
+      if (!current()) return
+      const now = this.currentView()
+      if (Math.abs(now.longitude - longitude) > 1e-6 || Math.abs(now.latitude - latitude) > 1e-6) return
+      if (appState().pendingTiles > 0) {
+        steady = 0
+        continue
+      }
+      height ??= (await view()).height
+      if (!current()) return
+      if (Math.abs(now.height - height) < 0.05 && appState().eyeLevel === eyeLevel) {
+        steady++
+        continue
+      }
+      steady = 0
+      this.camera.restoreEyeLevel(eyeLevel)
+      this.camera.setView({ ...camera, height })
+      this.requestRender()
+    }
   }
 
   /**

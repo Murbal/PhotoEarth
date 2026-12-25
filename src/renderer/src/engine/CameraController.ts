@@ -29,7 +29,7 @@ export const EYE_HEIGHT = 1.7
 /** Standing within this of a pin counts as standing at it (eye-level toggle). */
 const PIN_REACHED_M = 5
 /** Higher above ground than this, the camera has left eye level. */
-const EYE_LEVEL_MAX_AGL = 30
+export const EYE_LEVEL_MAX_AGL = 30
 
 /**
  * Field of view across the long side of the view (how Cesium applies `fov`) for a
