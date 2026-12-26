@@ -87,6 +87,14 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="12" cy="9.5" r="2.5" />
     </>
   ),
+  /** A crosshair around a dot: go to this device's location. */
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="6.5" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+      <path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" />
+    </>
+  ),
   command: <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />,
   globe: (
     <>

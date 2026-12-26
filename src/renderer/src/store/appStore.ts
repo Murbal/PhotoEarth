@@ -376,6 +376,8 @@ export interface AppState {
   weather: WeatherState
   sky: SkyInfo | null
   destination: Destination | null
+  /** Waiting for the system to say where this device is. */
+  locating: boolean
   pendingTiles: number
   fps: number | null
   flyMode: boolean
@@ -464,6 +466,7 @@ export const useAppStore = create<AppState>()(
     weather: { status: 'idle', forecast: null, error: null },
     sky: null,
     destination: null,
+    locating: false,
     pendingTiles: 0,
     fps: null,
     flyMode: false,

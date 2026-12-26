@@ -15,6 +15,7 @@
 		7E9AB6350C08BCD436B36E78 /* www in Resources */ = {isa = PBXBuildFile; fileRef = 67A5760718C34A271C6540C8 /* www */; };
 		82D7B9EA3EDE1B5BAF57677C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434D213D6A57FABF5F2569E8 /* AppDelegate.swift */; };
 		9E197B8A97E2E09967024926 /* PhotoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC694AC8F1845D2B3422C0AF /* PhotoPicker.swift */; };
+		B47C02E95D1F4A3896E0C1F8 /* LocationFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1D3C7E90A24F68B3E1D752 /* LocationFinder.swift */; };
 		DE3DA5107788DC484F06AA5C /* DataStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94994E71EB2F4A4BFF7CE59 /* DataStore.swift */; };
 		FF8325AF87BFDD54AC7423B0 /* BackgroundTask.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33943AA008C491ABC196922 /* BackgroundTask.swift */; };
 /* End PBXBuildFile section */
@@ -24,6 +25,7 @@
 		379887940CF4BBF73DD5A01E /* HTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTP.swift; sourceTree = "<group>"; };
 		434D213D6A57FABF5F2569E8 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		473F8B4A0AA1337CFC53D7C1 /* SchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemeHandler.swift; sourceTree = "<group>"; };
+		5B1D3C7E90A24F68B3E1D752 /* LocationFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationFinder.swift; sourceTree = "<group>"; };
 		67A5760718C34A271C6540C8 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; name = www; path = PhotoEarth/www; sourceTree = SOURCE_ROOT; };
 		9C75870061087DDC0D5BD642 /* WebViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewController.swift; sourceTree = "<group>"; };
 		A33943AA008C491ABC196922 /* BackgroundTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundTask.swift; sourceTree = "<group>"; };
@@ -68,6 +70,7 @@
 				D94994E71EB2F4A4BFF7CE59 /* DataStore.swift */,
 				379887940CF4BBF73DD5A01E /* HTTP.swift */,
 				18F914BED28E577E87B77163 /* Keychain.swift */,
+				5B1D3C7E90A24F68B3E1D752 /* LocationFinder.swift */,
 				DC694AC8F1845D2B3422C0AF /* PhotoPicker.swift */,
 				473F8B4A0AA1337CFC53D7C1 /* SchemeHandler.swift */,
 				9C75870061087DDC0D5BD642 /* WebViewController.swift */,
@@ -174,6 +177,7 @@
 				DE3DA5107788DC484F06AA5C /* DataStore.swift in Sources */,
 				609010D208206B8DA8357CCF /* HTTP.swift in Sources */,
 				11B7EDBDFB9BCE8169EBD6E5 /* Keychain.swift in Sources */,
+				B47C02E95D1F4A3896E0C1F8 /* LocationFinder.swift in Sources */,
 				9E197B8A97E2E09967024926 /* PhotoPicker.swift in Sources */,
 				27E1FC36A8DD3D77621B9673 /* SchemeHandler.swift in Sources */,
 				1365AEE1C3AF5A3BEA1383DE /* WebViewController.swift in Sources */,

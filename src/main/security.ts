@@ -8,7 +8,7 @@ export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`
 
 export { contentSecurityPolicy }
 
-const ALLOWED_PERMISSIONS = new Set(['pointerLock', 'clipboard-sanitized-write', 'fullscreen'])
+const ALLOWED_PERMISSIONS = new Set(['pointerLock', 'clipboard-sanitized-write', 'fullscreen', 'geolocation'])
 
 const GOOGLE_REQUESTS = { urls: ['https://*.googleapis.com/*'] }
 const refererHooked = new WeakMap<Session, boolean>()

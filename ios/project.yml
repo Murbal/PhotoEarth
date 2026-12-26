@@ -49,6 +49,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
+        NSLocationWhenInUseUsageDescription: PhotoEarth uses your location to center the globe on where you are.
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:

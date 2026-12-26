@@ -1,6 +1,29 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { LOCATION_MAX_AGE_MS, LOCATION_TIMEOUT_MS, locationFailure } from '@shared/deviceLocation'
 import { IPC } from '@shared/ipc'
-import type { MenuCommand, PhotoEarthApi } from '@shared/types'
+import type { DeviceLocation, DeviceLocationResult, MenuCommand, PhotoEarthApi } from '@shared/types'
+
+/** The part of the DOM's Geolocation used here (this project compiles without the DOM types). */
+interface Geolocation {
+  getCurrentPosition(
+    success: (position: { coords: DeviceLocation }) => void,
+    error: (error: { code: number }) => void,
+    options: { enableHighAccuracy: boolean; timeout: number; maximumAge: number }
+  ): void
+}
+
+/** Chromium asks the operating system's location service (on Linux: Google's, which needs GOOGLE_API_KEY). */
+function deviceLocation(): Promise<DeviceLocationResult> {
+  const { geolocation } = navigator as unknown as { geolocation: Geolocation }
+  return new Promise((resolve) =>
+    geolocation.getCurrentPosition(
+      ({ coords: { latitude, longitude, accuracy } }) => resolve({ ok: true, location: { latitude, longitude, accuracy } }),
+      // GeolocationPositionError: 1 permission denied, 2 position unavailable, 3 timeout.
+      ({ code }) => resolve(locationFailure(code === 1 ? 'denied' : code === 3 ? 'timeout' : 'unavailable', process.platform)),
+      { enableHighAccuracy: true, timeout: LOCATION_TIMEOUT_MS, maximumAge: LOCATION_MAX_AGE_MS }
+    )
+  )
+}
 
 // The only surface the sandboxed renderer gets: a typed, minimal API.
 const api: PhotoEarthApi = {
@@ -51,6 +74,7 @@ const api: PhotoEarthApi = {
   maps: {
     resolveShortLink: (url) => ipcRenderer.invoke(IPC.mapsResolveShortLink, url)
   },
+  deviceLocation,
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
   onMenuCommand: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, command: MenuCommand) => listener(command)

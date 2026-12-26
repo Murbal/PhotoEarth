@@ -176,6 +176,7 @@ export function RightRail() {
   const placesApi = useAppStore((s) => s.settings.placesApi)
   const lightPollution = useAppStore((s) => s.settings.lightPollution.enabled)
   const viewfinder = useAppStore((s) => s.viewfinder)
+  const locating = useAppStore((s) => s.locating)
   const patchSettings = useAppStore((s) => s.patchSettings)
   // Phones: the tools sit in a bar at the bottom; settings and help move up beside the search.
   const compact = useCompactLayout()
@@ -289,6 +290,13 @@ export function RightRail() {
         <Compass />
         <TiltWidget />
         <div className="panel zoom-widget">
+          <RailButton
+            small
+            icon="locate"
+            label={locating ? 'Finding your location…' : 'Go to my location'}
+            active={locating}
+            onClick={() => runCommand('my-location')}
+          />
           <RailButton
             small
             icon="person"

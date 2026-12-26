@@ -12,6 +12,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
 
     private let store = DataStore()
     private let picker = PhotoPicker()
+    private let locationFinder = LocationFinder()
     private let log = Logger(subsystem: "app.photoearth", category: "web")
     private var webView: WKWebView!
 
@@ -192,6 +193,20 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
         case "photos.pick":
             let picked = await picker.pick(from: self)
             return picked.map { ["token": $0.token, "name": $0.name, "bytes": $0.bytes] }
+        case "location.current":
+            do {
+                let location = try await locationFinder.current(
+                    timeout: (args["timeoutMs"] as? Double ?? 15000) / 1000,
+                    maxAge: (args["maxAgeMs"] as? Double ?? 0) / 1000
+                )
+                return [
+                    "latitude": location.coordinate.latitude,
+                    "longitude": location.coordinate.longitude,
+                    "accuracy": location.horizontalAccuracy,
+                ]
+            } catch let failure as LocationFinder.Failure {
+                return ["failure": failure.rawValue]
+            }
         case "shots.export":
             return await exportShot(file: try string("file"), suggestedName: try string("suggestedName"))
 
