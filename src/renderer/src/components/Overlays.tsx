@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { getEngine } from '../engine/instance'
 import { formatLatLon } from '@shared/coords'
-import { useCompactLayout } from '../hooks/useSheets'
 import { placeInspectCard, type InspectCardBounds } from '../lib/inspectCard'
 import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { formatClock, formatDuration, formatShortDate, utcToZoned } from '../lib/time'
@@ -199,31 +198,12 @@ export function Toast() {
   ) : null
 }
 
-function inspectBounds(compact: boolean): InspectCardBounds {
+function inspectBounds(): InspectCardBounds {
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const root = document.querySelector<HTMLElement>('.overlay-root')
-  const r = root?.getBoundingClientRect()
-  const safeLeft = r ? Math.max(0, r.left) : 0
-  const safeTop = r ? Math.max(0, r.top) : 0
-  const safeRight = r ? Math.max(0, vw - r.right) : 0
   const status = document.querySelector<HTMLElement>('.statusbar')
   const statusH = status ? status.getBoundingClientRect().height : 28
-  const safeBottom = Math.max(0, statusH - 28)
-  if (compact) {
-    return {
-      left: safeLeft + 8,
-      right: vw - safeRight - 8,
-      top: safeTop + 54,
-      bottom: vh - safeBottom - 94
-    }
-  }
-  return {
-    left: safeLeft + 92,
-    right: vw - safeRight - 72,
-    top: safeTop + 12,
-    bottom: vh - statusH - 12
-  }
+  return { left: 92, right: vw - 72, top: 12, bottom: vh - statusH - 12 }
 }
 
 /** The clicked point: where it is, when the sun reaches it, and what to do from there. */
@@ -232,10 +212,9 @@ export function InspectCard() {
   const units = useAppStore((s) => s.settings.units)
   const format = useAppStore((s) => s.settings.coordFormat)
   const sky = useAppStore((s) => s.sky?.estimate ?? null)
-  const compact = useCompactLayout()
   const cardRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 272, height: 220 })
-  const [bounds, setBounds] = useState<InspectCardBounds>(() => inspectBounds(compact))
+  const [bounds, setBounds] = useState<InspectCardBounds>(inspectBounds)
   const visible = !!(inspect && inspect.screen)
 
   useLayoutEffect(() => {
@@ -245,7 +224,7 @@ export function InspectCard() {
       const nextW = el.offsetWidth || 272
       const nextH = el.offsetHeight || 220
       setSize((prev) => (prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }))
-      setBounds(inspectBounds(compact))
+      setBounds(inspectBounds())
     }
     measure()
     const ro = new ResizeObserver(measure)
@@ -255,7 +234,7 @@ export function InspectCard() {
       ro.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [visible, compact])
+  }, [visible])
 
   if (!inspect || !inspect.screen) return null
   const placement = placeInspectCard(inspect.screen, size, bounds)

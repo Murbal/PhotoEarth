@@ -2,9 +2,8 @@
 // layers, shot alignment) and the tool panel above the time bar (horizon, visible area,
 // elevation profile, viewfinder). The one opened last is in front; the others stay open (the
 // horizon keeps its observer) and come back when the front one closes, or when their tab,
-// button or shortcut is used. The phone layout (iOS, compact width or height; see ios.css)
-// goes further: every panel, the time included, shares one sheet.
-import { useEffect, useSyncExternalStore } from 'react'
+// button or shortcut is used.
+import { useEffect } from 'react'
 import { appState, useAppStore, type AppState, type Sheet } from '../store/appStore'
 
 const SHEETS: Sheet[] = ['time', 'layers', 'bookmarks', 'alignment', 'horizon', 'viewshed', 'profile', 'viewfinder']
@@ -12,9 +11,6 @@ const SHEETS: Sheet[] = ['time', 'layers', 'bookmarks', 'alignment', 'horizon', 
 /** The tools that take turns in the panel above the time bar. */
 export const BOTTOM_SHEETS: Sheet[] = ['horizon', 'viewshed', 'profile', 'viewfinder']
 const SIDE_SHEETS: Sheet[] = ['bookmarks', 'layers', 'alignment']
-
-/** Matches the compact rules in ios.css. */
-const COMPACT_QUERY = '(max-width: 640px), (max-height: 500px)'
 
 export function isSheetOpen(s: AppState, sheet: Sheet): boolean {
   switch (sheet) {
@@ -72,30 +68,10 @@ export function useSheetFront(): void {
   }, [])
 }
 
-/**
- * Props for a panel's root element. `data-covered`: hidden behind another panel in the same
- * place. `data-behind`: not the front panel, which hides it in the phone layout.
- */
-export function useSheet(sheet: Sheet): { 'data-sheet': Sheet; 'data-behind'?: ''; 'data-covered'?: '' } {
-  const behind = useAppStore((s) => s.sheetFront !== null && s.sheetFront !== sheet)
+/** Props for a panel's root element. `data-covered`: hidden behind another panel in the same place. */
+export function useSheet(sheet: Sheet): { 'data-sheet': Sheet; 'data-covered'?: '' } {
   const covered = useAppStore((s) => isCovered(s.sheetStack, sheet))
-  return { 'data-sheet': sheet, ...(behind && { 'data-behind': '' as const }), ...(covered && { 'data-covered': '' as const }) }
-}
-
-function subscribeCompact(onChange: () => void): () => void {
-  if (typeof matchMedia !== 'function') return () => undefined
-  const query = matchMedia(COMPACT_QUERY)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-
-function compactNow(): boolean {
-  return typeof document !== 'undefined' && document.documentElement.dataset.platform === 'ios' && typeof matchMedia === 'function' && matchMedia(COMPACT_QUERY).matches
-}
-
-/** The phone layout is on (iOS on a compact screen, either orientation). */
-export function useCompactLayout(): boolean {
-  return useSyncExternalStore(subscribeCompact, compactNow, () => false)
+  return { 'data-sheet': sheet, ...(covered && { 'data-covered': '' as const }) }
 }
 
 /**
@@ -105,7 +81,7 @@ export function useCompactLayout(): boolean {
 export function bringSheetForward(sheet: Sheet): boolean {
   const s = appState()
   if (!isSheetOpen(s, sheet) || s.sheetFront === sheet) return false
-  if (!compactNow() && !isCovered(s.sheetStack, sheet)) return false
+  if (!isCovered(s.sheetStack, sheet)) return false
   s.set({ sheetFront: sheet })
   return true
 }

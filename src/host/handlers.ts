@@ -21,7 +21,7 @@ import type { JsonFile } from './jsonStore'
 import type { Network } from './network'
 import type { PhotoInput } from './photos'
 
-/** Where the API keys are kept: Electron safeStorage, the iOS Keychain. */
+/** Where the API keys are kept: Electron safeStorage (main/secrets.ts). */
 export interface KeyStore {
   get(): ApiKeys
   set(patch: Partial<ApiKeys>): Promise<SecretsStatus>
@@ -38,7 +38,7 @@ export interface HostContext {
   /** The native photo picker; [] when cancelled. */
   pickPhotos: (title: string) => Promise<PickedPhoto[]>
   readPickedPhoto: (token: string) => Promise<PickedPhotoData>
-  /** Exports a stored composition PNG (`<uuid>.png`) to disk (Electron) or the share sheet (iOS). */
+  /** Exports a stored composition PNG (`<uuid>.png`) to a file the user picks. */
   exportShot: (file: string, suggestedName: string) => Promise<ExportShotResult>
   /** Called after the stored keys change. */
   onKeysChanged?: (keys: ApiKeys) => void
@@ -53,8 +53,8 @@ export type Handlers = Record<HandledChannel, Handler>
 const str = (v: unknown, max = 500): string => (typeof v === 'string' ? v.slice(0, max) : '')
 
 /**
- * The backend of the PhotoEarthApi the renderer sees, by IPC channel: Electron registers these
- * with ipcMain, iOS calls them from its in-page bridge. Every argument comes from the renderer,
+ * The backend of the PhotoEarthApi the renderer sees, by IPC channel (main/ipc.ts registers them
+ * with ipcMain). Every argument comes from the renderer,
  * so each is checked or sanitized here before it reaches a store or a request.
  */
 export function createHandlers(ctx: HostContext): Handlers {

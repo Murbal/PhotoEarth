@@ -682,8 +682,7 @@ input[type='checkbox']:disabled {
   background: var(--panel-border);
 }
 
-.rail-app,
-.rail-corner {
+.rail-app {
   display: flex;
   justify-content: center;
 }
@@ -2532,8 +2531,7 @@ input[type='checkbox']:disabled {
 
 /* ───────────── viewfinder ───────────── */
 
-/* Over the map but under every other overlay; never takes the pointer.
- * Fixed to the full-bleed viewport so the crop matches the canvas on iOS safe-area screens. */
+/* Over the map but under every other overlay; never takes the pointer. */
 .overlay-root > .viewfinder {
   position: fixed;
   inset: 0;
@@ -2802,7 +2800,7 @@ input[type='checkbox']:disabled {
 .toast {
   position: fixed;
   /* Above the bottom stack, so a hint about the profile or time panel doesn't cover it. */
-  bottom: min(calc(var(--stack-height, 0px) + 52px + var(--safe-bottom, 0px)), calc(100dvh - 64px));
+  bottom: min(calc(var(--stack-height, 0px) + 52px), calc(100dvh - 64px));
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);

@@ -1,7 +1,6 @@
 /**
- * The file operations the stores need, synchronous and path-based. Electron implements it on
- * node:fs (main/nodeFs.ts); iOS on an in-memory mirror of the app's data folder that writes
- * through to native code (ios/mirrorFs.ts). Paths use `/` on every platform.
+ * The file operations the stores need, synchronous and path-based, implemented on node:fs in
+ * main/nodeFs.ts. Paths use `/` on every platform.
  */
 export interface HostFs {
   exists(path: string): boolean

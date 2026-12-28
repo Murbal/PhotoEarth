@@ -546,7 +546,7 @@ export interface ResolvedMapsLink {
 export interface AppInfo {
   version: string
   platform: string
-  /** Referer sent with Google requests (for referrer-restricted keys); '' where the map's own tile requests can't carry it (iOS). */
+  /** Referer sent with Google requests (for referrer-restricted keys). */
   googleReferer: string
   /** Dev-only toggle (PHOTOEARTH_NO_3D_TILES=1): skip loading Photorealistic 3D Tiles. */
   disable3dTiles?: boolean

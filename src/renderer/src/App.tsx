@@ -69,14 +69,10 @@ function usePersistence(): void {
       if (engine) settings.lastCamera = engine.currentView()
       window.photoearth.settings.flush(settings)
     }
-    // iOS suspends (and may then end) a backgrounded app without unloading the page.
-    const hidden = () => document.visibilityState === 'hidden' && flush()
     window.addEventListener('beforeunload', flush)
-    document.addEventListener('visibilitychange', hidden)
     return () => {
       unsubscribe()
       window.removeEventListener('beforeunload', flush)
-      document.removeEventListener('visibilitychange', hidden)
     }
   }, [])
 }

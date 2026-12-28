@@ -9,8 +9,7 @@ export type LocationFailure = 'denied' | 'unavailable' | 'timeout'
 
 const WHERE_TO_ALLOW: Record<string, string> = {
   win32: 'Windows Settings → Privacy & security → Location',
-  darwin: 'System Settings → Privacy & Security → Location Services',
-  ios: 'Settings → Privacy & Security → Location Services'
+  darwin: 'System Settings → Privacy & Security → Location Services'
 }
 
 /** What to tell the user when the system gave no position; `platform` as in AppInfo. */
