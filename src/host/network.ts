@@ -52,7 +52,7 @@ export interface HttpRequestInit {
   body?: string
 }
 
-/** The platform's network stack: Electron's `net` in the main process, URLSession on iOS. */
+/** The platform's network stack: Electron's `net` (main/network.ts). */
 export interface HttpClient {
   /** Never rejects: a failed request resolves with status 0. */
   request(url: string, init: HttpRequestInit, timeoutMs: number): Promise<RawResponse>

@@ -1,4 +1,4 @@
-// Touch gesture recognition for the map (iPhone / iPad, touch screens): turns raw touch pointers
+// Touch gesture recognition for the map (touch screens): turns raw touch pointers
 // into map gestures the camera controller applies. No Cesium here, so it can be unit tested.
 //
 //   one finger              pan (grab the ground)

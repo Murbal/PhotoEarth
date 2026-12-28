@@ -3,7 +3,7 @@ import { runCommand, toggleSheet } from '../commands'
 import { getEngine } from '../engine/instance'
 import { TOUCH_SLOP } from '../engine/TouchGestures'
 import { isTouchOnly, shortcutLabel } from '../lib/platform'
-import { BOTTOM_SHEETS, useCompactLayout } from '../hooks/useSheets'
+import { BOTTOM_SHEETS } from '../hooks/useSheets'
 import { haversine } from '../lib/profile'
 import { useAppStore, type Sheet } from '../store/appStore'
 import { Icon, type IconName } from './Icon'
@@ -140,18 +140,10 @@ export function ToolRail() {
   const toolOpen = useAppStore((s) => s.sheetStack.some((x) => TOOLS.some((t) => t.sheet === x)))
   const set = useAppStore((s) => s.set)
   const [menu, setMenu] = useState(false)
-  // Phones: the tools sit in a bar at the bottom; settings and help move up beside the search.
-  const compact = useCompactLayout()
   const closeMenu = useRef(() => setMenu(false)).current
-  const appButtons = (
-    <>
-      <TipButton icon="settings" label="Settings" keys={shortcutLabel('Mod+,')} onClick={() => set({ settingsOpen: true })} />
-      <TipButton icon="help" label="Controls & shortcuts" keys="?" onClick={() => set({ shortcutsOpen: true })} />
-    </>
-  )
   return (
     <>
-      <div className="panel rail" role="toolbar" aria-label="Tools" aria-orientation={compact ? 'horizontal' : 'vertical'}>
+      <div className="panel rail" role="toolbar" aria-label="Tools" aria-orientation="vertical">
         <RailItem icon="sun" label="Time" hint="Sun, moon and light through the day" keys="T" active={panels.time} onClick={() => toggleSheet('time')} />
         <RailItem icon="viewfinder" label="Viewfinder" hint="See the view through your lens" keys="V" active={viewfinder} onClick={() => toggleSheet('viewfinder')} />
         <RailItem
@@ -165,18 +157,12 @@ export function ToolRail() {
         />
         <RailItem icon="layers" label="Layers" hint="What the map shows" keys="L" active={panels.layers} onClick={() => toggleSheet('layers')} />
         <RailItem icon="bookmark" label="Saved" hint="Your scouting locations" active={panels.bookmarks} onClick={() => toggleSheet('bookmarks')} />
-        {!compact && (
-          <>
-            <div className="divider" />
-            <div className="rail-app">{appButtons}</div>
-          </>
-        )}
-      </div>
-      {compact && (
-        <div className="panel rail-corner" role="toolbar" aria-label="App">
-          {appButtons}
+        <div className="divider" />
+        <div className="rail-app">
+          <TipButton icon="settings" label="Settings" keys={shortcutLabel('Mod+,')} onClick={() => set({ settingsOpen: true })} />
+          <TipButton icon="help" label="Controls & shortcuts" keys="?" onClick={() => set({ shortcutsOpen: true })} />
         </div>
-      )}
+      </div>
       {menu && <ToolsMenu onClose={closeMenu} />}
     </>
   )

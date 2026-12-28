@@ -83,9 +83,11 @@ Side panels open one at a time beside the bar, and tool panels one at a time at 
 | `Space`, `[` `]`, `Shift+[` `]` | Play/pause the sun, ±15 min, ±1 day |
 | `?` | All shortcuts |
 
+On a touch screen, one finger pans, pinching zooms, twisting turns and two fingers moved up or down tilt; tapping inspects a point and double-tapping flies closer. The help button lists all gestures.
+
 ### View links
 
-A `photoearth://` link opens one exact view in the viewfinder: position, direction, lens and time. Open it anywhere on macOS, Windows or Linux with the installed app, or paste it into the search box (also on iOS).
+A `photoearth://` link opens one exact view in the viewfinder: position, direction, lens and time. Open it anywhere on macOS, Windows or Linux with the installed app, or paste it into the search box.
 
 `photoearth://view?at=46.5775,7.9853&heading=152&pitch=4&focal=35&sensor=apsc&time=2027-06-21T05:30`
 
@@ -167,40 +169,16 @@ The *Milky Way* tab of the time panel (`T`) and the horizon panel (`H`) include 
 - **Dark sky**: intersects astronomical night (sun below −18°), moonless skies (or optionally ≤ 10 % crescent moon), Galactic Core visibility above a configurable minimum altitude (and above the traced terrain skyline while the horizon panel is open), and Open-Meteo cloud cover when within the 16-day forecast. Click a dark-window time, peak core, or a day's `✦` button in the forecast strip to jump straight to that instant.
 - **Horizon and direction line**: switch on *Milky Way* in the horizon panel's options to overlay the Galactic Core path, terrain rise/set crossings and the Milky Way arch at the current instant; switch on *Milky Way* under *Layers → Direction lines* (or in the command palette) to draw a 3D direction arrow and ray toward the core on the map and show its bearing in the viewfinder.
 
-## iOS
-
-`ios/` holds an iPhone and iPad app (iOS 17+) built from the same renderer. It's a native shell around one `WKWebView`; React, Cesium and everything the desktop app draws run unchanged inside it.
-
-```bash
-npm run ios                                   # web content + app, then run it in the iOS Simulator
-npm run ios -- --simulator "iPhone 18 Pro"    # a specific simulator (name or UDID)
-npm run ios -- --build-only                   # build without launching
-npm run build:ios                             # only the web content, into ios/PhotoEarth/www
-```
-
-It needs Xcode, plus [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) if you change `ios/project.yml`: the script regenerates `ios/PhotoEarth.xcodeproj` from it. To run on a device, run `npm run build:ios`, open `ios/PhotoEarth.xcodeproj`, pick your team under *Signing & Capabilities*, and run. Like `npm run dev`, `npm run ios` passes `GOOGLE_CLOUD_API_TOKEN`, `CESIUM_ION_API_TOKEN` and `PHOTOEARTH_NO_3D_TILES` from the environment or `.env` to the debug build for that session only (they're never written to the Keychain). Each launch with 3D Tiles is a Cesium ion session, as on the desktop.
-
-How it differs from the desktop app:
-
-- **The page is its own main process.** `src/host/` holds what used to be main-process-only: the stores (settings, locations, profiles, photos), the IPC handlers with their input checks, and the Google, Cesium ion and Open-Meteo requests. Electron runs it in the main process behind `ipcMain`; iOS runs it in the page (`src/ios/bridge.ts`), which exposes the same `window.photoearth` API the preload does. The native side (`ios/PhotoEarth/Sources/`) only provides primitives: atomic file writes in Application Support, the Keychain, requests over `URLSession` (no CORS; fixed `Referer` and `X-Ios-Bundle-Identifier` on Google requests), the photo picker, opening links in Safari, and logging.
-- **Files.** The stores need synchronous reads, so the page keeps a mirror of the data folder: the native side injects its JSON files and file names before any script runs, and the page sends every change back in order (`src/ios/mirrorFs.ts`). Changes are written as the app leaves the screen, inside a background task. API keys are in the Keychain (this device only).
-- **Schemes.** The bundled web content is served at `app://photoearth/` and reference photos at `photo://local/` by `WKURLSchemeHandler`s, as Electron's protocols do. The CSP is a meta tag.
-- **Touch.** One finger pans; two fingers pinch to zoom around them and twist to turn (past a small dead zone, so zooming doesn't wobble the heading); two fingers side by side moved up or down tilt. Tapping inspects a point, double-tapping flies closer, double-tap-and-drag zooms one-handed (down zooms in) and a two-finger tap zooms out. Near the ground and in the viewfinder one finger looks around in place; at eye level a pinch backs out. The help button lists the gestures. Fly mode needs a pointer (an iPad trackpad or mouse); a hardware keyboard gets the same shortcuts.
-- **Layout.** `src/ios/ios.css` keeps the overlays inside the safe area. On phones (either orientation) the tool bar moves to the bottom, settings and help sit beside the search, and every panel opens in one sheet, one at a time: above the tool bar in portrait, down the left in landscape. The panel opened last is in front; the others stay open behind it (their buttons stay lit) and a tap on their button brings them back (`src/renderer/src/hooks/useSheets.ts`).
-- **Quality.** A first launch starts at the *medium* preset: *high* allocates more GPU memory than iOS lets a web view keep. If iOS ends the web content process anyway, the app reloads it.
-- **Photos** come from the photo library picker; HEIC and other formats the app doesn't store are converted to JPEG.
-
 ## Architecture
 
 ```
 src/
   main/        Electron main: window, app:// protocol, CSP header, Referer, permissions, secrets.json
                (safeStorage), photo picker, photo:// protocol, node:fs and net.fetch for host/
-  host/        platform-neutral backend of window.photoearth: settings.json / bookmarks.json
+  host/        Electron-free backend of window.photoearth: settings.json / bookmarks.json
                (locations, profiles) / photos/ stores over a HostFs, IPC handlers and input checks,
                Places, Open-Meteo, short links + key validation over an HttpClient, CSP
   preload/     contextBridge → typed window.photoearth API
-  ios/         iOS build entry: host/ in the page over native primitives, phone layout (ios.css)
   shared/      types, settings and location sanitization + migration, IPC channels, API error classification
   renderer/src/
     engine/    Engine (owns the CesiumWidget) and its managers:
@@ -259,8 +237,7 @@ Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lo
 - Place names are billed as Places API Nearby Search Pro and Text Search Pro requests: about 10 per newly explored close view and up to about 26 per newly explored wide view, at most 60 per minute (a guard against runaway requests, not a spending limit: set a daily quota on Places API (New) in Cloud Console for that). Results are cached in memory for the session only, never on disk. They cost far more than place search, so *Google place names* in Settings, which also covers the horizon's peak names, is off by default. Once it's on, `M` shows and hides the ones on the map. Nearby Search doesn't support neighborhoods, so cities show their town name and named hills only.
 - The forecast is Open-Meteo's "best match" blend of weather models: higher-resolution ones for the first days, coarser global ones further out, so the later days are rough and local effects (valley fog, a lake's own cloud) are missed. The sunrise/sunset rating is a heuristic from cloud cover, not a model of sky colour.
 - Google Maps short links (`maps.app.goo.gl`) can't be resolved offline; paste the full URL.
-- iOS: the stand-in globe's Google road map is requested by the web view itself, which can't send the fixed `Referer` or a bundle id, so it needs a key restricted by API only. Hover readouts (cursor position, elevation under the cursor) need a pointer. iPhones have far less GPU memory than a desktop: on *high* or *ultra*, or with many 3D tiles in view, iOS may end the web content process (the app then reloads).
-- *Go to my location* asks the operating system, so it's only as accurate as its answer (GPS on a phone, Wi-Fi or a rough network position on a PC), and location access must be allowed there. On Linux, Chromium uses Google's geolocation service instead, which needs a key with the Geolocation API in the `GOOGLE_API_KEY` environment variable; without one the button reports that there's no location.
+- *Go to my location* asks the operating system, so it's only as accurate as its answer (Wi-Fi or a rough network position on most PCs), and location access must be allowed there. On Linux, Chromium uses Google's geolocation service instead, which needs a key with the Geolocation API in the `GOOGLE_API_KEY` environment variable; without one the button reports that there's no location.
 - Linux and macOS are best effort. The macOS build (`npm run package:mac`, Apple Silicon only, must run on a Mac) is signed ad hoc, not with a Developer ID, so it isn't notarized: on first launch Gatekeeper blocks it, and you allow it under **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/PhotoEarth.app`).
 
 ## Attribution & terms

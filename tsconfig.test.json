@@ -19,8 +19,6 @@
     "vite/cesium.ts",
     "tests/unit/**/*",
     "src/main/nodeFs.ts",
-    "src/host/**/*",
-    "src/ios/mirrorFs.ts",
-    "src/ios/native.ts"
+    "src/host/**/*"
   ]
 }

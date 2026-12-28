@@ -173,7 +173,7 @@ export class CameraController {
   private touchGesture: { mode: GestureMode; look: boolean; anchor: Cartesian3 | null; pivot: Cartesian3 } | null = null
   private touchFling: (GestureInertia & { mode: GestureMode; look: boolean; anchor: Cartesian3 | null; pivot: Cartesian3 }) | null = null
   private touchFlingRaf: number | null = null
-  /** When the last touch pointer event came (to drop the dblclick WebKit may synthesize). */
+  /** When the last touch pointer event came (to drop the dblclick the browser may synthesize). */
   private lastTouchAt = Number.NEGATIVE_INFINITY
   private readonly disposers: Array<() => void> = []
 
@@ -252,7 +252,7 @@ export class CameraController {
     // wheel zoom on the canvas. Window wheel listeners are passive unless told otherwise.
     this.listen(window, 'wheel', (e) => this.onWheel(e), false)
     this.listen(canvas, 'mousemove', (e) => {
-      // Not the mouse WebKit emulates after a tap: on touch, eye level stands at the center.
+      // Not the mouse the browser emulates after a tap: on touch, eye level stands at the center.
       if (performance.now() - this.lastTouchAt < 1000) return
       this.mouse = { x: e.offsetX, y: e.offsetY }
     })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isCovered, sheetOrder } from '@renderer/hooks/useSheets'
 
-describe('sheetOrder (phone layout: one panel in front)', () => {
+describe('sheetOrder (the panel opened last is in front)', () => {
   it('puts a newly opened panel in front', () => {
     expect(sheetOrder([], ['time'], null)).toEqual(['time'])
     expect(sheetOrder(['time'], ['time', 'horizon'], 'time')).toEqual(['time', 'horizon'])
@@ -20,7 +20,7 @@ describe('sheetOrder (phone layout: one panel in front)', () => {
   })
 })
 
-describe('isCovered (desktop: one side panel and one tool panel show at a time)', () => {
+describe('isCovered (one side panel and one tool panel show at a time)', () => {
   it('covers a panel by a later one in the same place only', () => {
     expect(isCovered(['horizon', 'viewfinder'], 'horizon')).toBe(true)
     expect(isCovered(['horizon', 'viewfinder'], 'viewfinder')).toBe(false)

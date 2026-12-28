@@ -1,16 +1,12 @@
-// Relative imports: the Vite config of the iOS build loads this file without the @shared alias.
-import { PHOTO_SCHEME } from '../shared/locations'
-import { LIGHT_POLLUTION_ORIGINS } from '../shared/settings'
+import { PHOTO_SCHEME } from '@shared/locations'
+import { LIGHT_POLLUTION_ORIGINS } from '@shared/settings'
 
 /** Remote origins the renderer may talk to: Google Map Tiles and Cesium ion. */
 const TILE_ORIGINS = ['https://tile.googleapis.com']
 const ION_ORIGINS = ['https://api.cesium.com', 'https://assets.ion.cesium.com', 'https://assets.cesium.com']
 
-/**
- * The page's Content Security Policy. Electron sends it as a header; iOS puts it in a meta tag,
- * where `frame-ancestors` doesn't apply (`meta: true` leaves it out).
- */
-export function contentSecurityPolicy(devServer?: string, { meta = false } = {}): string {
+/** The page's Content Security Policy, sent as a header. */
+export function contentSecurityPolicy(devServer?: string): string {
   const dev = devServer ? new URL(devServer) : null
   const devHttp = dev ? `${dev.origin}` : ''
   const devWs = dev ? `ws://${dev.host}` : ''
@@ -32,7 +28,7 @@ export function contentSecurityPolicy(devServer?: string, { meta = false } = {})
     'frame-src': ["'none'"],
     'base-uri': ["'self'"],
     'form-action': ["'none'"],
-    ...(meta ? {} : { 'frame-ancestors': ["'none'"] })
+    'frame-ancestors': ["'none'"]
   }
   return Object.entries(directives)
     .map(([k, v]) => `${k} ${v.join(' ')}`)

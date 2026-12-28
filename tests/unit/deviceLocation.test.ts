@@ -4,7 +4,7 @@ import { locationFailure, locationRange } from '@shared/deviceLocation'
 describe('device location', () => {
   it('says where to allow location access on each platform', () => {
     expect(locationFailure('denied', 'win32')).toMatchObject({ ok: false, error: expect.stringContaining('Windows Settings') })
-    expect(locationFailure('denied', 'ios')).toMatchObject({ ok: false, error: expect.stringContaining('Location Services') })
+    expect(locationFailure('denied', 'darwin')).toMatchObject({ ok: false, error: expect.stringContaining('Location Services') })
     expect(locationFailure('denied', 'linux')).toEqual({ ok: false, error: 'Location access is off.' })
   })
 
