@@ -18,9 +18,21 @@ declare module 'cesium' {
     frameNumber: number
     commandList: unknown[]
     panoramaCommandList: unknown[]
+    afterRender: Array<() => boolean | void>
     creditDisplay: { addCreditToNextFrame(credit: Credit): void }
     passes: { render: boolean; pick: boolean }
     mode: SceneMode
+  }
+
+  export namespace RequestScheduler {
+    const requestCompletedEvent: Event
+    const statistics: {
+      readonly numberOfActiveRequests: number
+    }
+  }
+
+  export namespace TaskProcessor {
+    const taskCompletedEvent: Event
   }
 
   export const TextureWrap: {
@@ -166,6 +178,10 @@ declare module 'cesium' {
   }
   interface Scene {
     readonly frameState: CesiumFrameState
+    readonly tweens: {
+      readonly length: number
+      add(options: unknown): unknown
+    }
     /** Surface height below the camera (terrain and collidable 3D tiles), as of this frame's start. */
     readonly globeHeight: number | undefined
     preloadFlightCamera: Camera
