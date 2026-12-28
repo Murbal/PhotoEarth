@@ -269,6 +269,13 @@ export function getCommands(): Command[] {
     { id: 'reset-tilt', title: 'Top-down view', group: 'Navigation', keys: 'U', run: () => void engine()?.camera.resetTilt() },
     { id: 'level-horizon', title: 'Level horizon', group: 'Navigation', keys: 'R', run: () => void engine()?.camera.levelHorizon() },
     {
+      id: 'my-location',
+      title: 'Go to my location',
+      group: 'Navigation',
+      keywords: 'current device gps center here locate',
+      run: () => void engine()?.goToDeviceLocation()
+    },
+    {
       id: 'eye-level',
       title: 'Eye level on / off (1.7 m, at the pin or cursor)',
       group: 'Navigation',

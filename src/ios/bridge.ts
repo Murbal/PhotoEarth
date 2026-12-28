@@ -1,7 +1,8 @@
+import { LOCATION_MAX_AGE_MS, LOCATION_TIMEOUT_MS, locationFailure, type LocationFailure } from '@shared/deviceLocation'
 import { IPC } from '@shared/ipc'
 import { MAX_PHOTO_BYTES } from '@shared/locations'
 import { sanitizeSettings } from '@shared/settings'
-import type { ApiKeys, ExportShotResult, PhotoEarthApi, PickedPhoto, PickedPhotoData, SecretsStatus, Settings } from '@shared/types'
+import type { ApiKeys, DeviceLocation, DeviceLocationResult, ExportShotResult, PhotoEarthApi, PickedPhoto, PickedPhotoData, SecretsStatus, Settings } from '@shared/types'
 import { BookmarkStore } from '../host/bookmarks'
 import { createHandlers, type HandledChannel, type Handlers, type KeyStore } from '../host/handlers'
 import { JsonFile } from '../host/jsonStore'
@@ -121,6 +122,15 @@ async function readPickedPhoto(token: string): Promise<PickedPhotoData> {
   return { ok: true, data }
 }
 
+/** Core Location (LocationFinder.swift): WKWebView's own geolocation isn't dependable on a custom scheme. */
+async function deviceLocation(): Promise<DeviceLocationResult> {
+  const res = await callNative<DeviceLocation | { failure: LocationFailure }>('location.current', {
+    timeoutMs: LOCATION_TIMEOUT_MS,
+    maxAgeMs: LOCATION_MAX_AGE_MS
+  })
+  return 'failure' in res ? locationFailure(res.failure, 'ios') : { ok: true, location: res }
+}
+
 /**
  * A first launch starts at the medium quality preset: the desktop default (high) allocates an
  * 8192² shadow atlas and 4× MSAA, more GPU memory than iOS lets a web view keep.
@@ -213,6 +223,7 @@ export function installBridge(): void {
     maps: {
       resolveShortLink: (url) => invoke(IPC.mapsResolveShortLink, url)
     },
+    deviceLocation,
     openExternal: (url) => invoke(IPC.openExternal, url),
     // No application menu on iOS: shortcuts from a hardware keyboard reach the page directly.
     onMenuCommand: () => () => {},

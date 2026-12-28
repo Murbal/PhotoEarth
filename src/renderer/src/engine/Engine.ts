@@ -12,6 +12,7 @@ import {
   ScreenSpaceEventType,
   type Scene
 } from 'cesium'
+import { locationRange } from '@shared/deviceLocation'
 import { estimateTarget, matchesFilter } from '@shared/locations'
 import { DEFAULT_VIEW } from '@shared/settings'
 import { shotSceneFromSettings } from '@shared/shots'
@@ -37,6 +38,7 @@ import { lookupTimeZone } from '../lib/timezone'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
 import { loadGeoid } from '../lib/geoid'
 import { fitFrame, FRAME_INSET, lensView } from '../lib/lens'
+import { formatDistance } from '../lib/units'
 import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
 import { appState, useAppStore, type AppState } from '../store/appStore'
@@ -1071,6 +1073,28 @@ export class Engine {
       pitch: loc.tilt !== undefined ? loc.tilt - 90 : undefined,
       groundHeight
     })
+    await this.searchMarker.refine(marker)
+  }
+
+  /** Flies to where this device is, keeping the heading, and pins it. */
+  async goToDeviceLocation(): Promise<void> {
+    const { locating, set, showToast } = appState()
+    if (locating) return
+    set({ locating: true })
+    const res = await window.photoearth
+      .deviceLocation()
+      .catch(() => ({ ok: false as const, error: 'This device could not determine its location.' }))
+      .finally(() => set({ locating: false }))
+    if (this.destroyed) return
+    if (!res.ok) {
+      showToast(res.error)
+      return
+    }
+    const { latitude, longitude, accuracy } = res.location
+    const groundHeight = await this.groundHeight(longitude, latitude)
+    const detail = `within ${formatDistance(accuracy, appState().settings.units)}`
+    const marker = this.searchMarker.show({ name: 'Your location', detail, latitude, longitude }, groundHeight)
+    await this.camera.flyToLocation(latitude, longitude, { range: locationRange(res.location), groundHeight })
     await this.searchMarker.refine(marker)
   }
 

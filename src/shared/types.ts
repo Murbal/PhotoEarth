@@ -290,6 +290,16 @@ export interface PickedPhoto {
 
 export type PickedPhotoData = { ok: true; data: Uint8Array } | { ok: false; error: string }
 
+/** Where this device is, as reported by the operating system. */
+export interface DeviceLocation {
+  latitude: number
+  longitude: number
+  /** Radius of the error circle, in meters. */
+  accuracy: number
+}
+
+export type DeviceLocationResult = { ok: true; location: DeviceLocation } | { ok: false; error: string }
+
 /** A saved elevation profile path, on its own or attached to a location. */
 export interface SavedProfile {
   id: string
@@ -614,6 +624,8 @@ export interface PhotoEarthApi {
     /** Follows a maps.app.goo.gl / goo.gl/maps link to its google.com/maps URL (online, no key). */
     resolveShortLink(url: string): Promise<Result<ResolvedMapsLink>>
   }
+  /** Asks the operating system where this device is (it may ask the user for permission first). */
+  deviceLocation(): Promise<DeviceLocationResult>
   openExternal(url: string): Promise<void>
   onMenuCommand(listener: (command: MenuCommand) => void): () => void
   /** photoearth:// links opened outside the app, including one that started it. */

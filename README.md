@@ -59,6 +59,7 @@ They're loaded in the main process only, so they never end up in the renderer bu
 | `W A S D`, `Q`/`E`, arrows | Move (ground-relative), descend/ascend, look. Hold `Shift` for faster, `Alt` for precise |
 | `F` | First-person fly mode (pointer lock; `Esc` exits) |
 | `G` | Eye level (1.7 m) at the cursor; WASD then walks along the ground |
+| Crosshair button (right) | Fly to this device's location and pin it |
 | `N` / `U` / `R` | Face north / top-down / level horizon |
 | `Ctrl+K` | Search places, paste coordinates (decimal, DMS, Google Maps URLs) or a view link, saved locations and profiles, commands |
 | `Ctrl+B` | Save the view as a scouting location |
@@ -247,6 +248,7 @@ Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lo
 - The forecast is Open-Meteo's "best match" blend of weather models: higher-resolution ones for the first days, coarser global ones further out, so the later days are rough and local effects (valley fog, a lake's own cloud) are missed. The sunrise/sunset rating is a heuristic from cloud cover, not a model of sky colour.
 - Google Maps short links (`maps.app.goo.gl`) can't be resolved offline; paste the full URL.
 - iOS: the stand-in globe's Google road map is requested by the web view itself, which can't send the fixed `Referer` or a bundle id, so it needs a key restricted by API only. Hover readouts (cursor position, elevation under the cursor) need a pointer. iPhones have far less GPU memory than a desktop: on *high* or *ultra*, or with many 3D tiles in view, iOS may end the web content process (the app then reloads).
+- *Go to my location* asks the operating system, so it's only as accurate as its answer (GPS on a phone, Wi-Fi or a rough network position on a PC), and location access must be allowed there. On Linux, Chromium uses Google's geolocation service instead, which needs a key with the Geolocation API in the `GOOGLE_API_KEY` environment variable; without one the button reports that there's no location.
 - Linux and macOS are best effort. The macOS build (`npm run package:mac`, Apple Silicon only, must run on a Mac) is signed ad hoc, not with a Developer ID, so it isn't notarized: on first launch Gatekeeper blocks it, and you allow it under **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/PhotoEarth.app`).
 
 ## Attribution & terms
