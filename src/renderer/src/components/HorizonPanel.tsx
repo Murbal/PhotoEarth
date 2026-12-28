@@ -570,7 +570,7 @@ function HorizonPanelBody() {
               onPick={(utc) => engine?.sun.setInstant(utc)}
             />
           )}
-          {state.peakStatus === 'unavailable' && prefs.peakNames && <span className="faint">Peak names need a Google Maps Platform key with Places API (New), turned on in Settings.</span>}
+          {state.peakStatus === 'unavailable' && prefs.peakNames && <span className="faint">Peak names need a Google Maps Platform key with Places API (New), and Google place names turned on in Settings.</span>}
           <span className="faint" title={timeZone}>
             {zoneAbbreviation(sky.start + 12 * 3600000, timeZone) || timeZone}
           </span>

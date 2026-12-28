@@ -82,8 +82,8 @@ function subscribeJson<T>(selector: (s: AppState) => T, listener: (value: T) => 
   })
 }
 
-/** Map labels show when turned on and the Places API setting allows the requests. */
-const labelsOn = (s: Settings): boolean => s.placeLabels && s.placesApi
+/** Map labels show when turned on and the Google place names setting allows the requests. */
+const labelsOn = (s: Settings): boolean => s.placeLabels && s.googleNames
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))])
@@ -249,7 +249,7 @@ export class Engine {
       provider: () => this.terrain.provider,
       nearby: (req) => window.photoearth.places.nearby(req),
       knownPeaks: () => this.labels.knownPeaks(),
-      canNamePeaks: () => !!this.keys.googleApiKey && appState().settings.placesApi
+      canNamePeaks: () => !!this.keys.googleApiKey && appState().settings.googleNames
     })
     this.alignment = new AlignmentTool(this.widget, {
       sampleGround: (lon, lat) => this.preciseGround(lon, lat),
@@ -487,7 +487,7 @@ export class Engine {
     s.push(useAppStore.subscribe((st) => st.profile.hoverIndex, () => this.requestRender()))
     s.push(
       subscribeJson(
-        (st) => [st.settings.horizon.peakNames, st.settings.placesApi],
+        (st) => [st.settings.horizon.peakNames, st.settings.googleNames],
         () => void this.horizon.namePeaks()
       )
     )
@@ -1031,7 +1031,7 @@ export class Engine {
   }
 
   /** Flies to a searched place and pins it, labeled with the name the user picked. */
-  async goToPlace(place: PlaceDetails, label?: { name: string; detail: string }): Promise<void> {
+  async goToPlace(place: PlaceDetails, label: { name: string; detail: string }): Promise<void> {
     const { latitude, longitude } = place.location
     let range = 6000
     if (place.viewport) {
@@ -1044,8 +1044,8 @@ export class Engine {
     const groundHeight = await this.groundHeight(longitude, latitude)
     const marker = this.searchMarker.show(
       {
-        name: label?.name || place.name || formatLatLon(latitude, longitude, appState().settings.coordFormat),
-        detail: label?.detail ?? place.formattedAddress,
+        name: label.name || formatLatLon(latitude, longitude, appState().settings.coordFormat),
+        detail: label.detail,
         latitude,
         longitude
       },

@@ -4,10 +4,10 @@ import { buildAutocompleteBody, parseAutocomplete, parsePlaceDetails } from '@sh
 import { DETAIL_SHADOW_RANGE, MIN_CORE_ALTITUDE_RANGE, defaultSettings, sanitizeSettings } from '@shared/settings'
 
 describe('settings sanitization', () => {
-  it('the Places API is on by default and the switch survives sanitizing', () => {
-    expect(defaultSettings().placesApi).toBe(true)
-    expect(sanitizeSettings({ placesApi: false }).placesApi).toBe(false)
-    expect(sanitizeSettings({ placesApi: 'off' }).placesApi).toBe(true)
+  it('Google place names are off by default and the switch survives sanitizing', () => {
+    expect(defaultSettings().googleNames).toBe(false)
+    expect(sanitizeSettings({ googleNames: true }).googleNames).toBe(true)
+    expect(sanitizeSettings({ googleNames: 'on' }).googleNames).toBe(false)
   })
 
   it('returns defaults for garbage', () => {
@@ -136,14 +136,11 @@ describe('Places API (New) payloads', () => {
 
   it('parses place details', () => {
     const d = parsePlaceDetails({
-      id: 'abc',
-      displayName: { text: 'Eiger' },
-      formattedAddress: '3818 Grindelwald, Switzerland',
       location: { latitude: 46.5775, longitude: 8.0053 },
       viewport: { low: { latitude: 46.5, longitude: 7.9 }, high: { latitude: 46.6, longitude: 8.1 } }
     })
-    expect(d?.name).toBe('Eiger')
+    expect(d?.location).toEqual({ latitude: 46.5775, longitude: 8.0053 })
     expect(d?.viewport?.high.latitude).toBe(46.6)
-    expect(parsePlaceDetails({ id: 'x' })).toBeNull()
+    expect(parsePlaceDetails({})).toBeNull()
   })
 })

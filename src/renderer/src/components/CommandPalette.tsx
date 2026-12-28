@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MIN_QUERY_LENGTH } from '@shared/places'
 import type { PlaceSuggestion, ResolvedMapsLink, Result } from '@shared/types'
 import { getCommands, type Command } from '../commands'
 import { getEngine } from '../engine/instance'
@@ -7,7 +6,7 @@ import { useDialogFocus } from '../hooks/useDialogFocus'
 import { flyToBookmark, openProfile } from '../lib/locations'
 import { coordinateProblem, formatLatLon, isShortMapsLink, parseLocationInput } from '@shared/coords'
 import { isViewLink, parseViewLink } from '@shared/viewLink'
-import { DEBOUNCE_MS, PlacesSession } from '../lib/places'
+import { PlacesSession } from '../lib/places'
 import { resolveShortLink } from '../lib/shortLinks'
 import { BAD_VIEW_LINK, openViewLink } from '../lib/viewLinks'
 import { useAppStore, appState } from '../store/appStore'
@@ -38,14 +37,13 @@ export function CommandPalette() {
 }
 
 interface PlacesResult {
-  /** The trimmed query these results answer; '' when no search applies. */
+  /** The trimmed query these results answer. */
   query: string
   places: PlaceSuggestion[]
   error: string | null
 }
 
 const NO_SUGGESTIONS: PlaceSuggestion[] = []
-const NO_PLACES: PlacesResult = { query: '', places: NO_SUGGESTIONS, error: null }
 
 interface ShortLinkResult {
   /** The trimmed query (a short link) this answers. */
@@ -54,17 +52,19 @@ interface ShortLinkResult {
 }
 
 const MAPS_LINK_DETAIL = 'From Google Maps link'
+const SHORT_LINK_DEBOUNCE_MS = 250
 
 function PaletteDialog() {
   const set = useAppStore((s) => s.set)
   const bookmarks = useAppStore((s) => s.bookmarks)
   const profiles = useAppStore((s) => s.profiles)
-  // Place search needs a Google key and the Places API setting on.
-  const hasGoogleKey = useAppStore((s) => !!s.keys.googleApiKey && s.settings.placesApi)
+  const hasGoogleKey = useAppStore((s) => !!s.keys.googleApiKey)
   const target = useAppStore((s) => s.target)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
-  const [result, setResult] = useState<PlacesResult>(NO_PLACES)
+  const [result, setResult] = useState<PlacesResult | null>(null)
+  /** The query of the place search under way. */
+  const [pending, setPending] = useState<string | null>(null)
   const [shortLink, setShortLink] = useState<ShortLinkResult | null>(null)
   const session = useMemo(() => new PlacesSession(), [])
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -86,28 +86,27 @@ function PaletteDialog() {
   const resolving = isShortLink && !shortResult
   const shortCoords = shortResult?.ok ? shortResult.data.location : null
   const shortError = shortResult && !shortResult.ok ? shortResult.error.message : null
-  const placesEligible = hasGoogleKey && q.length >= MIN_QUERY_LENGTH && !coords && !coordError && !isShortLink && !isViewLink(q)
-  // Pending from the first render after a keystroke, so "No matches" never flashes while a
-  // search is still on its way.
-  const searching = placesEligible && result.query !== q
-  // While a new search runs, keep showing the previous results rather than an empty list.
-  const places = placesEligible ? result.places : NO_SUGGESTIONS
-  const placesError = placesEligible && !searching ? result.error : null
+  const placesEligible = hasGoogleKey && !!q && !coords && !coordError && !isShortLink && !isViewLink(q)
+  const searching = placesEligible && pending === q
+  const answer = placesEligible && !searching && result?.query === q ? result : null
+  const places = answer?.places ?? NO_SUGGESTIONS
+  const placesError = answer?.error ?? null
+  const noPlaces = !!answer && !placesError && places.length === 0
+  /** Enter and the button search places (each search is billed, so never while typing). */
+  const canSearch = placesEligible && !searching && (!answer || !!placesError)
+  // Nothing is selected until places are found, so Enter searches rather than run a command.
+  const firstSelected = placesEligible && places.length === 0 ? -1 : 0
 
-  // Debounced place autocomplete.
-  useEffect(() => {
-    if (!placesEligible) {
-      setResult(NO_PLACES)
-      return
-    }
-    const timer = window.setTimeout(async () => {
-      const bias = target ? { latitude: target.latitude, longitude: target.longitude } : undefined
-      const res = await session.autocomplete(q, bias)
-      if (!res) return
-      setResult(res.ok ? { query: q, places: res.data, error: null } : { query: q, places: [], error: res.error.message })
-    }, DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [q, placesEligible, session, target])
+  const searchPlaces = async () => {
+    inputRef.current?.focus()
+    if (!canSearch) return
+    setPending(q)
+    const bias = target ? { latitude: target.latitude, longitude: target.longitude } : undefined
+    const res = await session.search(q, bias)
+    if (!res) return
+    setPending(null)
+    setResult(res.ok ? { query: q, places: res.data, error: null } : { query: q, places: [], error: res.error.message })
+  }
 
   // Debounced, so typing a link by hand doesn't request every prefix of it.
   useEffect(() => {
@@ -116,7 +115,7 @@ function PaletteDialog() {
     const timer = window.setTimeout(async () => {
       const res = await resolveShortLink(q)
       if (current) setShortLink({ link: q, result: res })
-    }, DEBOUNCE_MS)
+    }, SHORT_LINK_DEBOUNCE_MS)
     return () => {
       current = false
       window.clearTimeout(timer)
@@ -216,7 +215,7 @@ function PaletteDialog() {
     return out
   }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, session])
 
-  useEffect(() => setSelected(0), [q, places.length])
+  useEffect(() => setSelected(firstSelected), [q, places.length, firstSelected])
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [selected])
@@ -248,6 +247,10 @@ function PaletteDialog() {
           ? `Short link not resolved. ${shortError}`
           : placesError
             ? placesError
+            : noPlaces
+              ? 'No places found'
+            : canSearch
+              ? 'Press Enter to search places'
             : items.length === 0
               ? 'No matches'
               : `${items.length} result${items.length === 1 ? '' : 's'}`
@@ -261,11 +264,12 @@ function PaletteDialog() {
             ref={inputRef}
             value={query}
             placeholder={hasGoogleKey ? 'Search places, coordinates or commands' : 'Search coordinates, saved locations or commands'}
+            enterKeyHint={canSearch ? 'search' : 'go'}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') setSelected((s) => Math.min(items.length - 1, s + 1))
-              else if (e.key === 'ArrowUp') setSelected((s) => Math.max(0, s - 1))
-              else if (e.key === 'Enter') execute(items[selected])
+              else if (e.key === 'ArrowUp') setSelected((s) => Math.max(firstSelected, s - 1))
+              else if (e.key === 'Enter') active ? execute(active) : void searchPlaces()
               else if (e.key === 'Escape') close()
               else return
               e.preventDefault()
@@ -280,10 +284,15 @@ function PaletteDialog() {
             aria-describedby="palette-status"
             spellCheck={false}
           />
-          {(searching || resolving) && (
+          {resolving && (
             <span className="small faint" aria-hidden="true">
-              {resolving ? 'resolving…' : 'searching…'}
+              resolving…
             </span>
+          )}
+          {(canSearch || searching) && (
+            <button className="btn" disabled={searching} onClick={() => void searchPlaces()}>
+              {searching ? 'Searching…' : 'Search'}
+            </button>
           )}
         </div>
         <div id="palette-status" className="sr-only" role="status" aria-live="polite">
@@ -302,9 +311,14 @@ function PaletteDialog() {
           )}
           {viewLinkError && <div className="notice palette-notice">{viewLinkError}</div>}
           {placesError && <div className="notice palette-notice">{placesError}</div>}
-          {items.length === 0 && !viewLinkError && !coordError && !shortError && !placesError && (
+          {noPlaces && (
+            <div className="muted" style={{ padding: '8px 10px' }}>
+              No places found for “{q}”.
+            </div>
+          )}
+          {items.length === 0 && !viewLinkError && !coordError && !shortError && !placesError && !noPlaces && (
             <div className="muted" style={{ padding: 14 }}>
-              {searching ? 'Searching places…' : 'No matches.'}
+              {searching ? 'Searching places…' : canSearch ? 'Press Enter to search places.' : 'No matches.'}
             </div>
           )}
           <div id="palette-listbox" role="listbox" aria-label="Results">
@@ -340,7 +354,7 @@ function PaletteDialog() {
             <span className="kbd">↑</span> <span className="kbd">↓</span> select
           </span>
           <span>
-            <span className="kbd">Enter</span> go
+            <span className="kbd">Enter</span> {canSearch && !active ? 'search places' : 'go'}
           </span>
           <span>
             <span className="kbd">Esc</span> close

@@ -156,10 +156,11 @@ export interface Settings {
   /** Google place names on the map (Places API Nearby / Text Search). */
   placeLabels: boolean
   /**
-   * Whether the app calls Google Places API (New) at all: place search, map labels and
-   * horizon peak names. Off keeps those requests from counting toward the key's quota.
+   * Whether the app may ask Google for the names on the map and the horizon (Nearby / Text
+   * Search, by far the most requests the key is billed for). Off by default.
+   * Place search doesn't depend on it.
    */
-  placesApi: boolean
+  googleNames: boolean
   /** Artificial night sky brightness overlay. */
   lightPollution: LightPollutionSettings
   verticalExaggeration: number
@@ -461,9 +462,6 @@ export interface PlaceSuggestion {
 }
 
 export interface PlaceDetails {
-  id: string
-  name: string
-  formattedAddress: string
   location: LatLng
   viewport?: { low: LatLng; high: LatLng }
 }
