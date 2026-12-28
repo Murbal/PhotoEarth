@@ -33,7 +33,7 @@ export interface HorizonDeps {
   nearby: (req: NearbyRequest) => Promise<Result<NearbyPlace[]>>
   /** Peaks the map's place labels already know (saves queries). */
   knownPeaks: () => Array<{ id: string; name: string; latitude: number; longitude: number }>
-  /** Whether a Google key is set (peak names come from Places API). */
+  /** Whether a Google key is set and may be used for names (they come from Places API). */
   canNamePeaks: () => boolean
 }
 

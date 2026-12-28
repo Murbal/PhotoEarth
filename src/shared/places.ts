@@ -3,9 +3,12 @@ import type { CitiesRequest, LatLng, NearbyKind, NearbyPlace, NearbyRequest, Pla
 export const PLACES_ENDPOINT = 'https://places.googleapis.com/v1'
 export const AUTOCOMPLETE_FIELD_MASK =
   'suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat'
-/** Only location fields, to stay on the Essentials / Pro billing tiers. */
-export const DETAILS_FIELD_MASK = 'id,displayName,formattedAddress,location,viewport'
-export const MIN_QUERY_LENGTH = 3
+/**
+ * Essentials fields only. One Pro field, such as displayName, bills the request that ends a
+ * search session as Place Details Enterprise + Atmosphere, with a tenth of the free quota.
+ * The name comes from the picked suggestion instead.
+ */
+export const DETAILS_FIELD_MASK = 'location,viewport'
 /** Places API caps circular location bias at 50 km. */
 export const BIAS_RADIUS_M = 50000
 /** Map labels need only the name and position (Nearby Search Pro tier). */
@@ -66,9 +69,6 @@ function latLng(v: RawLatLng | undefined): LatLng | null {
 
 export function parsePlaceDetails(json: unknown): PlaceDetails | null {
   const raw = (json ?? {}) as {
-    id?: string
-    displayName?: RawText
-    formattedAddress?: string
     location?: RawLatLng
     viewport?: { low?: RawLatLng; high?: RawLatLng }
   }
@@ -77,9 +77,6 @@ export function parsePlaceDetails(json: unknown): PlaceDetails | null {
   const low = latLng(raw.viewport?.low)
   const high = latLng(raw.viewport?.high)
   return {
-    id: raw.id ?? '',
-    name: raw.displayName?.text ?? raw.formattedAddress ?? '',
-    formattedAddress: raw.formattedAddress ?? '',
     location,
     viewport: low && high ? { low, high } : undefined
   }

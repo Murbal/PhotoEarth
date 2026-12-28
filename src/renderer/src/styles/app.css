@@ -3006,6 +3006,11 @@ input[type='checkbox']:disabled {
   user-select: text;
 }
 
+/* Taller than the text: must not make the row grow when it appears. */
+.palette-input .btn {
+  margin: -6px 0;
+}
+
 .palette-results {
   max-height: 52vh;
   overflow-y: auto;

@@ -73,9 +73,9 @@ export function LayersPanel() {
           <Toggle
             label="Place names"
             keys="M"
-            title={s.placesApi ? undefined : 'The Places API is off in Settings'}
+            title={s.googleNames ? undefined : 'Google place names are off in Settings'}
             checked={s.placeLabels}
-            disabled={!s.placesApi}
+            disabled={!s.googleNames}
             onChange={(d, on) => void (d.placeLabels = on)}
           />
           <Toggle label="Saved locations" checked={s.showLocationMarkers} onChange={(d, on) => void (d.showLocationMarkers = on)} />

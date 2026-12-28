@@ -80,7 +80,10 @@ export function getCommands(): Command[] {
       group: 'View',
       keys: 'M',
       keywords: 'labels map names cities towns peaks',
-      run: toggleSetting((d) => void (d.placeLabels = !d.placeLabels))
+      run: () => {
+        if (appState().settings.googleNames) appState().patchSettings((d) => void (d.placeLabels = !d.placeLabels))
+        else appState().showToast('Google place names are off in Settings')
+      }
     },
     {
       id: 'toggle-light-pollution',

@@ -61,8 +61,8 @@ export function createHandlers(ctx: HostContext): Handlers {
   const { settings, secrets, bookmarks, network } = ctx
 
   // Turned off in Settings: answer without a request so nothing counts toward the quota.
-  const placesOff = () => !settings.get().placesApi
-  const PLACES_OFF = { ok: false, error: { status: 'error', message: 'Places API is turned off in Settings.' } } as const
+  const namesOff = () => !settings.get().googleNames
+  const NAMES_OFF = { ok: false, error: { status: 'error', message: 'Google place names are turned off in Settings.' } } as const
 
   return {
     [IPC.info]: () => ctx.info(),
@@ -123,7 +123,6 @@ export function createHandlers(ctx: HostContext): Handlers {
     },
 
     [IPC.placesAutocomplete]: (req) => {
-      if (placesOff()) return PLACES_OFF
       const r = (req ?? {}) as Partial<AutocompleteRequest>
       const bias =
         r.bias && Number.isFinite(r.bias.latitude) && Number.isFinite(r.bias.longitude)
@@ -136,9 +135,9 @@ export function createHandlers(ctx: HostContext): Handlers {
       })
     },
     [IPC.placesDetails]: (placeId, token) =>
-      placesOff() ? PLACES_OFF : network.placeDetails(secrets.get().googleApiKey, str(placeId, 300), str(token, 100)),
+      network.placeDetails(secrets.get().googleApiKey, str(placeId, 300), str(token, 100)),
     [IPC.placesNearby]: (req) => {
-      if (placesOff()) return PLACES_OFF
+      if (namesOff()) return NAMES_OFF
       const r = (req ?? {}) as Partial<NearbyRequest>
       const { latitude, longitude } = r.center ?? {}
       if (
@@ -156,7 +155,7 @@ export function createHandlers(ctx: HostContext): Handlers {
       })
     },
     [IPC.placesCities]: (req) => {
-      if (placesOff()) return PLACES_OFF
+      if (namesOff()) return NAMES_OFF
       const r = (req ?? {}) as Partial<CitiesRequest>
       const { south, west, north, east } = r
       if (
