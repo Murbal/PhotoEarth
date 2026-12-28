@@ -41,6 +41,8 @@ export const GALACTIC_CENTER_DEC_DEG = -(29 + 0 / 60 + 28.1 / 3600)
 export const GALACTIC_CENTER_DIST_LY = 26_670
 /** Bright core stretch along the Galactic Plane: |l| ≤ 55° (Crux/Scorpius through Sagittarius/Scutum). */
 export const CORE_REGION_HALF_LON = 55
+/** The sky is astronomically dark while the sun's geometric altitude is below this, degrees. */
+const ASTRO_DARK_SUN_ALTITUDE = -18
 /** Low-moon illumination ceiling when `allowLowMoon` is enabled (10 %). */
 export const LOW_MOON_ILLUMINATION = 0.1
 
@@ -315,7 +317,7 @@ export function intersectSpans(a: readonly TimeSpan[], b: readonly TimeSpan[]): 
 }
 
 /** Scans `[start, end]` every `stepMs` and bisects each predicate edge to within `refineMs`. */
-function scanSpans(start: number, end: number, stepMs: number, predicate: (utc: number) => boolean, refineMs = 15_000): TimeSpan[] {
+export function scanSpans(start: number, end: number, stepMs: number, predicate: (utc: number) => boolean, refineMs = 15_000): TimeSpan[] {
   if (end <= start) return []
   const refine = (lo: number, hi: number, valLo: boolean): number => {
     while (hi - lo > refineMs) {
@@ -346,6 +348,30 @@ function scanSpans(start: number, end: number, stepMs: number, predicate: (utc: 
   }
   if (openAt !== null && end > openAt) spans.push({ start: openAt, end })
   return spans
+}
+
+/** Stretches of astronomical night (geometric sun altitude < −18°) within `[start, end]`. */
+export function astroDarkSpans(start: number, end: number, latitude: number, longitude: number, stepMs = 5 * MIN_MS): TimeSpan[] {
+  return scanSpans(start, end, stepMs, (t) => geometricAltitude(t, latitude, longitude) < ASTRO_DARK_SUN_ALTITUDE)
+}
+
+/**
+ * The parts of `spans` without a disturbing moon: it is below 0°, or lit by at most
+ * `maxMoonIllumination` (0–1; 0 is strictly moonless, 1 accepts any moon). `nightMiddle` is
+ * where the illumination is sampled, once per night: it changes < 0.01 over one.
+ */
+export function moonlessSpans(
+  spans: readonly TimeSpan[],
+  nightMiddle: number,
+  latitude: number,
+  longitude: number,
+  maxMoonIllumination: number,
+  stepMs = 5 * MIN_MS
+): TimeSpan[] {
+  if (spans.length === 0) return []
+  if (maxMoonIllumination > 0 && Illumination(Body.Moon, new Date(nightMiddle)).phase_fraction <= maxMoonIllumination) return [...spans]
+  const moonDown = (t: number) => moonPosition(t, latitude, longitude).altitude <= 0
+  return spans.flatMap((span) => scanSpans(span.start, span.end, stepMs, moonDown))
 }
 
 /** Whether the Galactic Core clears `minCoreAltitude` (and the skyline when `horizon` is given). */
@@ -484,25 +510,12 @@ export function astroNight(
   const sunDark = (t: number): boolean => {
     const alt = geometricAltitude(t, latitude, longitude)
     if (alt < darkestSunAltitude) darkestSunAltitude = alt
-    return alt < -18
+    return alt < ASTRO_DARK_SUN_ALTITUDE
   }
   const astroDark = scanSpans(nightStart, nightEnd, stepMs, sunDark)
 
   // Moon check runs only inside astronomical night spans (skips daytime work).
-  const moonlessDark: TimeSpan[] = []
-  if (astroDark.length > 0) {
-    // Moon illumination changes < 0.01 over a night; sample once at midpoint when low-moon allowance is on.
-    const lowMoonOk =
-      maxMoonIllumination > 0 && Illumination(Body.Moon, new Date((nightStart + nightEnd) / 2)).phase_fraction <= maxMoonIllumination
-    if (lowMoonOk) {
-      moonlessDark.push(...astroDark)
-    } else {
-      const moonDown = (t: number) => moonPosition(t, latitude, longitude).altitude <= 0
-      for (const span of astroDark) {
-        moonlessDark.push(...scanSpans(span.start, span.end, stepMs, moonDown))
-      }
-    }
-  }
+  const moonlessDark = moonlessSpans(astroDark, (nightStart + nightEnd) / 2, latitude, longitude, maxMoonIllumination, stepMs)
 
   const coreVisible = scanSpans(nightStart, nightEnd, stepMs, (t) =>
     isCoreAboveThreshold(galacticCorePosition(t, latitude, longitude), minCoreAltitude, horizon)

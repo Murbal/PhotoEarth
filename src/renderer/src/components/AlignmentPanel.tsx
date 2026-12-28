@@ -1,19 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { formatLatLon } from '@shared/coords'
 import { getEngine } from '../engine/instance'
 import {
   computeFramingCoverage,
   findAlignments,
-  type AlignmentBodyFilter,
   type AlignmentMatch,
   type MoonSkyFilter
 } from '../lib/alignment'
+import { findCoreAlignments, horizonAtCamera, type CoreAlignmentNight, type CoreAlignmentResult } from '../lib/coreAlignment'
 import { formatFocal, lensView } from '../lib/lens'
+import { LOW_MOON_ILLUMINATION } from '../lib/milkyWay'
 import type { SkyBand } from '../lib/sun'
-import { addDays, formatClock, formatLongDate, zoneAbbreviation, zonedToUtc } from '../lib/time'
+import { addDays, formatClock, formatDuration, formatLongDate, formatShortDate, localMinutesOf, parseDate, zoneAbbreviation, zonedToUtc } from '../lib/time'
 import { lookupTimeZone } from '../lib/timezone'
 import { compassPoint, FEET_PER_METER, formatDistance, formatElevation } from '../lib/units'
-import { useAppStore, type AlignmentRangePreset } from '../store/appStore'
+import { useAppStore, type AlignmentFilters, type AlignmentRangePreset } from '../store/appStore'
 import { Icon } from './Icon'
 import { MoonDisc } from './MoonDisc'
 import { NumberField } from './NumberField'
@@ -34,6 +35,13 @@ const SKY_FILTER_OPTIONS: ReadonlyArray<{ id: MoonSkyFilter; label: string }> = 
   { id: 'twilight', label: 'Twilight' },
   { id: 'night', label: 'Night' },
   { id: 'day', label: 'Daylight' }
+]
+
+const BODY_OPTIONS: ReadonlyArray<{ id: AlignmentFilters['bodies']; label: string; title?: string }> = [
+  { id: 'both', label: 'Both', title: 'Sun and moon' },
+  { id: 'sun', label: 'Sun' },
+  { id: 'moon', label: 'Moon' },
+  { id: 'core', label: 'Milky Way', title: 'The Milky Way’s bright core above the subject' }
 ]
 
 const ILLUM_PRESETS = [0, 25, 50, 75, 90, 95] as const
@@ -84,6 +92,76 @@ export function AlignmentPanel() {
   return open ? <AlignmentPanelBody /> : null
 }
 
+/** One date: a click sets the time, the figure beside it also stands at the camera. */
+function ResultRow({
+  active,
+  title,
+  lookLabel,
+  icon,
+  date,
+  time,
+  onSelect,
+  children
+}: {
+  active: boolean
+  title: string
+  lookLabel: string
+  icon: ReactNode
+  date: string
+  time: string
+  onSelect: (look: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <div className={`align-result ${active ? 'active' : ''}`} role="listitem">
+      <button className="align-result-main" onClick={() => onSelect(false)} title={title}>
+        <span className="align-body-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="align-result-info">
+          <span className="align-result-top">
+            <span className="align-result-date">{date}</span>
+            <span className="align-result-time">{time}</span>
+          </span>
+          <span className="align-result-sub muted">{children}</span>
+        </span>
+      </button>
+      <button className="icon-btn small align-result-look" title="Set the time and look from the camera" aria-label={lookLabel} onClick={() => onSelect(true)}>
+        <Icon name="person" size={13} />
+      </button>
+    </div>
+  )
+}
+
+/** "Sat, Jun 12–13, 2027": the night that starts on `date`. */
+function formatNight(date: string): string {
+  const next = addDays(date, 1)
+  const until = parseDate(next).day === 1 ? formatShortDate(next) : String(parseDate(next).day)
+  return formatLongDate(date).replace(/, (-?\d+)$/, `–${until}, $1`)
+}
+
+/** Why the finder has no Milky Way nights. */
+function coreEmptyReason(result: CoreAlignmentResult, minAbove: number, maxAbove: number, fullYear: boolean): string {
+  if (result.unreachable === 'path') {
+    const at = result.aboveInDirection
+    if (!at) return 'The Milky Way core never passes in this direction from this camera spot.'
+    const low = Math.round(at.min)
+    const high = Math.round(at.max)
+    const where =
+      at.max <= 0
+        ? 'stays below the subject’s height'
+        : at.max < minAbove
+          ? `gets no more than ${at.max.toFixed(1)}° above it`
+          : at.min > maxAbove
+            ? `is ${low === high ? low : `${low}–${high}`}° above it`
+            : 'only passes lower and higher'
+    return `The Milky Way core never stands ${minAbove}–${maxAbove}° above this subject from this camera spot. In this direction, it ${where}.`
+  }
+  if (result.unreachable === 'terrain') return 'The Milky Way core passes there, but always behind terrain from this camera spot.'
+  if (result.darkNights === 0) return `The Milky Way core does stand there, but never while the sky is fully dark${fullYear ? ', at any time of year.' : ' in this date range. Try a longer one.'}`
+  return `The Milky Way core does stand there in a dark sky on ${result.darkNights} ${result.darkNights === 1 ? 'night' : 'nights'} in this date range, but always with the moon up.`
+}
+
 function AlignmentPanelBody() {
   const sheet = useSheet('alignment')
   const state = useAppStore((s) => s.alignment)
@@ -92,6 +170,9 @@ function AlignmentPanelBody() {
   const vfSettings = useAppStore((s) => s.settings.viewfinder)
   const vfActive = useAppStore((s) => s.viewfinder)
   const hasActivePin = useAppStore((s) => !!(s.inspect || s.destination))
+  const allowLowMoon = useAppStore((s) => s.settings.astro.allowLowMoon)
+  const horizonState = useAppStore((s) => s.horizon)
+  const patchSettings = useAppStore((s) => s.patchSettings)
   const patchAlignment = useAppStore((s) => s.patchAlignment)
   const patchFilters = useAppStore((s) => s.patchAlignmentFilters)
 
@@ -115,7 +196,7 @@ function AlignmentPanelBody() {
   }, [filters.rangePreset, filters.startDate, filters.endDate])
 
   const searchResult = useMemo(() => {
-    if (!camera || targetAz === null || targetAlt === null) return null
+    if (!camera || targetAz === null || targetAlt === null || filters.bodies === 'core') return null
     return findAlignments({
       latitude: camera.latitude,
       longitude: camera.longitude,
@@ -144,6 +225,42 @@ function AlignmentPanelBody() {
     filters.moonSkyFilter
   ])
 
+  // The line of sight ends at the subject. What stands behind it is known only from a horizon traced at the camera.
+  const traced = camera && horizonState.open && horizonState.observer ? horizonAtCamera(horizonState.observer, horizonState.horizon, camera, eyeHeight) : null
+  const skyline = traced?.sameSpot && traced.sameEye && horizonState.status === 'ready' ? horizonState.horizon : null
+  const maxMoonIllumination = filters.coreAnyMoon ? 1 : allowLowMoon ? LOW_MOON_ILLUMINATION : 0
+
+  const coreResult = useMemo(() => {
+    if (!camera || targetAz === null || targetAlt === null || filters.bodies !== 'core') return null
+    return findCoreAlignments({
+      latitude: camera.latitude,
+      longitude: camera.longitude,
+      timeZone,
+      targetAzimuth: targetAz,
+      targetAltitude: targetAlt,
+      startDate: filters.startDate,
+      endDate: effectiveEndDate,
+      azimuthTolerance: filters.coreAzimuthTolerance,
+      minAbove: filters.coreMinAbove,
+      maxAbove: filters.coreMaxAbove,
+      maxMoonIllumination,
+      horizon: skyline
+    })
+  }, [
+    camera,
+    targetAz,
+    targetAlt,
+    timeZone,
+    filters.startDate,
+    effectiveEndDate,
+    filters.bodies,
+    filters.coreAzimuthTolerance,
+    filters.coreMinAbove,
+    filters.coreMaxAbove,
+    maxMoonIllumination,
+    skyline
+  ])
+
   const lens = useMemo(() => lensView(vfSettings), [vfSettings])
   const selectedMatch = useMemo(
     () => searchResult?.matches.find((m) => m.id === selectedMatchId) ?? null,
@@ -161,7 +278,7 @@ function AlignmentPanelBody() {
     return zoneAbbreviation(mid, timeZone) || timeZone
   }, [camera, filters.startDate, timeZone])
 
-  const selectMatch = (match: AlignmentMatch, look = false) => {
+  const selectMatch = (match: AlignmentMatch | CoreAlignmentNight, look: boolean) => {
     patchAlignment({ selectedMatchId: match.id })
     engine?.sun.setInstant(match.utc, timeZone)
     if (look) void engine?.lookAlongAlignment()
@@ -379,13 +496,19 @@ function AlignmentPanelBody() {
                 {searchResult.truncated ? '+' : ''} found{camera ? `, times in ${tzLabel}` : ''}
               </span>
             )}
+            {coreResult && (
+              <span className="muted">
+                {coreResult.nights.length}
+                {coreResult.truncated ? '+' : ''} {coreResult.nights.length === 1 ? 'night' : 'nights'}, times in {tzLabel}
+              </span>
+            )}
           </div>
 
           <div className="align-filters">
-            <div className="segmented" role="group" aria-label="Sun or moon">
-              {(['both', 'sun', 'moon'] as AlignmentBodyFilter[]).map((b) => (
-                <button key={b} className={filters.bodies === b ? 'active' : ''} aria-pressed={filters.bodies === b} onClick={() => patchFilters({ bodies: b })}>
-                  {b === 'both' ? 'Both' : b === 'sun' ? 'Sun' : 'Moon'}
+            <div className="segmented" role="group" aria-label="Sun, moon or Milky Way">
+              {BODY_OPTIONS.map((b) => (
+                <button key={b.id} title={b.title} className={filters.bodies === b.id ? 'active' : ''} aria-pressed={filters.bodies === b.id} onClick={() => patchFilters({ bodies: b.id })}>
+                  {b.label}
                 </button>
               ))}
             </div>
@@ -419,7 +542,66 @@ function AlignmentPanelBody() {
                   />
                 </>
               )}
-              {options && (
+              {options && filters.bodies === 'core' && (
+                <>
+                  <span title="How far above the subject the core may stand">Above subject</span>
+                  <span className="field-inline">
+                    <NumberField
+                      className="input align-num"
+                      label="Lowest height of the core above the subject in degrees"
+                      min={0}
+                      max={89}
+                      step={1}
+                      value={filters.coreMinAbove}
+                      commitOn="blur"
+                      onCommit={(v) => patchFilters({ coreMinAbove: v, coreMaxAbove: Math.max(filters.coreMaxAbove, v + 1) })}
+                    />
+                    <span className="muted">° to</span>
+                    <NumberField
+                      className="input align-num"
+                      label="Greatest height of the core above the subject in degrees"
+                      min={1}
+                      max={90}
+                      step={1}
+                      value={filters.coreMaxAbove}
+                      commitOn="blur"
+                      onCommit={(v) => patchFilters({ coreMaxAbove: v, coreMinAbove: Math.min(filters.coreMinAbove, v - 1) })}
+                    />
+                    <span className="muted">°</span>
+                  </span>
+                  <span title="How far the core may be to the left or right of the subject">Within</span>
+                  <span className="field-inline">
+                    <NumberField
+                      className="input align-num"
+                      label="Sideways tolerance in degrees"
+                      min={1}
+                      max={30}
+                      step={1}
+                      value={filters.coreAzimuthTolerance}
+                      commitOn="blur"
+                      onCommit={(v) => patchFilters({ coreAzimuthTolerance: v })}
+                    />
+                    <span className="muted">° sideways</span>
+                  </span>
+                  <label htmlFor="align-core-moon">Moon</label>
+                  <select
+                    id="align-core-moon"
+                    className="input"
+                    title={`Down is below the horizon, thin is ${LOW_MOON_ILLUMINATION * 100}% lit or less (the Milky Way tab’s “Allow thin moon”)`}
+                    value={filters.coreAnyMoon ? 'any' : allowLowMoon ? 'thin' : 'down'}
+                    onChange={(e) => {
+                      const moon = e.target.value
+                      patchFilters({ coreAnyMoon: moon === 'any' })
+                      if (moon !== 'any') patchSettings((d) => void (d.astro.allowLowMoon = moon === 'thin'))
+                    }}
+                  >
+                    <option value="down">Down</option>
+                    <option value="thin">Down or thin</option>
+                    <option value="any">Any</option>
+                  </select>
+                </>
+              )}
+              {options && filters.bodies !== 'core' && (
                 <>
                   <span title="How far the sun or moon may be from the exact direction: sideways, and up or down">Within</span>
                   <span className="field-inline">
@@ -481,9 +663,71 @@ function AlignmentPanelBody() {
             </div>
           )}
 
+          {coreResult && coreResult.unreachable !== 'path' && (
+            <div className="muted align-empty">
+              Core {filters.coreMinAbove}–{filters.coreMaxAbove}° above the subject at astronomical night, {filters.coreAnyMoon ? 'with any moon' : allowLowMoon ? 'with the moon down or thin' : 'with the moon down'}.{' '}
+              {skyline ? (
+                'Terrain behind the subject is taken into account, buildings and trees are not.'
+              ) : traced?.sameSpot && horizonState.status === 'loading' ? (
+                'Checking the terrain behind the subject…'
+              ) : traced?.sameSpot && horizonState.status === 'ready' ? (
+                'Terrain behind the subject isn’t checked: the open horizon is for another camera height.'
+              ) : (
+                <>
+                  Terrain behind the subject isn’t checked.{' '}
+                  <button
+                    className="link-btn"
+                    title="Trace the horizon from the camera, to leave out times when the core is behind terrain"
+                    onClick={() => void engine?.openHorizonAtAlignment()}
+                  >
+                    Check it
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Results list */}
-          {!searchResult ? (
-            <div className="muted align-empty">Set a camera and a subject to see when the sun and moon line up with them.</div>
+          {coreResult ? (
+            coreResult.nights.length === 0 ? (
+              <div className="muted align-empty" role="status">
+                {coreEmptyReason(coreResult, filters.coreMinAbove, filters.coreMaxAbove, effectiveEndDate >= addDays(filters.startDate, 365))}{' '}
+                {!coreResult.unreachable && coreResult.darkNights > 0 && (
+                  <button className="link-btn" onClick={() => patchFilters({ coreAnyMoon: true })}>
+                    Show them
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="align-results" role="list" aria-label="Milky Way nights">
+                {coreResult.nights.map((n) => {
+                  const lit = Math.round(n.moon.illumination * 100)
+                  const usable = n.windows.reduce((ms, w) => ms + w.end - w.start, 0)
+                  const side = missLabel(n.deltaAz, 'right', 'left')
+                  return (
+                    <ResultRow
+                      key={n.id}
+                      active={n.id === selectedMatchId}
+                      title={`Set the time to the best moment, ${formatLongDate(n.bestDate)} ${formatClock(n.bestMinutes, true)} (${tzLabel})`}
+                      lookLabel={`Look at the shot on ${n.bestDate} ${formatClock(n.bestMinutes)}`}
+                      icon={<span className="body-key milky-way" />}
+                      date={formatNight(n.date)}
+                      time={formatClock(n.bestMinutes)}
+                      onSelect={(look) => selectMatch(n, look)}
+                    >
+                      <span title={`Usable for ${formatDuration(usable)}. At the best moment, the core is ${n.above.toFixed(1)}° above the subject${side ? `, ${side}` : ''}`}>
+                        {n.windows.map((w) => `${formatClock(localMinutesOf(w.start, timeZone))}–${formatClock(localMinutesOf(w.end, timeZone))}`).join(', ')}, {n.above.toFixed(0)}° above
+                      </span>
+                      <span title={`${n.moon.phaseName}, ${lit}% lit, at the best moment`}>{n.moonUp ? `Moon up, ${lit}% lit` : 'Moon down'}</span>
+                    </ResultRow>
+                  )
+                })}
+              </div>
+            )
+          ) : !searchResult ? (
+            <div className="muted align-empty">
+              Set a camera and a subject to see {filters.bodies === 'core' ? 'when the Milky Way stands above it.' : 'when the sun and moon line up with them.'}
+            </div>
           ) : searchResult.matches.length === 0 ? (
             <div className="muted align-empty">
               {filters.bodies === 'sun' && searchResult.unreachable.sun ? (
@@ -498,55 +742,36 @@ function AlignmentPanelBody() {
             </div>
           ) : (
             <div className="align-results" role="list" aria-label="Alignment dates">
-              {searchResult.matches.map((m) => {
-                const active = m.id === selectedMatchId
-                return (
-                  <div key={m.id} className={`align-result ${active ? 'active' : ''}`} role="listitem">
-                    <button
-                      className="align-result-main"
-                      onClick={() => selectMatch(m)}
-                      title={`Set the time to ${formatLongDate(m.date)} ${formatClock(m.minutes, true)} (${tzLabel})`}
-                    >
-                      <span className="align-body-icon" aria-hidden="true">
-                        {m.body === 'sun' ? (
-                          <span className="align-sun-dot" />
-                        ) : (
-                          <MoonDisc
-                            illumination={m.moonIllumination ?? 0.5}
-                            brightLimb={m.moonBrightLimb ?? 90}
-                            size={16}
-                            label={`${m.moonPhaseName ?? 'Moon'}, ${Math.round((m.moonIllumination ?? 0) * 100)}%`}
-                          />
-                        )}
-                      </span>
-                      <span className="align-result-info">
-                        <span className="align-result-top">
-                          <span className="align-result-date">{formatLongDate(m.date)}</span>
-                          <span className="align-result-time">{formatClock(m.minutes)}</span>
-                        </span>
-                        <span className="align-result-sub muted">
-                          <span title="From the exact line: sideways, and up or down">
-                            {missLabels(m)}
-                          </span>
-                          {m.body === 'moon' && m.moonIllumination !== undefined && (
-                            <span>
-                              {Math.round(m.moonIllumination * 100)}% lit, {SKY_BAND_LABEL[m.skyBand]}
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                    </button>
-                    <button
-                      className="icon-btn small align-result-look"
-                      title="Set the time and look from the camera"
-                      aria-label={`Look at the shot on ${m.date} ${formatClock(m.minutes)}`}
-                      onClick={() => selectMatch(m, true)}
-                    >
-                      <Icon name="person" size={13} />
-                    </button>
-                  </div>
-                )
-              })}
+              {searchResult.matches.map((m) => (
+                <ResultRow
+                  key={m.id}
+                  active={m.id === selectedMatchId}
+                  title={`Set the time to ${formatLongDate(m.date)} ${formatClock(m.minutes, true)} (${tzLabel})`}
+                  lookLabel={`Look at the shot on ${m.date} ${formatClock(m.minutes)}`}
+                  icon={
+                    m.body === 'sun' ? (
+                      <span className="align-sun-dot" />
+                    ) : (
+                      <MoonDisc
+                        illumination={m.moonIllumination ?? 0.5}
+                        brightLimb={m.moonBrightLimb ?? 90}
+                        size={16}
+                        label={`${m.moonPhaseName ?? 'Moon'}, ${Math.round((m.moonIllumination ?? 0) * 100)}%`}
+                      />
+                    )
+                  }
+                  date={formatLongDate(m.date)}
+                  time={formatClock(m.minutes)}
+                  onSelect={(look) => selectMatch(m, look)}
+                >
+                  <span title="From the exact line: sideways, and up or down">{missLabels(m)}</span>
+                  {m.body === 'moon' && m.moonIllumination !== undefined && (
+                    <span>
+                      {Math.round(m.moonIllumination * 100)}% lit, {SKY_BAND_LABEL[m.skyBand]}
+                    </span>
+                  )}
+                </ResultRow>
+              ))}
             </div>
           )}
         </div>

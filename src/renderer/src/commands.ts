@@ -474,11 +474,11 @@ export function getCommands(): Command[] {
     },
     {
       id: 'toggle-alignment',
-      title: 'Shot alignment: line up the sun or moon with a subject',
+      title: 'Shot alignment: line up the sun, moon or Milky Way with a subject',
       suggest: 'alignment',
       group: 'Tools',
       keys: 'X',
-      keywords: 'align alignment sun moon date finder reverse ephemeris camera subject line of sight los bearing azimuth elevation landmark',
+      keywords: 'align alignment sun moon milky way galactic core date finder reverse ephemeris camera subject line of sight los bearing azimuth elevation landmark',
       run: () => toggleSheet('alignment')
     },
     {

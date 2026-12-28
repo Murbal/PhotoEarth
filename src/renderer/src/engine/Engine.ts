@@ -8,6 +8,7 @@ import {
   ContextLimits,
   EllipsoidTerrainProvider,
   KeyboardEventModifier,
+  PerspectiveFrustum,
   ScreenSpaceEventHandler,
   ScreenSpaceEventType,
   type Scene
@@ -38,6 +39,8 @@ import { lookupTimeZone } from '../lib/timezone'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
 import { loadGeoid } from '../lib/geoid'
 import { fitFrame, FRAME_INSET, lensView } from '../lib/lens'
+import { pitchWithCore } from '../lib/coreAlignment'
+import { galacticCorePosition } from '../lib/milkyWay'
 import { formatDistance } from '../lib/units'
 import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
@@ -1177,6 +1180,12 @@ export class Engine {
     await this.horizon.open(spot, tiles ? this.preciseGround(toDeg(c.longitude), toDeg(c.latitude)) : undefined)
   }
 
+  /** Traces the panorama at the alignment Camera pin (for what stands behind the Subject). */
+  openHorizonAtAlignment(): Promise<void> {
+    const spot = this.alignment.cameraSpot
+    return spot ? this.openHorizon(spot) : Promise.resolve()
+  }
+
   /** H: opens the panorama, or closes it when it is open. */
   toggleHorizon(): void {
     if (this.horizon.isOpen) this.horizon.close()
@@ -1219,7 +1228,19 @@ export class Engine {
     const pitch = geometry ? geometry.geometricAngle : manualDirection?.altitude
     if (heading === undefined || pitch === undefined) return this.camera.goToEyeLevel(spot, { heading: toDeg(this.scene.camera.heading), pitch: 0, eyeHeight })
     if (opts?.enableViewfinder) appState().set({ viewfinder: true })
-    return this.camera.goToEyeLevel(spot, { heading, pitch: Math.max(-85, Math.min(85, pitch)), eyeHeight })
+    const aim = this.coreAlignmentPitch(pitch) ?? pitch
+    return this.camera.goToEyeLevel(spot, { heading, pitch: Math.max(-85, Math.min(85, aim)), eyeHeight })
+  }
+
+  /** With a Milky Way result selected, the pitch that frames the core at the current time along with the subject. */
+  private coreAlignmentPitch(subjectPitch: number): number | null {
+    const { alignment, sim, viewfinder, settings } = appState()
+    const { camera, filters, selectedMatchId } = alignment
+    if (!camera || filters.bodies !== 'core' || selectedMatchId === null) return null
+    const core = galacticCorePosition(zonedToUtc(sim.date, sim.minutes, sim.timeZone), camera.latitude, camera.longitude)
+    const { frustum } = this.scene.camera
+    const fov = viewfinder ? lensView(settings.viewfinder).vertical : toDeg(frustum instanceof PerspectiveFrustum ? (frustum.fovy ?? 0.8) : 0.8)
+    return pitchWithCore(subjectPitch, core.altitude, fov)
   }
 
   /** Frames both Camera and Subject alignment pins from an overview vantage. */
