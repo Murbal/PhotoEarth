@@ -13,12 +13,12 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </>
   ),
-  /** Topographic contour rings: the Layers panel (light pollution, viewshed, exaggeration). */
+  /** Stacked sheets: the Layers panel. */
   layers: (
     <>
-      <path d="M12 3.5c4.8 0 8.5 2.8 8.5 7.4S17 20.5 11.6 20.5C6.4 20.5 3.5 17 3.5 12.8 3.5 7.4 7.3 3.5 12 3.5z" />
-      <path d="M12 7.8c2.5 0 4.2 1.5 4.2 3.8 0 2.5-1.9 4.8-4.6 4.8-2.5 0-3.8-1.8-3.8-3.8 0-2.7 1.8-4.8 4.2-4.8z" />
-      <circle cx="12" cy="12.1" r="0.8" fill="currentColor" />
+      <path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z" />
+      <path d="m3.5 12 8.5 4.5 8.5-4.5" />
+      <path d="m3.5 16 8.5 4.5 8.5-4.5" />
     </>
   ),
   /** A chart of a path between two points: the elevation profile tool. */
@@ -170,6 +170,21 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M7.3 16.7 15.8 8.2" strokeDasharray="2 2" />
       <circle cx="18" cy="6" r="3" />
       <path d="M18 1.5v1.3M18 9.2v1.3M13.5 6h1.3M21.2 6h1.3" />
+    </>
+  ),
+  /** Sliders: more options. */
+  options: (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </>
+  ),
+  /** Two rulers and a pencil's worth of tools: the Tools menu. */
+  tools: (
+    <>
+      <path d="m14.5 6.5 3-3 3 3-3 3M14.5 6.5l3 3M14.5 6.5 4 17v3h3L17.5 9.5" />
+      <path d="M4 5.5h5M6.5 3v5M15.5 18.5h5" />
     </>
   ),
   /** Swap two items vertically. */

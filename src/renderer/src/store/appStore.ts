@@ -114,7 +114,10 @@ export interface MilkyWayInfo extends GalacticCoreState, BodyDay {
 
 export type Panel = 'time' | 'layers' | 'bookmarks'
 
-/** Every tool panel; on a phone they share one sheet, showing one at a time (see useSheets). */
+/** The time panel's detail tabs; null shows only the clock and the day slider. */
+export type TimeTab = 'sun' | 'night' | 'weather' | 'season'
+
+/** Every tool panel. Panels that share a place on screen show one at a time (see useSheets). */
 export type Sheet = Panel | 'alignment' | 'horizon' | 'viewshed' | 'profile' | 'viewfinder'
 
 export interface ProfileState {
@@ -192,7 +195,6 @@ export interface AlignmentState {
   filters: AlignmentFilters
   selectedMatchId: string | null
   /** Whether clicking an alignment result also frames the shot from the Camera pin. */
-  frameOnSelect: boolean
 }
 
 export interface ViewshedTarget {
@@ -334,8 +336,7 @@ function emptyAlignment(startDate: string): AlignmentState {
     losLoading: false,
     losSource: null,
     filters: defaultAlignmentFilters(startDate),
-    selectedMatchId: null,
-    frameOnSelect: false
+    selectedMatchId: null
   }
 }
 
@@ -363,8 +364,11 @@ export interface AppState {
   milkyWay: MilkyWayInfo | null
   banners: Banner[]
   panels: Record<Panel, boolean>
-  /** The open panel shown in the phone layout's sheet (the others stay open behind it). */
+  timeTab: TimeTab | null
+  /** The panel opened or picked last. On a phone it is the only one shown. */
   sheetFront: Sheet | null
+  /** Open panels in the order they came forward, `sheetFront` last (kept by useSheetFront). */
+  sheetStack: Sheet[]
   profile: ProfileState
   horizon: HorizonState
   alignment: AlignmentState
@@ -455,7 +459,9 @@ export const useAppStore = create<AppState>()(
     milkyWay: null,
     banners: [],
     panels: { time: false, layers: false, bookmarks: false },
+    timeTab: null,
     sheetFront: null,
+    sheetStack: [],
     profile: emptyProfile,
     horizon: emptyHorizon,
     alignment: emptyAlignment(todayIn().date),
@@ -503,7 +509,13 @@ export const useAppStore = create<AppState>()(
       set((s) => ({ banners: [...s.banners.filter((b) => b.id !== banner.id), banner] })),
     dismissBanner: (id) => set((s) => ({ banners: s.banners.filter((b) => b.id !== id) })),
     togglePanel: (panel, open) =>
-      set((s) => ({ panels: { ...s.panels, [panel]: open ?? !s.panels[panel] } })),
+      set((s) => {
+        const panels = { ...s.panels, [panel]: open ?? !s.panels[panel] }
+        // Layers and saved locations share the side panel: opening one closes the other.
+        if (panels[panel] && panel === 'layers') panels.bookmarks = false
+        if (panels[panel] && panel === 'bookmarks') panels.layers = false
+        return { panels }
+      }),
     patchSim: (patch) => set((s) => ({ sim: { ...s.sim, ...patch } })),
     patchProfile: (patch) => set((s) => ({ profile: { ...s.profile, ...patch } })),
     resetProfile: () => set({ profile: emptyProfile }),
@@ -517,8 +529,7 @@ export const useAppStore = create<AppState>()(
         alignment: {
           ...emptyAlignment(s.sim.date),
           filters: { ...s.alignment.filters },
-          eyeHeight: s.alignment.eyeHeight,
-          frameOnSelect: s.alignment.frameOnSelect
+          eyeHeight: s.alignment.eyeHeight
         }
       })),
     patchViewshed: (patch) => set((s) => ({ viewshed: { ...s.viewshed, ...patch } })),

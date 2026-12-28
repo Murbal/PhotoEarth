@@ -5,7 +5,7 @@ import { PRESETS } from '../engine/quality'
 import { useAppInfo } from '../hooks/useAppInfo'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { saveKeys } from '../lib/keys'
-import { useAppStore } from '../store/appStore'
+import { appState, useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
 import { KeyFields, useKeyFields } from './KeyFields'
 
@@ -39,7 +39,7 @@ function KeysSection() {
   return (
     <div>
       {secrets && (
-        <div className="small muted" style={{ marginBottom: 4 }}>
+        <div className="muted" style={{ marginBottom: 12 }}>
           {secrets.memoryOnly
             ? `No system keyring (${secrets.backend}): keys are held in memory for this session only.`
             : secrets.backend === 'keychain'
@@ -131,7 +131,11 @@ function OverrideBool({ label, field }: { label: string; field: 'softShadows' | 
 }
 
 function SettingsContent() {
-  const [section, setSection] = useState<Section>('keys')
+  // Keys first only while one is missing.
+  const [section, setSection] = useState<Section>(() => {
+    const { googleApiKey, cesiumIonToken } = appState().keys
+    return googleApiKey && cesiumIonToken ? 'display' : 'keys'
+  })
   const settings = useAppStore((s) => s.settings)
   const patch = useAppStore((s) => s.patchSettings)
   const set = useAppStore((s) => s.set)
@@ -148,18 +152,18 @@ function SettingsContent() {
       <div ref={dialogRef} tabIndex={-1} className="panel dialog" role="dialog" aria-modal="true" aria-label="Settings" style={{ width: 'min(820px, calc(100% - 32px))' }}>
         <div className="dialog-header">
           <h2>Settings</h2>
-          <button className="icon-btn small" title="Close" onClick={close}>
-            <Icon name="close" size={14} />
+          <button className="icon-btn" title="Close" aria-label="Close settings" onClick={close}>
+            <Icon name="close" size={16} />
           </button>
         </div>
         <div className="settings-layout">
           <div className="settings-nav">
             {(
               [
-                ['keys', 'API keys'],
-                ['display', 'Units & display'],
+                ['display', 'General'],
                 ['quality', 'Quality'],
                 ['navigation', 'Navigation'],
+                ['keys', 'API keys'],
                 ['about', 'About']
               ] as Array<[Section, string]>
             ).map(([id, label]) => (
@@ -206,7 +210,7 @@ function SettingsContent() {
             )}
             {section === 'quality' && (
               <>
-                <Field label="Quality preset" hint="Controls tile detail, shadow maps, anti-aliasing and resolution.">
+                <Field label="Quality" hint="Map detail, shadows, anti-aliasing and resolution.">
                   <div className="segmented">
                     {QUALITY_PRESETS.map((p: QualityPreset) => (
                       <button key={p} className={settings.quality.preset === p ? 'active' : ''} onClick={() => patch((d) => void (d.quality.preset = p))}>
@@ -215,48 +219,48 @@ function SettingsContent() {
                     ))}
                   </div>
                 </Field>
-                <Field label="Device-pixel-ratio rendering" hint="Render at full display resolution on HiDPI screens. Sharper, slower.">
+                <Field label="Full display resolution" hint="Sharper on HiDPI screens, but slower.">
                   <input
                     type="checkbox"
                     checked={settings.quality.devicePixelRatioAware}
                     onChange={(e) => patch((d) => void (d.quality.devicePixelRatioAware = e.target.checked))}
                   />
                 </Field>
-                <Field label="FPS and tile indicator">
+                <Field label="Show frame rate">
                   <input type="checkbox" checked={settings.quality.showFps} onChange={(e) => patch((d) => void (d.quality.showFps = e.target.checked))} />
                 </Field>
-                <div className="row" style={{ marginTop: 10 }}>
-                  <strong className="grow">Advanced overrides</strong>
-                  {hasOverrides && (
-                    <button className="btn ghost" onClick={() => patch((d) => void (d.quality.overrides = { ...EMPTY_OVERRIDES }))}>
+                <details className="advanced" open={hasOverrides || undefined}>
+                  <summary>Advanced</summary>
+                  <Field label="Preset overrides" hint="Change single values of the quality preset.">
+                    <button className="btn" disabled={!hasOverrides} onClick={() => patch((d) => void (d.quality.overrides = { ...EMPTY_OVERRIDES }))}>
                       Reset to preset
                     </button>
-                  )}
-                </div>
-                <OverrideNumber label="3D Tiles screen-space error" field="maximumScreenSpaceError" options={[4, 6, 8, 12, 16, 20, 24, 32]} />
-                <OverrideNumber label="Shadow map size" field="shadowMapSize" options={[1024, 2048, 4096, 8192]} />
-                <Field label="Shadow cascades" hint={`Preset: ${PRESETS[settings.quality.preset].shadowCascades}`}>
-                  <select
-                    className="input"
-                    value={o.shadowCascades === null ? '' : String(o.shadowCascades)}
-                    onChange={(e) => patch((d) => void (d.quality.overrides.shadowCascades = e.target.value === '' ? null : (Number(e.target.value) as 1 | 4)))}
-                  >
-                    <option value="">Preset</option>
-                    <option value="1">1</option>
-                    <option value="4">4</option>
-                  </select>
-                </Field>
-                <OverrideBool label="Soft shadows" field="softShadows" />
-                <OverrideNumber
-                  label="Detail shadow range"
-                  field="detailShadowDistance"
-                  options={[0, 300, 600, 1200, 2500, 5000]}
-                  format={(m) => (m === 0 ? 'Off' : `${m} m`)}
-                />
-                <OverrideNumber label="Terrain shadow resolution" field="terrainShadowResolution" options={[256, 384, 512, 768, 1024]} />
-                <OverrideNumber label="MSAA samples" field="msaaSamples" options={[1, 2, 4, 8]} />
-                <OverrideBool label="FXAA" field="fxaa" />
-                <OverrideNumber label="Resolution scale" field="resolutionScale" options={[0.5, 0.75, 1, 1.25, 1.5]} />
+                  </Field>
+                  <OverrideNumber label="3D Tiles screen-space error" field="maximumScreenSpaceError" options={[4, 6, 8, 12, 16, 20, 24, 32]} />
+                  <OverrideNumber label="Shadow map size" field="shadowMapSize" options={[1024, 2048, 4096, 8192]} />
+                  <Field label="Shadow cascades" hint={`Preset: ${PRESETS[settings.quality.preset].shadowCascades}`}>
+                    <select
+                      className="input"
+                      value={o.shadowCascades === null ? '' : String(o.shadowCascades)}
+                      onChange={(e) => patch((d) => void (d.quality.overrides.shadowCascades = e.target.value === '' ? null : (Number(e.target.value) as 1 | 4)))}
+                    >
+                      <option value="">Preset</option>
+                      <option value="1">1</option>
+                      <option value="4">4</option>
+                    </select>
+                  </Field>
+                  <OverrideBool label="Soft shadows" field="softShadows" />
+                  <OverrideNumber
+                    label="Detail shadow range"
+                    field="detailShadowDistance"
+                    options={[0, 300, 600, 1200, 2500, 5000]}
+                    format={(m) => (m === 0 ? 'Off' : `${m} m`)}
+                  />
+                  <OverrideNumber label="Terrain shadow resolution" field="terrainShadowResolution" options={[256, 384, 512, 768, 1024]} />
+                  <OverrideNumber label="MSAA samples" field="msaaSamples" options={[1, 2, 4, 8]} />
+                  <OverrideBool label="FXAA" field="fxaa" />
+                  <OverrideNumber label="Resolution scale" field="resolutionScale" options={[0.5, 0.75, 1, 1.25, 1.5]} />
+                </details>
               </>
             )}
             {section === 'navigation' && (
@@ -271,7 +275,7 @@ function SettingsContent() {
                     onChange={(e) => patch((d) => void (d.navigation.inertia = Number(e.target.value)))}
                     style={{ width: 140 }}
                   />
-                  <span className="mono" style={{ width: 36 }}>
+                  <span style={{ width: 36, textAlign: 'right' }}>
                     {nav.inertia === 0 ? 'Off' : nav.inertia.toFixed(2)}
                   </span>
                 </Field>
@@ -285,7 +289,7 @@ function SettingsContent() {
                     onChange={(e) => patch((d) => void (d.navigation.speedMultiplier = Number(e.target.value)))}
                     style={{ width: 140 }}
                   />
-                  <span className="mono" style={{ width: 36 }}>
+                  <span style={{ width: 36, textAlign: 'right' }}>
                     {nav.speedMultiplier}×
                   </span>
                 </Field>
@@ -309,7 +313,7 @@ function SettingsContent() {
                 </Field>
                 <Field label="Minimum ground clearance" hint="The camera never goes closer to the surface than this (eye-level mode uses 1.7 m).">
                   <input
-                    className="input mono"
+                    className="input"
                     type="number"
                     min={0.5}
                     max={100}
@@ -325,14 +329,14 @@ function SettingsContent() {
             {section === 'about' && (
               <div style={{ lineHeight: 1.6 }}>
                 <p>
-                  <strong>PhotoEarth {info?.version}</strong> — a 3D globe for photography location scouting.
+                  <strong>PhotoEarth {info?.version}</strong> is a 3D globe for photography location scouting.
                 </p>
                 <p className="muted">
                   Map data: Google Photorealistic 3D Tiles (via Cesium ion), Google 2D Tiles (Map Tiles API) and Google Places API (New). Elevation: Cesium World
                   Terrain via Cesium ion. Sun positions: SunCalc. Time zones resolved offline. Geoid: EGM96.
                 </p>
                 <p className="muted">
-                  Attributions are shown at the bottom right whenever their data is on screen. Google imagery and 3D geometry can’t be
+                  Attributions are shown at the bottom whenever their data is on screen. Google imagery and 3D geometry can’t be
                   exported.
                 </p>
               </div>

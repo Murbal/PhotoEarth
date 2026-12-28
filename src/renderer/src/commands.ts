@@ -1,4 +1,5 @@
 import type { QualityPreset } from '@shared/types'
+import type { IconName } from './components/Icon'
 import { getEngine } from './engine/instance'
 import { saveCurrentView } from './lib/locations'
 import { GUIDES, nudgeFocal, stepFocal } from './lib/lens'
@@ -7,9 +8,10 @@ import { astroNight, LOW_MOON_ILLUMINATION } from './lib/milkyWay'
 import { SKY_TARGETS, skyTargetReadings } from './lib/nightSky'
 import { shortcutLabel } from './lib/platform'
 import { addDays } from './lib/time'
-import { appState } from './store/appStore'
+import { bringSheetForward, isSheetOpen } from './hooks/useSheets'
+import { appState, type Sheet } from './store/appStore'
 
-export type CommandGroup = 'View' | 'Navigation' | 'Time & sun' | 'Layers' | 'Tools' | 'App'
+export type CommandGroup = 'View' | 'Navigation' | 'Time & light' | 'Layers' | 'Tools' | 'App'
 
 export interface Command {
   id: string
@@ -18,6 +20,8 @@ export interface Command {
   /** Display form of the shortcut, if any. */
   keys?: string
   keywords?: string
+  /** Offered before anything is typed in the palette, with this icon. */
+  suggest?: IconName
   run: () => void
 }
 
@@ -44,6 +48,28 @@ function viewfinder(fn: (d: ReturnType<typeof appState>['settings']['viewfinder'
 
 function zoom(steps: number): () => void {
   return () => void engine()?.camera.zoomBy(steps > 0 ? 0.5 : 2)
+}
+
+/** Opens a panel, brings it forward when another one covers it, or closes it. */
+export function toggleSheet(sheet: Sheet): void {
+  if (bringSheetForward(sheet)) return
+  const s = appState()
+  switch (sheet) {
+    case 'time':
+    case 'layers':
+    case 'bookmarks':
+      return s.togglePanel(sheet)
+    case 'viewfinder':
+      return s.set({ viewfinder: !s.viewfinder })
+    case 'alignment':
+      return engine()?.toggleAlignment()
+    case 'horizon':
+      return engine()?.toggleHorizon()
+    case 'viewshed':
+      return engine()?.toggleViewshed()
+    case 'profile':
+      return isSheetOpen(s, 'profile') ? engine()?.profile.clear() : engine()?.startProfile()
+  }
 }
 
 export function getCommands(): Command[] {
@@ -86,11 +112,12 @@ export function getCommands(): Command[] {
     },
     {
       id: 'toggle-viewfinder',
-      title: 'Viewfinder on / off (lens, crop frame, guides)',
+      title: 'Viewfinder: see the view through your lens',
       group: 'View',
       keys: 'V',
       keywords: 'camera lens focal length sensor frame crop field of view fov composition',
-      run: () => appState().set({ viewfinder: !appState().viewfinder })
+      suggest: 'viewfinder',
+      run: () => toggleSheet('viewfinder')
     },
     {
       id: 'focal-longer',
@@ -143,48 +170,48 @@ export function getCommands(): Command[] {
       keywords: 'compare gallery shots split ab side by side reconstruct restore png',
       run: () => appState().set({ compositionsOpen: true })
     },
-    { id: 'toggle-shadows', title: 'Toggle shadows', group: 'Time & sun', run: toggleSetting((d) => void (d.shadows = !d.shadows)) },
+    { id: 'toggle-shadows', title: 'Toggle shadows', group: 'Time & light', run: toggleSetting((d) => void (d.shadows = !d.shadows)) },
     {
       id: 'toggle-lighting',
       title: 'Switch lighting: simulated sun / flat',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'neutral light',
       run: toggleSetting((d) => void (d.lighting = d.lighting === 'sun' ? 'flat' : 'sun'))
     },
-    { id: 'toggle-sun-indicator', title: 'Toggle sun direction indicator', group: 'Time & sun', run: toggleSetting((d) => void (d.showSunIndicator = !d.showSunIndicator)) },
-    { id: 'toggle-moon-indicator', title: 'Toggle moon direction indicator', group: 'Time & sun', run: toggleSetting((d) => void (d.showMoonIndicator = !d.showMoonIndicator)) },
+    { id: 'toggle-sun-indicator', title: 'Toggle sun direction indicator', group: 'Time & light', run: toggleSetting((d) => void (d.showSunIndicator = !d.showSunIndicator)) },
+    { id: 'toggle-moon-indicator', title: 'Toggle moon direction indicator', group: 'Time & light', run: toggleSetting((d) => void (d.showMoonIndicator = !d.showMoonIndicator)) },
     {
       id: 'toggle-milky-way-indicator',
       title: 'Toggle Milky Way / Galactic Core direction indicator',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'milky way galactic core sagittarius astro night sky direction arrow',
       run: toggleSetting((d) => void (d.showMilkyWayIndicator = !d.showMilkyWayIndicator))
     },
     {
       id: 'toggle-night-sky',
       title: 'Night sky simulation (Milky Way, stars & planets) on / off',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'milky way core orion stars planets constellations astro night sky',
       run: toggleSetting((d) => void (d.nightSky.enabled = !d.nightSky.enabled))
     },
     {
       id: 'toggle-constellations',
       title: 'Constellation lines on / off',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'orion scorpius sagittarius cassiopeia ursa major crux constellations night sky',
       run: toggleSetting((d) => void (d.nightSky.constellations = !d.nightSky.constellations))
     },
     {
       id: 'toggle-sky-labels',
       title: 'Night sky labels on / off',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'galactic core orion m42 andromeda pleiades sirius planets stars labels night sky',
       run: toggleSetting((d) => void (d.nightSky.labels = !d.nightSky.labels))
     },
     {
       id: 'toggle-moon-label',
       title: 'Moon label (night sky) on / off',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'moon lunar label reticle finder night sky',
       run: toggleSetting((d) => void (d.nightSky.moonLabel = !d.nightSky.moonLabel))
     },
@@ -193,7 +220,7 @@ export function getCommands(): Command[] {
       return {
         id: `look-sky-${id}`,
         title: `Look at ${def.name} in the 3D sky`,
-        group: 'Time & sun',
+        group: 'Time & light',
         keywords: `night sky astro look aim ${def.name.toLowerCase()} milky way stars constellations`,
         run: () => {
           const eng = engine()
@@ -204,7 +231,7 @@ export function getCommands(): Command[] {
           const reading = skyTargetReadings(eng.sun.utc, lat, lon).find((r) => r.id === id)
           if (!reading) return
           if (reading.altitude < -2) {
-            appState().showToast(`${def.name} is below the horizon (${reading.altitude.toFixed(1)}°) — try Peak transit in Time & sun`)
+            appState().showToast(`${def.name} is below the horizon (${reading.altitude.toFixed(1)}°) — try Next peak in Time › Milky Way`)
           }
           void eng.lookAtSky(reading.azimuth, Math.max(0, reading.altitude))
         }
@@ -213,7 +240,7 @@ export function getCommands(): Command[] {
     {
       id: 'jump-milky-way-peak',
       title: 'Jump to peak Galactic Core dark window',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'milky way galactic core astro dark window night peak',
       run: () => {
         const s = appState()
@@ -232,6 +259,7 @@ export function getCommands(): Command[] {
         if (targetUtc !== null) {
           eng.sun.setInstant(targetUtc)
           s.togglePanel('time', true)
+          s.set({ timeTab: 'night' })
         } else {
           appState().showToast('No astronomical dark window on this night')
         }
@@ -240,37 +268,39 @@ export function getCommands(): Command[] {
     {
       id: 'toggle-detail-shadows',
       title: 'Toggle building & tree shadows',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'detail shadow map near',
       run: toggleSetting((d) => void (d.detailShadows = !d.detailShadows))
     },
     {
       id: 'toggle-forecast',
       title: 'Weather forecast on / off (clouds, fog, wind)',
-      group: 'Time & sun',
+      group: 'Time & light',
       keywords: 'weather clouds cloud cover fog mist wind gusts visibility rain precipitation open-meteo sunrise sunset rating twilight',
       run: toggleSetting((d) => void (d.forecast = !d.forecast))
     },
     {
       id: 'toggle-time-panel',
-      title: 'Show / hide time & sun panel',
-      group: 'Time & sun',
+      title: 'Time: sun, moon and light through the day',
+      suggest: 'sun',
+      group: 'Time & light',
       keys: 'T',
       keywords: 'moon phase moonrise moonset milky way galactic core astro dark window',
-      run: () => appState().togglePanel('time')
+      run: () => toggleSheet('time')
     },
-    { id: 'play-pause', title: 'Play / pause sun animation', group: 'Time & sun', keys: 'Space', run: () => engine()?.sun.togglePlay() },
-    { id: 'time-now', title: 'Set time to now', group: 'Time & sun', run: () => engine()?.sun.setNow() },
-    { id: 'time-back', title: 'Time −15 min', group: 'Time & sun', keys: '[', run: () => engine()?.sun.nudgeMinutes(-15) },
-    { id: 'time-forward', title: 'Time +15 min', group: 'Time & sun', keys: ']', run: () => engine()?.sun.nudgeMinutes(15) },
-    { id: 'day-back', title: 'Date −1 day', group: 'Time & sun', keys: shortcutLabel('Shift+['), run: () => engine()?.sun.nudgeDays(-1) },
-    { id: 'day-forward', title: 'Date +1 day', group: 'Time & sun', keys: shortcutLabel('Shift+]'), run: () => engine()?.sun.nudgeDays(1) },
+    { id: 'play-pause', title: 'Play / pause sun animation', group: 'Time & light', keys: 'Space', run: () => engine()?.sun.togglePlay() },
+    { id: 'time-now', title: 'Set time to now', group: 'Time & light', run: () => engine()?.sun.setNow() },
+    { id: 'time-back', title: 'Time −15 min', group: 'Time & light', keys: '[', run: () => engine()?.sun.nudgeMinutes(-15) },
+    { id: 'time-forward', title: 'Time +15 min', group: 'Time & light', keys: ']', run: () => engine()?.sun.nudgeMinutes(15) },
+    { id: 'day-back', title: 'Date −1 day', group: 'Time & light', keys: shortcutLabel('Shift+['), run: () => engine()?.sun.nudgeDays(-1) },
+    { id: 'day-forward', title: 'Date +1 day', group: 'Time & light', keys: shortcutLabel('Shift+]'), run: () => engine()?.sun.nudgeDays(1) },
     { id: 'reset-north', title: 'Reset heading to north', group: 'Navigation', keys: 'N', run: () => void engine()?.camera.resetNorth() },
     { id: 'reset-tilt', title: 'Top-down view', group: 'Navigation', keys: 'U', run: () => void engine()?.camera.resetTilt() },
     { id: 'level-horizon', title: 'Level horizon', group: 'Navigation', keys: 'R', run: () => void engine()?.camera.levelHorizon() },
     {
       id: 'my-location',
       title: 'Go to my location',
+      suggest: 'locate',
       group: 'Navigation',
       keywords: 'current device gps center here locate',
       run: () => void engine()?.goToDeviceLocation()
@@ -288,7 +318,8 @@ export function getCommands(): Command[] {
     { id: 'zoom-out', title: 'Zoom out', group: 'Navigation', keys: '−', run: zoom(-1) },
     {
       id: 'save-bookmark',
-      title: 'Save location (current view)',
+      title: 'Save this view as a location',
+      suggest: 'plus',
       group: 'Tools',
       keys: shortcutLabel('Mod+B'),
       keywords: 'bookmark scouting spot place notes photos',
@@ -296,10 +327,10 @@ export function getCommands(): Command[] {
     },
     {
       id: 'toggle-bookmarks',
-      title: 'Show / hide saved locations',
+      title: 'Saved locations',
       group: 'Tools',
       keywords: 'bookmarks scouting spots list tags visited',
-      run: () => appState().togglePanel('bookmarks')
+      run: () => toggleSheet('bookmarks')
     },
     {
       id: 'toggle-bookmark-include-time',
@@ -315,80 +346,83 @@ export function getCommands(): Command[] {
       keywords: 'bookmarks pins scouting spots',
       run: toggleSetting((d) => void (d.showLocationMarkers = !d.showLocationMarkers))
     },
-    { id: 'profile-start', title: 'Draw elevation profile', group: 'Tools', keys: 'P', keywords: 'path chart distance', run: () => engine()?.startProfile() },
+    { id: 'profile-start', title: 'Elevation profile: draw a path', group: 'Tools', keys: 'P', keywords: 'path chart distance', suggest: 'profile', run: () => engine()?.startProfile() },
     { id: 'profile-clear', title: 'Clear elevation profile', group: 'Tools', run: () => engine()?.profile.clear() },
     {
       id: 'horizon-panorama',
-      title: 'Horizon panorama with sun, moon & Milky Way paths (at the pin or view center)',
+      title: 'Horizon: skyline with sun, moon and Milky Way paths',
+      suggest: 'panorama',
       group: 'Tools',
       keys: 'H',
-      keywords: 'skyline peakfinder photopills sunrise sunset moonrise moonset milky way galactic core arch astro peaks mountains notch ridge',
-      run: () => engine()?.toggleHorizon()
+      keywords: 'panorama skyline peakfinder photopills sunrise sunset moonrise moonset milky way galactic core arch astro peaks mountains notch ridge',
+      run: () => toggleSheet('horizon')
     },
     {
       id: 'toggle-horizon-moon',
-      title: 'Horizon panorama: moon path on / off',
+      title: 'Horizon: moon path on / off',
       group: 'Tools',
       keywords: 'skyline moonrise moonset',
       run: toggleSetting((d) => void (d.horizon.moon = !d.horizon.moon))
     },
     {
       id: 'toggle-horizon-milky-way',
-      title: 'Horizon panorama: Milky Way & Galactic Core on / off',
+      title: 'Horizon: Milky Way & Galactic Core on / off',
       group: 'Tools',
       keywords: 'skyline milky way galactic core arch astro',
       run: toggleSetting((d) => void (d.horizon.milkyWay = !d.horizon.milkyWay))
     },
     {
       id: 'toggle-horizon-peaks',
-      title: 'Horizon panorama: peak names on / off',
+      title: 'Horizon: peak names on / off',
       group: 'Tools',
       keywords: 'skyline mountains summits labels',
       run: toggleSetting((d) => void (d.horizon.peakNames = !d.horizon.peakNames))
     },
     {
       id: 'viewshed-toggle',
-      title: 'Viewshed analysis on / off (at the pin or view center)',
+      title: 'Visible area: where a place can be seen from',
+      suggest: 'viewshed',
       group: 'Tools',
       keys: shortcutLabel('Shift+V'),
       keywords: 'viewshed visibility line of sight los vantage point peak landmark sightline coverage',
-      run: () => engine()?.toggleViewshed()
+      run: () => toggleSheet('viewshed')
     },
     {
       id: 'viewshed-pick',
-      title: 'Viewshed: pick target on map',
+      title: 'Visible area: pick target on map',
       group: 'Tools',
       keywords: 'viewshed visibility line of sight los target move',
       run: () => engine()?.viewshed.setPicking(true)
     },
     {
       id: 'viewshed-clear',
-      title: 'Clear viewshed overlay',
+      title: 'Visible area: clear',
       group: 'Tools',
       keywords: 'viewshed visibility line of sight hide off',
       run: () => engine()?.viewshed.clear()
     },
     {
       id: 'viewshed-rings',
-      title: 'Viewshed: distance rings on / off',
+      title: 'Visible area: distance rings on / off',
       group: 'Tools',
       keywords: 'viewshed range circles focal length',
       run: toggleSetting((d) => void (d.viewshed.showRings = !d.viewshed.showRings))
     },
     {
       id: 'viewshed-color-mode',
-      title: 'Viewshed: switch color mode (distance tint / uniform)',
+      title: 'Visible area: color by distance on / off',
       group: 'Tools',
       keywords: 'viewshed palette gradient green',
       run: toggleSetting((d) => void (d.viewshed.colorMode = d.viewshed.colorMode === 'distance' ? 'solid' : 'distance'))
     },
     {
       id: 'toggle-alignment',
-      title: 'Shot alignment: camera → subject & sun/moon date finder',
+      title: 'Shot alignment: line up the sun or moon with a subject',
+      suggest: 'alignment',
       group: 'Tools',
       keys: 'X',
       keywords: 'align alignment sun moon date finder reverse ephemeris camera subject line of sight los bearing azimuth elevation landmark',
-      run: () => engine()?.toggleAlignment()
+      run: () => toggleSheet('alignment')
     },
     {
       id: 'alignment-pick-camera',
@@ -420,7 +454,7 @@ export function getCommands(): Command[] {
     },
     { id: 'clear-marker', title: 'Clear inspection marker', group: 'Tools', keys: 'Esc', run: () => engine()?.inspector.clear() },
     { id: 'clear-search-pin', title: 'Clear search result pin', group: 'Tools', keywords: 'destination marker', run: () => engine()?.searchMarker.clear() },
-    { id: 'toggle-layers-panel', title: 'Show / hide layers (light pollution, viewshed, exaggeration)', group: 'Layers', keys: 'L', run: () => appState().togglePanel('layers') },
+    { id: 'toggle-layers-panel', title: 'Layers: what the map shows', group: 'Layers', keys: 'L', keywords: 'light pollution night sky shadows labels exaggeration', suggest: 'layers', run: () => toggleSheet('layers') },
     { id: 'exaggeration-reset', title: 'Reset vertical exaggeration to 1.0×', group: 'Layers', run: toggleSetting((d) => void (d.verticalExaggeration = 1)) },
     { id: 'quality-low', title: 'Quality: Low', group: 'App', run: setQuality('low') },
     { id: 'quality-medium', title: 'Quality: Medium', group: 'App', run: setQuality('medium') },
@@ -444,8 +478,8 @@ export function getCommands(): Command[] {
     { id: 'toggle-units',title: 'Switch units: metric / imperial', group: 'App', run: toggleSetting((d) => void (d.units = d.units === 'metric' ? 'imperial' : 'metric')) },
     { id: 'toggle-coord-format', title: 'Switch coordinates: decimal / DMS', group: 'App', run: toggleSetting((d) => void (d.coordFormat = d.coordFormat === 'decimal' ? 'dms' : 'decimal')) },
     { id: 'toggle-theme', title: 'Switch theme: dark / light', group: 'App', run: toggleSetting((d) => void (d.theme = d.theme === 'dark' ? 'light' : 'dark')) },
-    { id: 'open-settings', title: 'Open settings', group: 'App', keys: shortcutLabel('Mod+,'), keywords: 'api key preferences', run: () => appState().set({ settingsOpen: true }) },
-    { id: 'open-shortcuts', title: 'Keyboard shortcuts', group: 'App', keys: '?', run: () => appState().set({ shortcutsOpen: true }) },
+    { id: 'open-settings', title: 'Open settings', group: 'App', keys: shortcutLabel('Mod+,'), keywords: 'api key preferences', suggest: 'settings', run: () => appState().set({ settingsOpen: true }) },
+    { id: 'open-shortcuts', title: 'Controls & shortcuts', group: 'App', keys: '?', keywords: 'keyboard mouse trackpad help', suggest: 'help', run: () => appState().set({ shortcutsOpen: true }) },
     { id: 'retry-providers', title: 'Retry loading map data', group: 'App', run: () => void engine()?.retryProviders() },
     { id: 'reload-window', title: 'Reload window', group: 'App', keywords: 'restart refresh', run: () => window.location.reload() }
   ]

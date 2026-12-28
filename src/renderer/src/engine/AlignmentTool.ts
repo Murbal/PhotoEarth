@@ -87,10 +87,10 @@ export class AlignmentTool {
       const days = s.alignment.filters.rangePreset === '30d' ? 30 : s.alignment.filters.rangePreset === '90d' ? 90 : s.alignment.filters.rangePreset === '2y' ? 730 : 365
       s.patchAlignmentFilters({ startDate: start, endDate: addDays(start, days) })
     }
-    // Close the Layers side panel so right-side panels don't compete for space (its layers stay on).
-    if (s.panels.layers) s.togglePanel('layers', false)
     const nextPick = pick !== undefined ? pick : !s.alignment.camera ? 'camera' : !s.alignment.subject ? 'subject' : null
     s.patchAlignment({ open: true, pickMode: nextPick })
+    // In front, if it was already open behind another side panel.
+    s.set({ sheetFront: 'alignment' })
     this.syncEntities()
   }
 
@@ -219,7 +219,6 @@ export class AlignmentTool {
     skyline?: { distance: number; height: number; label?: string }
   ): void {
     const s = appState()
-    if (s.panels.layers) s.togglePanel('layers', false)
     const eyeHeight = observer.eyeHeight ?? DEFAULT_EYE_HEIGHT
     const camera: AlignmentPin = {
       longitude: observer.longitude,
@@ -253,6 +252,7 @@ export class AlignmentTool {
       manualDirection,
       selectedMatchId: null
     })
+    s.set({ sheetFront: 'alignment' })
     this.recompute(true)
   }
 

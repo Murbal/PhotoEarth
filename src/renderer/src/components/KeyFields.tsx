@@ -27,7 +27,7 @@ function Secret({ label, value, onChange, placeholder }: { label: string; value:
   return (
     <div className="row">
       <input
-        className="input grow mono"
+        className="input grow"
         type={reveal ? 'text' : 'password'}
         value={value}
         placeholder={placeholder}
@@ -115,7 +115,7 @@ export function KeyFields({
           {referer ? (
             <>
               {' '}
-              If you restrict by HTTP referrer instead, allow <span className="mono">{referer}*</span>.
+              If you restrict by HTTP referrer instead, allow <span>{referer}*</span>.
             </>
           ) : (
             ' An HTTP referrer or app restriction would block the map’s tile requests.'
@@ -139,7 +139,7 @@ export function KeyFields({
           <Check name="Cesium ion (3D Tiles & Terrain)" check={result?.ion} />
         </div>
         {result && result.ion.status !== 'ok' && result.ion.status !== 'missing' && <div className="small muted">{result.ion.message}</div>}
-        <div className="small faint">Powers Photorealistic 3D Tiles, Cesium World Terrain (profiles, horizon panorama, viewshed) and long-range terrain shadows. The free tier has usage limits.</div>
+        <div className="small faint">Powers Photorealistic 3D Tiles, Cesium World Terrain (elevation profile, horizon, visible area) and long-range terrain shadows. The free tier has usage limits.</div>
       </div>
     </div>
   )

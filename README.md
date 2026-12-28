@@ -27,7 +27,7 @@ On first launch PhotoEarth asks for two keys, validates them with a test request
 | Key | Used for | Where |
 |---|---|---|
 | Google Maps Platform API key | Place search and the place names on the map (Places API (New)), and the road map draped on the terrain globe while the 3D Tiles aren't available (Map Tiles API; satellite isn't offered because Google doesn't serve it to EEA accounts) | [Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials). Enable **Map Tiles API** and **Places API (New)**. |
-| Cesium ion access token | Photorealistic 3D Tiles (streamed through Cesium ion) and Cesium World Terrain: profiles, long-range terrain shadows, horizon panorama, viewshed analysis | [ion.cesium.com/tokens](https://ion.cesium.com/tokens) |
+| Cesium ion access token | Photorealistic 3D Tiles (streamed through Cesium ion) and Cesium World Terrain: profiles, long-range terrain shadows, horizon, visible area | [ion.cesium.com/tokens](https://ion.cesium.com/tokens) |
 
 Both work on their free tiers. Either can be skipped and added later in **Settings → API keys**. Cesium ion's free Community plan allows 1,000 Photorealistic 3D Tiles sessions a month, and each app launch starts one. For UI work that doesn't need the tiles, set `PHOTOEARTH_NO_3D_TILES=1` (see `.env.example`) and the terrain globe shows instead.
 
@@ -45,6 +45,16 @@ They're loaded in the main process only, so they never end up in the renderer bu
 
 ## Using it
 
+The bar on the left holds the main tools:
+
+- **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
+- **Viewfinder**: the view through a real lens.
+- **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Elevation profile* and *Fly mode*.
+- **Layers**: everything the map can show: place names, light pollution, light and shadows, the night sky, direction lines and terrain height.
+- **Saved**: your scouting locations.
+
+Side panels open one at a time beside the bar, and tool panels one at a time at the bottom, with tabs when several are open. The camera controls are at the bottom right.
+
 | | |
 |---|---|
 | Left-drag | Pan (grab the ground); in the viewfinder, look around in place |
@@ -59,15 +69,15 @@ They're loaded in the main process only, so they never end up in the renderer bu
 | `W A S D`, `Q`/`E`, arrows | Move (ground-relative), descend/ascend, look. Hold `Shift` for faster, `Alt` for precise |
 | `F` | First-person fly mode (pointer lock; `Esc` exits) |
 | `G` | Eye level (1.7 m) at the cursor; WASD then walks along the ground |
-| Crosshair button (right) | Fly to this device's location and pin it |
+| Location button (bottom right) | Fly to this device's location and pin it |
 | `N` / `U` / `R` | Face north / top-down / level horizon |
 | `Ctrl+K` | Search places, paste coordinates (decimal, DMS, Google Maps URLs) or a view link, saved locations and profiles, commands |
 | `Ctrl+B` | Save the view as a scouting location |
-| `T` / `L` / `P` | Time & sun panel / layers (light pollution, viewshed, exaggeration) / elevation profile |
+| `T` / `L` / `P` | Time / layers / elevation profile |
 | `V` | Viewfinder: frame the view through a real sensor and focal length |
-| `Shift+V` | Viewshed analysis: highlight all terrain with line of sight to a target |
-| `H` | Horizon panorama: the skyline with the sun, moon and Milky Way paths |
-| `X` | Shot alignment: Camera → Subject line of sight & reverse Sun/Moon date finder |
+| `Shift+V` | Visible area: highlight all terrain with line of sight to a target |
+| `H` | Horizon: the skyline with the sun, moon and Milky Way paths |
+| `X` | Shot alignment: dates when the sun or moon lines up with a subject |
 | `,` / `.`, `Shift+,` / `Shift+.` | Viewfinder: previous / next focal length preset, ∓5 % |
 | `M` | Place names on / off |
 | `Space`, `[` `]`, `Shift+[` `]` | Play/pause the sun, ±15 min, ±1 day |
@@ -91,33 +101,33 @@ A `photoearth://` link opens one exact view in the viewfinder: position, directi
 
 The height is measured from the surface on screen when the link opens. Sunlight is switched on and vertical exaggeration off.
 
-### Horizon panorama
+### Horizon
 
-`H` (or the panorama button on the inspect card, the right rail or the palette) answers "does the sun set into that notch or behind the peak, and when?". From the inspected point (else the search pin or the view center) it traces the terrain skyline through 360° out to ~300 km on Cesium World Terrain, and draws it as a strip chart of altitude against compass direction. Over it go the sun's, moon's and Galactic Core's paths for the chosen date, marked hourly, solid where they are above the skyline and dashed behind it, with the times they clear and drop behind the terrain (compared with a flat-horizon sunrise and sunset) and the hours of direct sun, plus the Milky Way arch at the simulated instant. Named peaks on the skyline are labeled from Google Places.
+`H` (or *Horizon* in the Tools menu, on the inspect card or in the palette) answers "does the sun set into that notch or behind the peak, and when?". From the inspected point (else the search pin or the view center) it traces the terrain skyline through 360° out to ~300 km on Cesium World Terrain, and draws it as a strip chart of altitude against compass direction. Over it go the sun's, moon's and Galactic Core's paths for the chosen date, marked hourly, solid where they are above the skyline and dashed behind it, with the times they clear and drop behind the terrain (compared with a flat-horizon sunrise and sunset) and the hours of direct sun, plus the Milky Way arch at the simulated instant. Named peaks on the skyline are labeled from Google Places.
 
-Scroll to zoom, drag to turn, or jump to the sunrise or sunset close-up; *1:1* shows true angles instead of the stretched skyline. Hovering shows the direction, altitude, distance and height of the skyline and draws the line of sight on the map. Clicking the sun or moon path sets the time to that moment, and *Look* stands you at the observer at eye level, facing the selected direction. While the panorama is open, clicking the map moves the observer. It needs the Cesium ion token; peak names need the Google key.
+Scroll to zoom, drag to turn, or jump to the sunrise or sunset close-up; *True proportions* in its options shows true angles instead of the stretched skyline. Hovering shows the direction, altitude, distance and height of the skyline and draws the line of sight on the map. Clicking the sun or moon path sets the time to that moment, and *Look* stands you at the observer at eye level, facing the selected direction. While the panorama is open, clicking the map moves the observer. It needs the Cesium ion token; peak names need the Google key.
 
-### Viewshed analysis
+### Visible area
 
-`Shift+V` (or *Viewshed from here* on the inspect card, the right rail, the Layers panel or the command palette) answers "where can I stand to see that mountain peak or landmark?". Using three nested grids of Cesium World Terrain heights centered on the target (5 / 15 / 30 / 50 km radius, sharing the terrain-shadow tile cache), a GPU compute pass ray-marches line of sight with Earth curvature and terrestrial refraction (`k = 0.13`) and drapes the visible terrain onto the Photorealistic 3D Tiles (or the terrain globe standing in for them) alongside terrain shadows.
+`Shift+V` (or *Visible area* in the Tools menu, on the inspect card or in the palette) answers "where can I stand to see that mountain peak or landmark?". Using three nested grids of Cesium World Terrain heights centered on the target (5 / 15 / 30 / 50 km radius, sharing the terrain-shadow tile cache), a GPU compute pass ray-marches line of sight with Earth curvature and terrestrial refraction (`k = 0.13`) and drapes the visible terrain onto the Photorealistic 3D Tiles (or the terrain globe standing in for them) alongside terrain shadows.
 
-Adjust target height offset (ground/peak 0 m, eye level 1.7 m, tower or drone up to 500 m), surrounding viewer height offset, overlay opacity, distance-tinted or uniform coloring, and concentric distance rings for judging focal-length range, with live visible-area coverage stats. Clicking any point while exploring inspects it as usual, reports whether it has unobstructed line of sight to the target (with distance, bearing, elevation angle and clearance), and lets you drop straight to eye level or open the viewfinder aimed back at the target. Needs a Cesium ion token.
+Choose the radius in the panel; its options hold the target height (0 m for a peak, more for a tower or drone, up to 500 m), the viewer height, opacity, coloring by distance and distance rings. The panel shows how much of the terrain can see the target. Clicking any point while exploring inspects it as usual, reports whether it has unobstructed line of sight to the target (with distance, bearing, elevation angle and clearance), and lets you drop straight to eye level or open the viewfinder aimed back at the target. Needs a Cesium ion token.
 
 ### Shot alignment & reverse date finder
 
-`X` (or the alignment button on the right rail, the inspect card, the command palette, or *Align* in the horizon panorama) plans sun and moon alignments behind specific landmarks, peaks or buildings:
+`X` (or *Shot alignment* in the Tools menu or the palette, or *Align* on the inspect card or in the horizon panel) plans sun and moon alignments behind specific landmarks, peaks or buildings:
 
 - **Camera → Subject pins**: pick a Camera spot (with configurable eye/tripod height above ground, defaulting to 1.7 m) and a Subject point on terrain or 3D tiles, or adopt the active inspect/search pin. The 3D map draws both pins, a ground reference track, and a 3D sightline colored green when clear or dashed red with a **Blocked** marker at the worst obstructing ridge when terrain intercepts the view.
 - **Geometry & framing readouts**: true compass bearing and geodesic reverse bearing, apparent vertical elevation angle (including Earth curvature and standard terrestrial refraction `k = 0.13`), horizontal and 3D slope distance, elevation difference, line-of-sight clearance, apparent Sun/Moon linear disc width at the subject distance (including lunar apogee–perigee range), and framing coverage in the active Viewfinder lens.
-- **Reverse Sun & Moon date finder**: searches forward across 30 days, 90 days, 1 year, 2 years or a custom date range (in the observer's local time zone, across DST transitions) for exact dates and times when the Sun or Moon aligns within configurable azimuth and altitude tolerances. Filter Moon shots by minimum illumination % and sky light (golden hour, blue hour, twilight, night or daylight). Clicking a result jumps the simulation to that exact instant; *Look* (or *Frame shot on click*) stands at the Camera pin aimed at the Subject.
+- **Reverse Sun & Moon date finder**: searches forward across 30 days, 90 days, 1 year, 2 years or a custom date range (in the observer's local time zone, across DST transitions) for exact dates and times when the Sun or Moon aligns within configurable azimuth and altitude tolerances. The filters next to the date range hold the tolerances and, for Moon shots, the minimum illumination and sky light (golden hour, blue hour, twilight, night or daylight). Clicking a result sets the time to that exact instant; the figure beside it also stands you at the Camera pin aimed at the Subject.
 
 ### Saved scouting locations
 
-`Ctrl+B` (or *Save current view* in the locations panel, the bookmark button in the right rail) saves the view as a location: its camera, lens and, optionally, the simulated date and time, plus the spot itself (the inspected point or search pin, else the view center). Give it notes, tags, a free-text "best time", a *to visit* / *visited* status, reference photos, and elevation profiles. The list filters by status and tags, and the map shows a pin for each location it lists; clicking a pin or a list entry flies there and restores the saved time. Photos are copied into the app's own data folder (at most 40 MB each), so moving or deleting the originals doesn't affect them. A drawn elevation profile can be saved (*Save path*) on its own or with a location, and reopened later. Bookmarks from earlier versions become locations to visit; the original `bookmarks.json` is kept as `bookmarks.v1.backup.json`.
+`Ctrl+B` (or *Save current view* under *Saved*) saves the view as a location: its camera, lens and, optionally, the simulated date and time, plus the spot itself (the inspected point or search pin, else the view center). Give it notes, tags, a free-text "best time", a *to visit* / *visited* status, reference photos, and elevation profiles. The list filters by status and tags, and the map shows a pin for each location it lists; clicking a pin or a list entry flies there and restores the saved time. Photos are copied into the app's own data folder (at most 40 MB each), so moving or deleting the originals doesn't affect them. A drawn elevation profile can be saved (*Save path*) on its own or with a location, and reopened later. Bookmarks from earlier versions become locations to visit; the original `bookmarks.json` is kept as `bookmarks.v1.backup.json`.
 
 ### Viewfinder
 
-`V` (or the viewfinder button in the right rail, or the palette) answers "what does a 200 mm shot from this ridge look like?". Pick a sensor (full frame, APS-C, Micro Four Thirds, 1″, 44 × 33 medium format, a phone's main camera by its 35 mm-equivalent focal length, or a custom size), a focal length from 8 to 800 mm and a frame (the sensor's own ratio, 3:2, 4:3, 1:1, 4:5, 5:4, 16:9 or 65:24 panorama, landscape or portrait). The largest frame of that ratio that fits the window shows exactly the lens's angle of view; the rest of the window is dimmed. Rule-of-thirds, phi-grid, center-cross and diagonal guides can be drawn in the frame. The panel reads out the angles of view, the 35 mm-equivalent focal length, and the compass bearing and tilt the lens points at.
+`V` (or *Viewfinder* in the bar) answers "what does a 200 mm shot from this ridge look like?". Set the focal length, from 8 to 800 mm, and the orientation. In the options, pick a sensor (full frame, APS-C, Micro Four Thirds, 1″, 44 × 33 medium format, a phone's main camera by its 35 mm-equivalent focal length, or a custom size), a frame (the sensor's own ratio, 3:2, 4:3, 1:1, 4:5, 5:4, 16:9 or 65:24 panorama) and guides. The largest frame of that ratio that fits the window shows exactly the lens's angle of view; the rest of the window is dimmed. The guides are rule of thirds, phi grid, center cross and diagonals. The panel reads out the angles of view and the compass bearing and tilt the lens points at.
 
 Dragging turns the camera in place to aim the lens, at any height; right-drag still orbits and WASD moves. The scroll wheel still moves the camera rather than zooming the lens, and `G` (eye level) plus WASD walk you to the spot. Looking around (dragging, arrow keys, fly mode) slows down in proportion to the narrower field of view. The lens settings are remembered, and a bookmark saved in viewfinder mode reopens framed with the same lens.
 
@@ -138,22 +148,22 @@ The moon goes the other way round: it runs on astronomy-engine (topocentric, so 
 
 ### Weather forecast
 
-The time panel (`T`) shows the [Open-Meteo](https://open-meteo.com/) forecast for the view center, for today and the next 15 days. It needs no key.
+The *Weather* tab of the time panel (`T`) shows the [Open-Meteo](https://open-meteo.com/) forecast for the view center, for today and the next 15 days. It needs no key.
 
 - **Cloud bands** under the time slider: high, mid and low cloud through the selected day, brighter where there's more, lined up with the hours above. High cloud is the canvas for sunrise and sunset colour; low cloud hides it.
 - **Day strip**: one chip per day with a sunrise (↑) and a sunset (↓) rating from *Poor* to *Great*, plus *fog*/*fog?* when fog is likely or possible around sunrise and *wind* when daylight gusts reach 12 m/s. Clicking ↑ or ↓ sets the date and time to that sunrise or sunset; the tooltip explains the rating.
 - **The rating** is a heuristic: colour needs mid or high cloud overhead to catch the light (scattered to broken is best, overcast is dull), little low cloud overhead, and a clear path for the light. That path is judged from the forecast 150 km toward where the sun sets (or rises), so "high cloud plus a clear western horizon" comes out as *Great*, and the same sky with a bank of low cloud to the west as *Poor*. Rain chance lowers it.
 - **At the selected hour**: high, mid and low cloud, visibility, wind and gusts (with what they mean for drones and long exposures in the tooltip), rain chance and fog risk. Open-Meteo has no fog probability, so fog is estimated: *likely* when the model forecasts fog or visibility under 1 km, *possible* in near-saturated, still air or mist. Valley radiation fog forms below the model's resolution, so treat *possible* on a calm, clear night as worth a look.
 
-Each request sends only coordinates to Open-Meteo: the view center and the two points 150 km toward the sunset and sunrise. It's made from the main process once the view settles, at most once an hour per place (forecasts are reused within 3 km). Switch it off with *Forecast* in the time panel.
+Each request sends only coordinates to Open-Meteo: the view center and the two points 150 km toward the sunset and sunrise. It's made from the main process once the view settles, only while the *Weather* or *Milky Way* tab is open, and at most once an hour per place (forecasts are reused within 3 km). Switch it off with *Turn off* in the *Weather* tab.
 
-### Milky Way & Astro Dark-Window
+### Milky Way and dark sky
 
-The time panel (`T`) and horizon panorama (`H`) include astrophotography planning for the **Galactic Core** (Sagittarius A*) and the **Milky Way arch**:
+The *Milky Way* tab of the time panel (`T`) and the horizon panel (`H`) include astrophotography planning for the **Galactic Core** (Sagittarius A*) and the **Milky Way arch**:
 
-- **Core readout & arch framing**: live azimuth, altitude, clickable rise/transit/set times (handling DST days and latitudes where the core never rises or is circumpolar), plus the arch's peak elevation and core tilt (*Horizontal pano*, *Diagonal / pano*, or *Vertical / overhead*).
-- **Astro Dark-Window**: intersects astronomical night (sun below −18°), moonless skies (or optionally ≤ 10 % crescent moon), Galactic Core visibility above a configurable minimum altitude (and above the traced terrain skyline while Horizon Panorama is open), and Open-Meteo cloud cover when within the 16-day forecast. Click a dark-window time, peak core, or a day's `✦` button in the forecast strip to jump straight to that instant.
-- **Horizon Panorama & 3D indicator**: toggle *Milky Way* in the horizon panorama to overlay the Galactic Core path, terrain rise/set crossings and the Milky Way arch at the current instant; toggle *Core direction* in the time panel (or command palette) to draw a 3D direction arrow and ray toward the core on the map and show its bearing in the viewfinder.
+- **Core readout & arch framing**: the live direction, clickable rise/transit/set times (handling DST days and latitudes where the core never rises or is circumpolar), plus the arch's peak elevation and core tilt (*Horizontal pano*, *Diagonal / pano*, or *Vertical / overhead*).
+- **Dark sky**: intersects astronomical night (sun below −18°), moonless skies (or optionally ≤ 10 % crescent moon), Galactic Core visibility above a configurable minimum altitude (and above the traced terrain skyline while the horizon panel is open), and Open-Meteo cloud cover when within the 16-day forecast. Click a dark-window time, peak core, or a day's `✦` button in the forecast strip to jump straight to that instant.
+- **Horizon and direction line**: switch on *Milky Way* in the horizon panel's options to overlay the Galactic Core path, terrain rise/set crossings and the Milky Way arch at the current instant; switch on *Milky Way* under *Layers → Direction lines* (or in the command palette) to draw a 3D direction arrow and ray toward the core on the map and show its bearing in the viewfinder.
 
 ## iOS
 
@@ -174,7 +184,7 @@ How it differs from the desktop app:
 - **Files.** The stores need synchronous reads, so the page keeps a mirror of the data folder: the native side injects its JSON files and file names before any script runs, and the page sends every change back in order (`src/ios/mirrorFs.ts`). Changes are written as the app leaves the screen, inside a background task. API keys are in the Keychain (this device only).
 - **Schemes.** The bundled web content is served at `app://photoearth/` and reference photos at `photo://local/` by `WKURLSchemeHandler`s, as Electron's protocols do. The CSP is a meta tag.
 - **Touch.** One finger pans; two fingers pinch to zoom around them and twist to turn (past a small dead zone, so zooming doesn't wobble the heading); two fingers side by side moved up or down tilt. Tapping inspects a point, double-tapping flies closer, double-tap-and-drag zooms one-handed (down zooms in) and a two-finger tap zooms out. Near the ground and in the viewfinder one finger looks around in place; at eye level a pinch backs out. The help button lists the gestures. Fly mode needs a pointer (an iPad trackpad or mouse); a hardware keyboard gets the same shortcuts.
-- **Layout.** `src/ios/ios.css` keeps the overlays inside the safe area. On phones (either orientation) the tools move to a bar at the bottom, settings and help sit beside the search, and every panel opens in one sheet, one at a time: above the tool bar in portrait, down the left in landscape. The panel opened last is in front; the others stay open behind it (their buttons stay lit) and a tap on their button brings them back (`src/renderer/src/hooks/useSheets.ts`).
+- **Layout.** `src/ios/ios.css` keeps the overlays inside the safe area. On phones (either orientation) the tool bar moves to the bottom, settings and help sit beside the search, and every panel opens in one sheet, one at a time: above the tool bar in portrait, down the left in landscape. The panel opened last is in front; the others stay open behind it (their buttons stay lit) and a tap on their button brings them back (`src/renderer/src/hooks/useSheets.ts`).
 - **Quality.** A first launch starts at the *medium* preset: *high* allocates more GPU memory than iOS lets a web view keep. If iOS ends the web content process anyway, the app reloads it.
 - **Photos** come from the photo library picker; HEIC and other formats the app doesn't store are converted to JPEG.
 
@@ -235,7 +245,7 @@ Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lo
 - **Terrain shadows** (needs the ion token): three nested grids of Cesium World Terrain heights follow the view. With the High preset they are ±5 km at ~20 m, ±20 km at ~80 m and ±80 km at ~400 m. Tiles are fetched directly from the provider, independent of what the globe has loaded, and rasterized into a local tangent-plane frame (`engine/shadows/HeightField.ts`).
 - **GPU ray-march** (`engine/shadows/ShadowCompute.ts`, `shaders.ts`): a pass inside Cesium's compute stage marches each cell toward the sun through all three grids. It accounts for earth curvature, terrestrial refraction and the sun setting behind the horizon beyond the data. Each cell stores a *shadow top*, the height above which its vertical is sunlit, plus the occluder distance. Receivers compare their own height with it, so roofs, tree tops and cliff faces inside a coarse cell still shade correctly. The penumbra widens with occluder distance from the sun's 0.53° disc. The pass reruns only when the sun or the data changes, one level per frame, so playback stays smooth and a still sun costs nothing.
 - **Receivers**: the 3D tiles' custom shader and the stand-in globe's material share one GLSL receiver (`RECEIVER_GLSL`). It uses true heights under vertical exaggeration and cross-fades between levels.
-- **Detail shadows** (*Buildings & trees*, Photorealistic mode): a short-range Cesium shadow map near a low camera (600 m–2.5 km by preset; off on Low). A patch to Cesium's receive shader (`detailShadowPatch.ts`) derives normals for the normal-less tiles to remove acne, and folds the result into the terrain shadow instead of darkening twice.
+- **Detail shadows** (*Shadows of buildings and trees*, Photorealistic mode): a short-range Cesium shadow map near a low camera (600 m–2.5 km by preset; off on Low). A patch to Cesium's receive shader (`detailShadowPatch.ts`) derives normals for the normal-less tiles to remove acne, and folds the result into the terrain shadow instead of darkening twice.
 - Without an ion token, shadow maps do everything (previous behavior, with the acne fix).
 - The CPU reference in `lib/terrainShadow.ts` mirrors the GPU pass. Unit tests cover its geometry.
 

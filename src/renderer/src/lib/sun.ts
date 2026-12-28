@@ -266,6 +266,29 @@ export function lightWindows(segments: readonly BandSegment[]): Record<LightWind
   return out
 }
 
+const LIGHT_NAMES: Record<SkyBand, string> = {
+  night: 'Night',
+  astronomical: 'Twilight',
+  nautical: 'Twilight',
+  blue: 'Blue hour',
+  goldenTwilight: 'Golden hour',
+  golden: 'Golden hour',
+  day: 'Daylight'
+}
+
+/**
+ * The light at a minute of the day in plain words, its sky band, and when it changes (null
+ * when it lasts past midnight).
+ */
+export function lightAt(bands: readonly BandSegment[], minutes: number): { name: string; band: SkyBand; until: number | null } | null {
+  const i = bands.findIndex((b) => minutes >= b.start && minutes < b.end)
+  if (i < 0) return null
+  const name = LIGHT_NAMES[bands[i].band]
+  let j = i
+  while (j + 1 < bands.length && LIGHT_NAMES[bands[j + 1].band] === name) j++
+  return { name, band: bands[i].band, until: j + 1 < bands.length ? bands[j].end : null }
+}
+
 /** Local minutes-of-day for a UTC instant (helper for slider markers). */
 export function markerMinutes(utcMs: number | null, date: string, timeZone: string): number | null {
   if (utcMs === null) return null

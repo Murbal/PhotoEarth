@@ -61,21 +61,21 @@ const GROUPS: Array<[string, Array<[string, string]>]> = [
   [
     'Tools & time',
     [
-      [shortcutLabel('Mod+K'), 'Search & command palette'],
+      [shortcutLabel('Mod+K'), 'Search places and actions'],
       [shortcutLabel('Mod+B'), 'Save location'],
       [shortcutLabel('Mod+,'), 'Settings'],
-      ['T', 'Time & sun panel'],
-      ['L', 'Layers: light pollution, viewshed, exaggeration'],
+      ['T', 'Time: sun, moon, Milky Way, weather'],
+      ['L', 'Layers: what the map shows'],
       ['P', 'Elevation profile'],
-      ['H', 'Horizon panorama: skyline, sun & moon paths'],
-      [shortcutLabel('Shift+V'), 'Viewshed analysis: line-of-sight overlay'],
-      ['X', 'Shot alignment: camera → subject & sun/moon finder'],
-      ['V', 'Viewfinder: lens, crop frame & guides'],
-      ['C', 'Viewfinder: capture composition image & exact view'],
+      ['H', 'Horizon: skyline with sun and moon paths'],
+      [shortcutLabel('Shift+V'), 'Visible area: where a point can be seen from'],
+      ['X', 'Shot alignment: dates the sun or moon lines up'],
+      ['V', 'Viewfinder: see the view through your lens'],
+      ['C', 'Viewfinder: capture the frame'],
       [shortcutLabel('Shift+C'), 'Viewfinder: compare saved compositions'],
       [', / .', 'Viewfinder: shorter / longer focal length preset'],
       [shortcutLabel('Shift+, / .'), 'Viewfinder: focal length ∓5 %'],
-      ['Space', 'Play / pause sun (time panel open)'],
+      ['Space', 'Play / pause time (time bar open)'],
       ['[ / ]', 'Time ±15 min'],
       [shortcutLabel('Shift+[ / ]'), 'Date ±1 day'],
       ['Esc', 'Close / finish / clear marker'],
@@ -102,8 +102,8 @@ function ShortcutsDialog() {
       <div ref={dialogRef} tabIndex={-1} className="panel dialog" role="dialog" aria-modal="true" aria-label={isTouchOnly ? 'Touch controls' : 'Keyboard shortcuts'} style={{ width: 'min(760px, calc(100% - 32px))' }}>
         <div className="dialog-header">
           <h2>{isTouchOnly ? 'Touch controls' : 'Controls & shortcuts'}</h2>
-          <button className="icon-btn small" title="Close" onClick={close}>
-            <Icon name="close" size={14} />
+          <button className="icon-btn" title="Close" aria-label="Close" onClick={close}>
+            <Icon name="close" size={16} />
           </button>
         </div>
         <div className="dialog-body">

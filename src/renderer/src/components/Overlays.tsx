@@ -1,6 +1,6 @@
 import { getEngine } from '../engine/instance'
 import { formatLatLon } from '@shared/coords'
-import { isTouchOnly } from '../lib/platform'
+import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { formatClock, formatDuration, formatShortDate, utcToZoned } from '../lib/time'
 import { formatElevation, formatPointForClipboard } from '../lib/units'
 import { appState, useAppStore, type SpotSunInfo } from '../store/appStore'
@@ -22,18 +22,18 @@ export function StatusChips() {
   return (
     <div className="chip-row">
       {exaggeration !== 1 && (
-        <span className="panel chip warn" title="Heights are exaggerated — don't judge real scenery from this view">
+        <span className="panel chip warn" title="Heights are exaggerated: don’t judge real scenery from this view">
           <Icon name="warning" size={14} /> Vertical exaggeration {exaggeration.toFixed(1)}×
-          <button className="btn ghost" style={{ height: 20, padding: '0 6px' }} onClick={() => patchSettings((d) => void (d.verticalExaggeration = 1))}>
+          <button className="link-btn" onClick={() => patchSettings((d) => void (d.verticalExaggeration = 1))}>
             Reset
           </button>
         </span>
       )}
       {lighting === 'flat' && <span className="panel chip">Flat lighting</span>}
       {eyeLevel && !flyMode && (
-        <span className="panel chip">Eye level · 1.7 m — drag to look around, {isTouchOnly ? 'pinch to leave' : 'WASD to walk'}</span>
+        <span className="panel chip">Eye level: drag to look around, {isTouchOnly ? 'pinch to leave' : 'WASD to walk'}</span>
       )}
-      {flyMode && <span className="panel chip">Fly mode — WASD move · Q/E down/up · mouse look · Esc exit</span>}
+      {flyMode && <span className="panel chip">Fly mode: WASD to move · Q/E down/up · mouse to look · Esc to leave</span>}
       {profileDrawing && (
         <span className="panel chip" role="status">
           {isTouchOnly
@@ -51,22 +51,22 @@ export function StatusChips() {
       )}
       {alignPick && !profileDrawing && (
         <span className="panel chip" role="status">
-          <Icon name="alignment" size={14} /> Shot alignment: {isTouchOnly ? 'tap' : 'click'} the map to place the {alignPick === 'camera' ? 'Camera' : 'Subject'} pin
+          <Icon name="alignment" size={14} /> Shot alignment: {isTouchOnly ? 'tap' : 'click'} the map to place the {alignPick}
           {isTouchOnly ? '' : ' · Esc cancel'}
         </span>
       )}
       {horizonOpen && !profileDrawing && !alignPick && !viewshedPicking && (
         <span className="panel chip" role="status">
-          {isTouchOnly ? 'Horizon: tap the map to move the observer' : 'Horizon: click the map to move the observer · H or Esc closes'}
+          {isTouchOnly ? 'Horizon: tap the map to move the observer' : 'Horizon: click the map to move the observer'}
         </span>
       )}
       {viewshedPicking && !profileDrawing && !alignPick && (
         <span className="panel chip" role="status">
-          <Icon name="viewshed" size={14} style={{ color: 'var(--ok)' }} /> Viewshed: {isTouchOnly ? 'tap a point on the map to set target' : 'click a point on the map to set target · Esc cancels'}
+          <Icon name="viewshed" size={14} /> Visible area: {isTouchOnly ? 'tap' : 'click'} a peak or landmark{isTouchOnly ? '' : ' · Esc cancels'}
           <button
             className="icon-btn small"
-            style={{ width: 22, height: 22 }}
-            aria-label="Cancel viewshed target selection"
+           
+            aria-label="Cancel"
             title="Cancel (Esc)"
             onClick={() => getEngine()?.viewshed.setPicking(false)}
           >
@@ -91,8 +91,8 @@ function DestinationChip() {
       <Icon name="pin" size={14} style={{ color: '#ff5d5d', flex: 'none' }} />
       <span className="name">{destination.name}</span>
       {destination.detail && <span className="detail">{destination.detail}</span>}
-      {showCoords && <span className="mono faint">{coords}</span>}
-      <button className="icon-btn small" style={{ width: 22, height: 22 }} aria-label="Remove search pin" title="Remove search pin (Esc)" onClick={() => getEngine()?.searchMarker.clear()}>
+      {showCoords && <span className="faint">{coords}</span>}
+      <button className="icon-btn small" aria-label="Remove search pin" title="Remove search pin (Esc)" onClick={() => getEngine()?.searchMarker.clear()}>
         <Icon name="close" size={12} />
       </button>
     </span>
@@ -118,10 +118,10 @@ export function LoadingBar() {
 
 export function Crosshair() {
   const flyMode = useAppStore((s) => s.flyMode)
-  const timePanel = useAppStore((s) => s.panels.time)
+  const timeDetails = useAppStore((s) => s.panels.time && s.timeTab !== null)
   if (flyMode) return <div className="crosshair" />
-  // The point the time & sun panel calculates for (the view center).
-  return timePanel ? <div className="sun-target" aria-hidden="true" /> : null
+  // The point the times in the open tab are for (the view center).
+  return timeDetails ? <div className="sun-target" aria-hidden="true" /> : null
 }
 
 export function Toast() {
@@ -129,6 +129,7 @@ export function Toast() {
   return toast ? <div className="panel toast">{toast.message}</div> : null
 }
 
+/** The clicked point: where it is, when the sun reaches it, and what to do from there. */
 export function InspectCard() {
   const inspect = useAppStore((s) => s.inspect)
   const units = useAppStore((s) => s.settings.units)
@@ -141,46 +142,46 @@ export function InspectCard() {
       .writeText(text)
       .then(() => appState().showToast('Copied to clipboard'))
   }
+  const align = () => {
+    const role = appState().alignment.camera && !appState().alignment.subject ? 'subject' : 'camera'
+    getEngine()?.useActivePinForAlignment(role)
+  }
   return (
     <div className="panel inspect-card" style={{ left: inspect.screen.x, top: inspect.screen.y }}>
-      <div className="row" style={{ minHeight: 0, alignItems: 'flex-start' }}>
-        <div className="grow">
-          <div className="mono">{formatLatLon(inspect.latitude, inspect.longitude, format)}</div>
-          <div style={{ marginTop: 3 }}>
-            <span className="faint">Elevation </span>
-            <span className="mono">{formatElevation(inspect.elevation, units)}</span>
-            {inspect.loading && <span className="faint"> …</span>}
-          </div>
-        </div>
-        <button className="icon-btn small" title="Viewshed from here (Shift+V)" aria-label="Viewshed from here" onClick={() => void getEngine()?.openViewshed()}>
-          <Icon name="viewshed" size={14} />
-        </button>
-        <button className="icon-btn small" title="Horizon panorama from here (H)" aria-label="Horizon panorama from here" onClick={() => void getEngine()?.openHorizon()}>
-          <Icon name="panorama" size={14} />
-        </button>
-        <button
-          className="icon-btn small"
-          title="Use this point in Shot Alignment (Camera or Subject)"
-          aria-label="Use this point in shot alignment"
-          onClick={() => {
-            const e = getEngine()
-            if (!e) return
-            const role = appState().alignment.camera && !appState().alignment.subject ? 'subject' : 'camera'
-            e.useActivePinForAlignment(role)
-          }}
-        >
-          <Icon name="alignment" size={14} />
-        </button>
-        <button className="icon-btn small" title={sky ? 'Copy coordinates, elevation and sky brightness' : 'Copy coordinates and elevation'} onClick={copy}>
+      <div className="inspect-head">
+        <span className="coords">{formatLatLon(inspect.latitude, inspect.longitude, format)}</span>
+        <button className="icon-btn small" title={sky ? 'Copy coordinates, elevation and sky brightness' : 'Copy coordinates and elevation'} aria-label="Copy" onClick={copy}>
           <Icon name="copy" size={14} />
         </button>
-        <button className="icon-btn small" title="Remove marker (Esc)" onClick={() => getEngine()?.inspector.clear()}>
+        <button className="icon-btn small" title="Remove marker (Esc)" aria-label="Remove marker" onClick={() => getEngine()?.inspector.clear()}>
           <Icon name="close" size={14} />
         </button>
+      </div>
+      <div className="inspect-elevation">
+        <span className="muted">Elevation</span> {formatElevation(inspect.elevation, units)}
+        {inspect.loading && <span className="faint"> …</span>}
       </div>
       <ViewshedReadout />
       <SpotSunTimes />
       <SkyReadout />
+      <div className="inspect-actions" role="group" aria-label="From this point">
+        <button title="See the view from here at eye level (G)" onClick={() => void getEngine()?.toggleEyeLevel()}>
+          <Icon name="person" size={16} />
+          Stand here
+        </button>
+        <button title="The skyline from here, with the sun and moon (H)" onClick={() => void getEngine()?.openHorizon()}>
+          <Icon name="panorama" size={16} />
+          Horizon
+        </button>
+        <button title={`Everywhere this point can be seen from (${shortcutLabel('Shift+V')})`} onClick={() => void getEngine()?.openViewshed()}>
+          <Icon name="viewshed" size={16} />
+          Visible area
+        </button>
+        <button title="Use this point as the camera or subject in Shot alignment" onClick={align}>
+          <Icon name="alignment" size={16} />
+          Align
+        </button>
+      </div>
     </div>
   )
 }
@@ -190,7 +191,7 @@ const SPOT_SUN_NOTES: Partial<Record<SpotSunInfo['status'], string>> = {
   unavailable: 'Terrain heights could not be loaded here.'
 }
 
-/** Flat-horizon sunrise and sunset next to when the sun actually reaches the inspected point. */
+/** When the sun reaches the inspected point past the terrain, next to the flat-horizon times. */
 function SpotSunTimes() {
   const spot = useAppStore((s) => s.spotSun)
   if (!spot) return null
@@ -204,10 +205,10 @@ function SpotSunTimes() {
   const allDay = ready && spot.spans.length === 1 && spot.firstLight === null && spot.lastLight === null
   const terrain = (utc: number | null, label: string) => {
     if (spot.status === 'loading') return <span className="faint">…</span>
-    if (!ready || utc === null) return <span className="mono faint">—</span>
+    if (!ready || utc === null) return <span className="faint">—</span>
     return (
       <button
-        className="time-link mono"
+        className="time-link"
         title={`${label} on this spot. Click to set the time to ${clock(utc)}.`}
         onClick={() => getEngine()?.sun.setInstant(utc, spot.timeZone)}
       >
@@ -224,7 +225,7 @@ function SpotSunTimes() {
       : allDay
         ? 'Direct sun all day.'
         : ready
-          ? `Direct sun ${formatDuration(spot.sunlitMs)}${periods > 1 ? ` in ${periods} periods` : ''}`
+          ? `${formatDuration(spot.sunlitMs)} of direct sun${periods > 1 ? ` in ${periods} periods` : ''}`
           : null)
   const spans = spot.spans.map((p) => `${clock(p.start)}–${clock(p.end)}`).join(', ')
   return (
@@ -233,25 +234,25 @@ function SpotSunTimes() {
         <span className="k">{formatShortDate(spot.date)}</span>
         <span
           className="k"
+          title="When the center of the sun clears, or drops behind, the real skyline seen from this point: terrain out to 80 km, with earth curvature and refraction, as in the terrain shadows."
+        >
+          This spot
+        </span>
+        <span
+          className="k"
           title="SunCalc sunrise and sunset: the sun's upper edge on a flat, sea-level horizon. Ignores mountains."
         >
           Flat horizon
         </span>
-        <span
-          className="k"
-          title="When the center of the sun clears, or drops behind, the real skyline seen from this point: terrain out to 80 km, with earth curvature and refraction, as in the terrain shadows."
-        >
-          Sun on this spot
-        </span>
         <span className="k">Sunrise</span>
-        <span className="mono">{flatRise}</span>
         {terrain(spot.firstLight, 'First light')}
+        <span className="muted">{flatRise}</span>
         <span className="k">Sunset</span>
-        <span className="mono">{flatSet}</span>
         {terrain(spot.lastLight, 'Last light')}
+        <span className="muted">{flatSet}</span>
       </div>
       {note && (
-        <div className="small faint" style={{ marginTop: 4 }} title={periods > 1 ? `Direct sun ${spans}` : undefined}>
+        <div className="hint" title={periods > 1 ? `Direct sun ${spans}` : undefined}>
           {note}
         </div>
       )}

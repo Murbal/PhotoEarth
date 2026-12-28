@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  parseClock,
   addDays,
   addMinutes,
   dateFromDayOfYear,
@@ -129,5 +130,18 @@ describe('formatDuration', () => {
     expect(formatDuration((15 * 60 + 2) * 60000)).toBe('15 h 2 min')
     expect(formatDuration(45 * 60000)).toBe('45 min')
     expect(formatDuration(0)).toBe('0 min')
+  })
+})
+
+describe('parseClock', () => {
+  it('reads the usual ways to type a time', () => {
+    for (const text of ['17:45', '1745', '17.45', ' 5:45 pm ', '5:45PM']) expect(parseClock(text), text).toBe(17 * 60 + 45)
+    expect(parseClock('9')).toBe(540)
+    expect(parseClock('12 am')).toBe(0)
+    expect(parseClock('12pm')).toBe(720)
+  })
+
+  it('rejects anything else', () => {
+    for (const text of ['', '24:00', '12:60', '13 pm', '0 am', 'noon']) expect(parseClock(text), text).toBeNull()
   })
 })

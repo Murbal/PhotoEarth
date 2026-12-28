@@ -117,6 +117,7 @@ function HorizonPanelBody() {
   const [width, setWidth] = useState(820)
   const [view, setView] = useState<View>(() => ({ center: (observer?.latitude ?? 0) >= 0 ? 180 : 0, span: 360 }))
   const [scale, setScale] = useState<Scale>('fit')
+  const [options, setOptions] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
   const drag = useRef<{ x: number; center: number; moved: boolean } | null>(null)
 
@@ -349,20 +350,24 @@ function HorizonPanelBody() {
   const hover = hoverAz !== null && horizon ? hoverInfo(horizon, hoverAz, sky, state.geoid) : null
 
   return (
-    <div {...sheet} className="panel horizon-panel" role="region" aria-label="Horizon panorama">
-      <div className="row horizon-head">
-        <strong>Horizon</strong>
-        {observer && <span className="mono small muted">{formatLatLon(observer.latitude, observer.longitude, coordFormat)}</span>}
-        {observer && Number.isFinite(observer.eyeMsl) && <span className="small faint">eye {formatElevation(observer.eyeMsl, units)}</span>}
-        {loading && (
-          <span className="small muted" role="status">
-            terrain {state.loaded}/{state.levels}…
-          </span>
-        )}
-        {state.peakStatus === 'loading' && <span className="small muted">naming peaks…</span>}
-        <span className="grow" />
+    <div {...sheet} className="panel tool-panel horizon-panel" role="region" aria-label="Horizon">
+      <div className="tool-head">
+        <h2>Horizon</h2>
+        <span className="tool-sub">
+          {observer && (
+            <span className="muted" title="Where the skyline is seen from: click the map to move it">
+              From {formatLatLon(observer.latitude, observer.longitude, coordFormat)}
+              {Number.isFinite(observer.eyeMsl) && `, ${formatElevation(observer.eyeMsl, units)}`}
+            </span>
+          )}
+          {(loading || state.peakStatus === 'loading') && (
+            <span className="muted" role="status">
+              {loading ? `Loading terrain ${state.loaded}/${state.levels}…` : 'Naming peaks…'}
+            </span>
+          )}
+        </span>
         <div className="segmented" role="group" aria-label="Zoom">
-          <button className={view.span >= 360 ? 'active' : ''} onClick={() => setView((v) => ({ center: v.center, span: 360 }))}>
+          <button className={view.span >= 360 ? 'active' : ''} aria-pressed={view.span >= 360} onClick={() => setView((v) => ({ center: v.center, span: 360 }))}>
             360°
           </button>
           <button disabled={!sky} onClick={() => zoomTo(firstRise?.azimuth ?? fallbackAz(sky?.sunrise ?? null))} title="Close-up on where the sun first clears the skyline">
@@ -372,36 +377,40 @@ function HorizonPanelBody() {
             Sunset
           </button>
         </div>
-        <div className="segmented" role="group" aria-label="Vertical scale">
-          <button className={scale === 'fit' ? 'active' : ''} onClick={() => setScale('fit')} title="Stretch the skyline to fill the chart">
-            Fit
-          </button>
-          <button className={scale === 'true' ? 'active' : ''} onClick={() => setScale('true')} title="True angles: a degree is as tall as it is wide">
-            1:1
-          </button>
-        </div>
-        <label className="switch small" title="Moon path">
-          <input type="checkbox" checked={prefs.moon} onChange={(e) => patchSettings((d) => void (d.horizon.moon = e.target.checked))} />
-          Moon
-        </label>
-        <label className="switch small" title="Milky Way arch and Galactic Core path">
-          <input type="checkbox" checked={prefs.milkyWay} onChange={(e) => patchSettings((d) => void (d.horizon.milkyWay = e.target.checked))} />
-          Milky Way
-        </label>
-        <label className="switch small" title="Name the peaks on the skyline (Google Places)">
-          <input type="checkbox" checked={prefs.peakNames} onChange={(e) => patchSettings((d) => void (d.horizon.peakNames = e.target.checked))} />
-          Peaks
-        </label>
-        <button className="btn" disabled={!horizon} onClick={alignFromHorizon} title="Find Sun and Moon alignment dates for the selected skyline direction">
-          <Icon name="alignment" size={14} /> Align
-        </button>
-        <button className="btn" disabled={!horizon} onClick={look} title="Stand at the observer at eye level, facing the selected direction (or the sun)">
+        <button className="btn" disabled={!horizon} onClick={look} title="Stand there at eye level, facing the selected direction (or the sun)">
           <Icon name="person" size={14} /> Look
         </button>
-        <button className="icon-btn small" title="Close horizon panorama (H)" aria-label="Close horizon panorama" onClick={() => engine?.horizon.close()}>
-          <Icon name="close" size={14} />
+        <button className="btn" disabled={!horizon} onClick={alignFromHorizon} title="Find dates when the sun or moon is in the selected direction">
+          <Icon name="alignment" size={14} /> Align
+        </button>
+        <button className={`icon-btn ${options ? 'active' : ''}`} title="Options" aria-label="Options" aria-expanded={options} onClick={() => setOptions(!options)}>
+          <Icon name="options" size={16} />
+        </button>
+        <button className="icon-btn" title="Close (H)" aria-label="Close horizon" onClick={() => engine?.horizon.close()}>
+          <Icon name="close" size={15} />
         </button>
       </div>
+
+      {options && (
+        <div className="tool-options">
+          <label className="switch">
+            <input type="checkbox" checked={prefs.moon} onChange={(e) => patchSettings((d) => void (d.horizon.moon = e.target.checked))} />
+            Moon
+          </label>
+          <label className="switch" title="Milky Way arch and core">
+            <input type="checkbox" checked={prefs.milkyWay} onChange={(e) => patchSettings((d) => void (d.horizon.milkyWay = e.target.checked))} />
+            Milky Way
+          </label>
+          <label className="switch" title="Names from Google Places">
+            <input type="checkbox" checked={prefs.peakNames} onChange={(e) => patchSettings((d) => void (d.horizon.peakNames = e.target.checked))} />
+            Peak names
+          </label>
+          <label className="switch" title="A degree as tall as it is wide, as in a photo. Off: the skyline is stretched to fill the chart.">
+            <input type="checkbox" checked={scale === 'true'} onChange={(e) => setScale(e.target.checked ? 'true' : 'fit')} />
+            True proportions
+          </label>
+        </div>
+      )}
 
       {state.error && <div className="notice">{state.error}</div>}
 
@@ -550,7 +559,6 @@ function HorizonPanelBody() {
 
       {sky && horizon && (
         <div className="horizon-stats">
-          <span className="faint">times {zoneAbbreviation(sky.start + 12 * 3600000, timeZone) || timeZone}</span>
           <SunSummary sky={sky} timeZone={timeZone} />
           {sky.moon && <MoonSummary sky={sky} timeZone={timeZone} />}
           {sky.milkyWay && (
@@ -563,23 +571,26 @@ function HorizonPanelBody() {
             />
           )}
           {state.peakStatus === 'unavailable' && prefs.peakNames && <span className="faint">Peak names need a Google Maps Platform key with Places API (New), turned on in Settings.</span>}
+          <span className="faint" title={timeZone}>
+            {zoneAbbreviation(sky.start + 12 * 3600000, timeZone) || timeZone}
+          </span>
           {hover && (
             <span className="horizon-hover">
-              <span className="mono">
+              <span>
                 {hover.azimuth.toFixed(1)}° {compassPoint(hover.azimuth)}
               </span>
               <span className="k">skyline</span>
-              <span className="mono">{Number.isFinite(hover.altitude) ? `${hover.altitude >= 0 ? '+' : ''}${hover.altitude.toFixed(2)}°` : '—'}</span>
+              <span>{Number.isFinite(hover.altitude) ? `${hover.altitude >= 0 ? '+' : ''}${hover.altitude.toFixed(2)}°` : '—'}</span>
               {hover.distance > 0 && (
                 <>
-                  <span className="mono">{formatDistance(hover.distance, units)}</span>
-                  <span className="mono">{formatElevation(hover.heightMsl, units)}</span>
+                  <span>{formatDistance(hover.distance, units)}</span>
+                  <span>{formatElevation(hover.heightMsl, units)}</span>
                 </>
               )}
               {hover.sunTime !== null && (
                 <>
                   <span className="k">sun here</span>
-                  <span className="mono">{clock(hover.sunTime, timeZone)}</span>
+                  <span>{clock(hover.sunTime, timeZone)}</span>
                 </>
               )}
             </span>
@@ -747,19 +758,14 @@ function SunSummary({ sky, timeZone }: { sky: Sky; timeZone: string }) {
   return (
     <span className="horizon-summary">
       <span className="dot" style={{ background: 'var(--sun)' }} />
-      <span className="k">Sun over terrain</span>
-      <span className="mono">{events(day, timeZone)}</span>
+      <span className="k" title="Sunrise and sunset over the skyline, not a flat horizon">Sun</span>
+      <span>{events(day, timeZone)}</span>
       {(late || early) && (
         <span className="faint" title="Compared with sunrise and sunset over a flat horizon">
-          ({[late && `rise ${late}`, early && `set ${early}`].filter(Boolean).join(', ')} vs flat horizon)
+          {[late && `rise ${late}`, early && `set ${early}`].filter(Boolean).join(', ')}
         </span>
       )}
-      {day.events.length > 0 && (
-        <>
-          <span className="k">direct sun</span>
-          <span className="mono">{formatDuration(day.visibleMs)}</span>
-        </>
-      )}
+      {day.events.length > 0 && <span className="muted">{formatDuration(day.visibleMs)} of sun</span>}
     </span>
   )
 }
@@ -771,9 +777,9 @@ function MoonSummary({ sky, timeZone }: { sky: Sky; timeZone: string }) {
       <span className="dot" style={{ background: 'var(--moon)' }} />
       <span className="k">Moon</span>
       <span>
-        {phase.name}, {Math.round(phase.fraction * 100)} %
+        {Math.round(phase.fraction * 100)}% lit
       </span>
-      <span className="mono">{events(sky.moon!.day, timeZone)}</span>
+      <span>{events(sky.moon!.day, timeZone)}</span>
     </span>
   )
 }
@@ -912,19 +918,19 @@ function MilkyWaySummary({
   return (
     <span className="horizon-summary">
       <span className="dot" style={{ background: 'var(--milky-way)' }} />
-      <span className="k">Galactic Core</span>
-      <span className="mono">{events(body.day, timeZone)}</span>
+      <span className="k">Milky Way core</span>
+      <span>{events(body.day, timeZone)}</span>
       {core && (
         <span className="faint" title={`Milky Way arch apex ${core.archElevation.toFixed(0)}°, core tilt ${core.coreTilt.toFixed(0)}°`}>
-          arch {Math.round(core.archElevation)}° · tilt {Math.round(core.coreTilt)}°
+          arch {Math.round(core.archElevation)}°
         </span>
       )}
       {firstWin && (
         <>
-          <span className="k">dark window</span>
+          <span className="k">dark</span>
           <button
-            className="time-link mw mono"
-            title="Skyline-aware Galactic Core dark window — click to jump to peak core"
+            className="time-link mw"
+            title="Dark sky with the core above the skyline. Click to go to its highest point."
             onClick={() => onPick(astro!.peakCore?.utc ?? firstWin.start)}
           >
             {clock(firstWin.start, timeZone)}–{clock(firstWin.end, timeZone)}
