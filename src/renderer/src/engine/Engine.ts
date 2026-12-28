@@ -1113,6 +1113,8 @@ export class Engine {
    * pin or the view center.
    */
   async openHorizon(position?: Cartesian3): Promise<void> {
+    // In front, if it was already open behind another tool.
+    if (this.horizon.isOpen) appState().set({ sheetFront: 'horizon' })
     const spot = position ?? this.inspector.point ?? this.searchMarker.point ?? cameraTarget(this.scene)
     this.inspector.clear()
     // On the 3D tiles a roof or tower counts as the observer's footing (at full detail); on
@@ -1214,6 +1216,7 @@ export class Engine {
     this.viewshed.setPicking(false)
     this.inspector.clear()
     this.profile.start()
+    appState().set({ sheetFront: 'profile' })
   }
 
   /**
@@ -1221,6 +1224,7 @@ export class Engine {
    * search pin, or the view center.
    */
   async openViewshed(position?: Cartesian3): Promise<void> {
+    if (this.viewshed.isOpen) appState().set({ sheetFront: 'viewshed' })
     const spot = position ?? this.inspector.point ?? this.searchMarker.point ?? cameraTarget(this.scene)
     const { tilesetReady, settings } = appState()
     this.viewshed.configure(settings.viewshed, settings.units)

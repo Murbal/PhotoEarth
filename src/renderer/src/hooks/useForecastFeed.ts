@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { haversine } from '../lib/profile'
 import { forecastPoints, twilightAzimuths, type Forecast } from '../lib/weather'
-import { appState, useAppStore } from '../store/appStore'
+import { appState, useAppStore, type AppState } from '../store/appStore'
 
 /** A forecast serves the view center within this distance (Open-Meteo's grids are 2–25 km). */
 export const FORECAST_REUSE_M = 3000
@@ -13,13 +13,15 @@ const CACHE_SIZE = 24
 
 const cache: Forecast[] = []
 
+const forecastShown = (s: AppState) => s.panels.time && (s.timeTab === 'weather' || s.timeTab === 'night')
+
 function cached(at: { latitude: number; longitude: number }, now: number): Forecast | null {
   return cache.find((f) => now - f.fetchedAt < MAX_AGE_MS && haversine(f.location, at) <= FORECAST_REUSE_M) ?? null
 }
 
 /**
- * Keeps `weather` holding the forecast for the view center while the time panel is open and
- * the forecast is on. Only coordinates are sent (see README, Weather).
+ * Keeps `weather` holding the forecast for the view center while the time panel shows it (the
+ * Weather and Milky Way tabs) and the forecast is on. Only coordinates are sent (see README, Weather).
  */
 export function useForecastFeed(): void {
   useEffect(() => {
@@ -67,7 +69,7 @@ export function useForecastFeed(): void {
 
     const check = () => {
       const s = appState()
-      if (!s.panels.time || !s.settings.forecast || !s.target) {
+      if (!forecastShown(s) || !s.settings.forecast || !s.target) {
         cancel()
         // A request in flight is dropped, not shown later.
         seq++
@@ -87,7 +89,7 @@ export function useForecastFeed(): void {
     }
 
     const unsubscribe = useAppStore.subscribe(
-      (s) => [s.panels.time, s.settings.forecast, s.target] as const,
+      (s) => [forecastShown(s), s.settings.forecast, s.target] as const,
       check,
       { equalityFn: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] }
     )

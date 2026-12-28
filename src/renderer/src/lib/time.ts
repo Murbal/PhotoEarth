@@ -163,6 +163,20 @@ export function formatClock(minutes: number, withSeconds = false): string {
   return withSeconds ? `${hm}:${String(s).padStart(2, '0')}` : hm
 }
 
+/** Minutes of the day from a typed time ("17:45", "1745", "9", "5:45 pm"), or null. */
+export function parseClock(text: string): number | null {
+  const m = /^(\d{1,2})(?:[:. ]?(\d{2}))?\s*(am|pm)?$/i.exec(text.trim())
+  if (!m) return null
+  let hours = Number(m[1])
+  const minutes = Number(m[2] ?? 0)
+  const half = m[3]?.toLowerCase()
+  if (half) {
+    if (hours < 1 || hours > 12) return null
+    hours = (hours % 12) + (half === 'pm' ? 12 : 0)
+  }
+  return hours < 24 && minutes < 60 ? hours * 60 + minutes : null
+}
+
 /** "UTC+2", "UTC−3:30", "UTC" */
 export function formatOffset(offsetMin: number): string {
   if (offsetMin === 0) return 'UTC'

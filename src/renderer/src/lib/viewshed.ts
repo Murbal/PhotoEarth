@@ -52,10 +52,6 @@ export const VIEWSHED_BLEND_TEXELS = 8
 
 /** Analysis radius presets, meters. */
 export const VIEWSHED_RADII = [5000, 15000, 30000, 50000] as const
-/** Quick target height-offset presets above ground, meters (ground, eye, tower, tall, drone). */
-export const VIEWSHED_TARGET_PRESETS = [0, 1.7, 15, 50, 120] as const
-/** Quick viewer height-offset presets above surrounding ground, meters. */
-export const VIEWSHED_VIEWER_PRESETS = [0, 1.7, 10, 50] as const
 
 const DEG = 180 / Math.PI
 const METERS_PER_MILE = 1609.344

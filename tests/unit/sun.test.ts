@@ -1,6 +1,6 @@
 import * as Astronomy from 'astronomy-engine'
 import { describe, expect, it } from 'vitest'
-import { dayBands, geometricAltitude, lightPhase, lightWindows, skyBand, sunDay, sunDirectionENU, sunPosition } from '@renderer/lib/sun'
+import { dayBands, geometricAltitude, lightAt, lightPhase, lightWindows, skyBand, sunDay, sunDirectionENU, sunPosition } from '@renderer/lib/sun'
 import { zonedToUtc } from '@renderer/lib/time'
 
 // Independent high-precision reference (astronomy-engine, VSOP87-based, sub-arcminute),
@@ -235,5 +235,24 @@ describe('sky bands and light windows', () => {
     expect(skyBand(-2)).toBe('goldenTwilight')
     expect(skyBand(3)).toBe('golden')
     expect(skyBand(30)).toBe('day')
+  })
+})
+
+describe('lightAt', () => {
+  const bands = [
+    { start: 0, end: 400, band: 'night' },
+    { start: 400, end: 430, band: 'goldenTwilight' },
+    { start: 430, end: 470, band: 'golden' },
+    { start: 470, end: 1440, band: 'day' }
+  ] as const
+
+  it('joins the two golden bands into one golden hour', () => {
+    expect(lightAt(bands, 410)).toEqual({ name: 'Golden hour', band: 'goldenTwilight', until: 470 })
+    expect(lightAt(bands, 430)).toEqual({ name: 'Golden hour', band: 'golden', until: 470 })
+  })
+
+  it('gives no end for light that lasts past midnight, and nothing outside the bands', () => {
+    expect(lightAt(bands, 900)?.until).toBeNull()
+    expect(lightAt([], 900)).toBeNull()
   })
 })

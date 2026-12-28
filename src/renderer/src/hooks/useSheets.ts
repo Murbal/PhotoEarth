@@ -1,11 +1,17 @@
-// The phone layout (iOS, compact width or height; see ios.css): every tool panel opens in the
-// same sheet, one at a time. The panel opened last is in front; the others stay open (the
-// horizon keeps its observer, the time keeps playing) and come back when the front one closes
-// or their toolbar button is tapped.
+// Panels that share a place on screen show one at a time: the side panel (saved locations,
+// layers, shot alignment) and the tool panel above the time bar (horizon, visible area,
+// elevation profile, viewfinder). The one opened last is in front; the others stay open (the
+// horizon keeps its observer) and come back when the front one closes, or when their tab,
+// button or shortcut is used. The phone layout (iOS, compact width or height; see ios.css)
+// goes further: every panel, the time included, shares one sheet.
 import { useEffect, useSyncExternalStore } from 'react'
 import { appState, useAppStore, type AppState, type Sheet } from '../store/appStore'
 
 const SHEETS: Sheet[] = ['time', 'layers', 'bookmarks', 'alignment', 'horizon', 'viewshed', 'profile', 'viewfinder']
+
+/** The tools that take turns in the panel above the time bar. */
+export const BOTTOM_SHEETS: Sheet[] = ['horizon', 'viewshed', 'profile', 'viewfinder']
+const SIDE_SHEETS: Sheet[] = ['bookmarks', 'layers', 'alignment']
 
 /** Matches the compact rules in ios.css. */
 const COMPACT_QUERY = '(max-width: 640px), (max-height: 500px)'
@@ -40,7 +46,14 @@ export function sheetOrder(previous: Sheet[], open: Sheet[], front: Sheet | null
   return [...kept, ...picked, ...added]
 }
 
-/** Keeps `sheetFront` on the panel opened (or picked) last. Mount once (App). */
+/** Another panel in the same place is in front of this one (`stack`: front last). */
+export function isCovered(stack: Sheet[], sheet: Sheet): boolean {
+  const group = [BOTTOM_SHEETS, SIDE_SHEETS].find((g) => g.includes(sheet))
+  const at = stack.indexOf(sheet)
+  return !!group && at >= 0 && stack.slice(at + 1).some((s) => group.includes(s))
+}
+
+/** Keeps `sheetStack` and `sheetFront` up to date as panels open and close. Mount once (App). */
 export function useSheetFront(): void {
   useEffect(() => {
     let order: Sheet[] = []
@@ -51,17 +64,22 @@ export function useSheetFront(): void {
         s.sheetFront
       )
       const front = order.at(-1) ?? null
-      if (front !== s.sheetFront) s.set({ sheetFront: front })
+      const same = order.length === s.sheetStack.length && order.every((x, i) => x === s.sheetStack[i])
+      if (front !== s.sheetFront || !same) s.set({ sheetFront: front, sheetStack: order })
     }
     update(appState())
     return useAppStore.subscribe(update)
   }, [])
 }
 
-/** Props for a panel's root element: on a phone, panels behind the front one are hidden. */
-export function useSheet(sheet: Sheet): { 'data-sheet': Sheet; 'data-behind'?: '' } {
+/**
+ * Props for a panel's root element. `data-covered`: hidden behind another panel in the same
+ * place. `data-behind`: not the front panel, which hides it in the phone layout.
+ */
+export function useSheet(sheet: Sheet): { 'data-sheet': Sheet; 'data-behind'?: ''; 'data-covered'?: '' } {
   const behind = useAppStore((s) => s.sheetFront !== null && s.sheetFront !== sheet)
-  return behind ? { 'data-sheet': sheet, 'data-behind': '' } : { 'data-sheet': sheet }
+  const covered = useAppStore((s) => isCovered(s.sheetStack, sheet))
+  return { 'data-sheet': sheet, ...(behind && { 'data-behind': '' as const }), ...(covered && { 'data-covered': '' as const }) }
 }
 
 function subscribeCompact(onChange: () => void): () => void {
@@ -81,12 +99,13 @@ export function useCompactLayout(): boolean {
 }
 
 /**
- * A toolbar button's tap in the phone layout: a panel open behind the front one comes forward
- * instead of closing. Returns true when it did.
+ * A panel that is open but hidden behind another comes forward (instead of closing, for its
+ * button or shortcut). Returns true when it did.
  */
 export function bringSheetForward(sheet: Sheet): boolean {
   const s = appState()
-  if (!compactNow() || !isSheetOpen(s, sheet) || s.sheetFront === sheet) return false
+  if (!isSheetOpen(s, sheet) || s.sheetFront === sheet) return false
+  if (!compactNow() && !isCovered(s.sheetStack, sheet)) return false
   s.set({ sheetFront: sheet })
   return true
 }

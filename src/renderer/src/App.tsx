@@ -11,7 +11,7 @@ import { MapView } from './components/MapView'
 import { Onboarding } from './components/Onboarding'
 import { Crosshair, FpsIndicator, InspectCard, LoadingBar, StatusChips, Toast } from './components/Overlays'
 import { ProfilePanel } from './components/ProfilePanel'
-import { RightRail } from './components/RightRail'
+import { NavControls, ToolRail, ToolTabs } from './components/Rail'
 import { SettingsDialog } from './components/SettingsDialog'
 import { ShortcutsOverlay } from './components/ShortcutsOverlay'
 import { StatusBar } from './components/StatusBar'
@@ -19,7 +19,7 @@ import { TimePanel } from './components/TimePanel'
 import { TopBar } from './components/TopBar'
 import { ViewfinderFrame, ViewfinderPanel } from './components/Viewfinder'
 import { ViewshedPanel } from './components/ViewshedPanel'
-import { runCommand } from './commands'
+import { runCommand, toggleSheet } from './commands'
 import { getEngine } from './engine/instance'
 import { useForecastFeed } from './hooks/useForecastFeed'
 import { useShortcuts } from './hooks/useShortcuts'
@@ -98,9 +98,9 @@ function useMenuCommands(): void {
           case 'save-bookmark':
             return void saveCurrentView()
           case 'toggle-bookmarks':
-            return s.togglePanel('bookmarks')
+            return toggleSheet('bookmarks')
           case 'toggle-time-panel':
-            return s.togglePanel('time')
+            return toggleSheet('time')
           case 'toggle-viewfinder':
             return runCommand('toggle-viewfinder')
           case 'capture-viewfinder':
@@ -113,56 +113,41 @@ function useMenuCommands(): void {
   )
 }
 
-const EDGE = 70
-const SIDE_PANEL = 300
-const ALIGN_PANEL = 340
+/** The tool rail and its gaps; the search and the side panels start here. */
+const LEFT = 92
+/** The camera controls and their gaps. */
+const RIGHT = 72
+const SIDE_PANEL = 320
 const GAP = 12
-/** Right side panels sit left of the 60 px tool rail. */
-const RIGHT_PANEL_INSET = 60
-const MIN_STACK_WIDTH = 600
+const MIN_STACK_WIDTH = 440
 const STACK_BOTTOM = 40
-const STATUS_CLEARANCE = 44
 
 /**
- * Keeps the bottom stack (profile, time & sun) and the side panels (locations, layers, shot
- * alignment) from covering each other. The stack narrows to the space between open side
- * panels; only when that space is too small does it span the width, and the side panels then
- * end above it instead.
+ * Keeps the bottom stack (open tool, time bar) clear of the side panel (locations, layers,
+ * shot alignment) and of the messages at the top. The stack narrows to the space beside the
+ * side panel; in a window too narrow for that, the side panel lies over it.
  */
 function useOverlayLayout(
   root: RefObject<HTMLDivElement | null>,
   stack: RefObject<HTMLDivElement | null>,
   top: RefObject<HTMLDivElement | null>
 ): void {
-  const left = useAppStore((s) => s.panels.bookmarks)
-  const rightLayers = useAppStore((s) => s.panels.layers)
-  const rightAlignment = useAppStore((s) => s.alignment.open)
+  const side = useAppStore((s) => s.panels.bookmarks || s.panels.layers || s.alignment.open)
   useLayoutEffect(() => {
     const rootEl = root.current
     const stackEl = stack.current
     const topEl = top.current
     if (!rootEl || !stackEl) return
     const apply = () => {
-      const width = rootEl.clientWidth
-      const leftInset = left ? GAP + SIDE_PANEL + GAP : EDGE
-      let rightInset = EDGE
-      if (rightLayers && rightAlignment) rightInset = RIGHT_PANEL_INSET + SIDE_PANEL + GAP + ALIGN_PANEL + GAP
-      else if (rightAlignment) rightInset = RIGHT_PANEL_INSET + ALIGN_PANEL + GAP
-      else if (rightLayers) rightInset = RIGHT_PANEL_INSET + SIDE_PANEL + GAP
-      const besidePanels = width - leftInset - rightInset >= MIN_STACK_WIDTH
+      const free = side ? LEFT + SIDE_PANEL + GAP : LEFT
+      const beside = rootEl.clientWidth - free - RIGHT >= MIN_STACK_WIDTH
       const style = rootEl.style
-      style.setProperty('--stack-left', `${besidePanels ? leftInset : EDGE}px`)
-      style.setProperty('--stack-right', `${besidePanels ? rightInset : EDGE}px`)
-      // Keep the bottom stack clear of top-center chips and banners (and side panels when they
-      // sit above it). Banners grow with their text, so measure them rather than assume a height.
-      const sideAbove = !besidePanels && (left || rightLayers || rightAlignment)
+      style.setProperty('--top-left', `${free}px`)
+      style.setProperty('--stack-left', `${beside ? free : LEFT}px`)
+      // Banners grow with their text, so measure them rather than assume a height.
       const topBottom = topEl && topEl.offsetHeight > 0 ? topEl.offsetTop + topEl.offsetHeight + GAP : 0
-      const topClearance = Math.max(sideAbove ? 60 + 160 + GAP : 112, topBottom)
-      style.setProperty('--stack-max-height', `calc(100% - ${topClearance + STACK_BOTTOM}px)`)
-      const stackHeight = stackEl.offsetHeight
-      style.setProperty('--stack-height', `${stackHeight}px`)
-      const clearance = !besidePanels && stackHeight > 0 ? STACK_BOTTOM + stackHeight + GAP : STATUS_CLEARANCE
-      style.setProperty('--side-bottom', `${clearance}px`)
+      style.setProperty('--stack-max-height', `calc(100% - ${Math.max(62, topBottom) + STACK_BOTTOM}px)`)
+      style.setProperty('--stack-height', `${stackEl.offsetHeight}px`)
     }
     apply()
     const observer = new ResizeObserver(apply)
@@ -170,7 +155,7 @@ function useOverlayLayout(
     observer.observe(stackEl)
     if (topEl) observer.observe(topEl)
     return () => observer.disconnect()
-  }, [root, stack, top, left, rightLayers, rightAlignment])
+  }, [root, stack, top, side])
 }
 
 export function App() {
@@ -220,16 +205,18 @@ export function App() {
           <PartBoundary name="Status chips"><StatusChips /></PartBoundary>
           <PartBoundary name="Banners"><Banners /></PartBoundary>
         </div>
-        <PartBoundary name="Tool rail"><RightRail /></PartBoundary>
+        <PartBoundary name="Tool rail"><ToolRail /></PartBoundary>
+        <PartBoundary name="Camera controls"><NavControls /></PartBoundary>
         <PartBoundary name="Saved locations"><LocationsPanel /></PartBoundary>
         <PartBoundary name="Layers panel"><LayersPanel /></PartBoundary>
         <PartBoundary name="Shot alignment"><AlignmentPanel /></PartBoundary>
         <PartBoundary name="Inspect card"><InspectCard /></PartBoundary>
         <PartBoundary name="Crosshair"><Crosshair /></PartBoundary>
         <div ref={stackRef} className="bottom-stack">
+          <PartBoundary name="Tool tabs"><ToolTabs /></PartBoundary>
           <PartBoundary name="Elevation profile"><ProfilePanel /></PartBoundary>
-          <PartBoundary name="Horizon panorama"><HorizonPanel /></PartBoundary>
-          <PartBoundary name="Viewshed analysis"><ViewshedPanel /></PartBoundary>
+          <PartBoundary name="Horizon"><HorizonPanel /></PartBoundary>
+          <PartBoundary name="Visible area"><ViewshedPanel /></PartBoundary>
           <PartBoundary name="Viewfinder"><ViewfinderPanel /></PartBoundary>
           <PartBoundary name="Time panel"><TimePanel /></PartBoundary>
         </div>

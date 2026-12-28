@@ -59,7 +59,7 @@ export class RootBoundary extends Component<{ children?: ReactNode }, { error: u
         <div className="panel onboarding" role="alertdialog" aria-label="PhotoEarth hit an error">
           <h1>PhotoEarth hit an error</h1>
           <p>Your settings and saved locations are stored separately and are safe. Reloading the window usually fixes this.</p>
-          <p className="mono">{describe(this.state.error)}</p>
+          <p>{describe(this.state.error)}</p>
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
             <button className="btn primary" onClick={() => window.location.reload()}>
               Reload window

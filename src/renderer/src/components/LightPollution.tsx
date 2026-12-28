@@ -39,80 +39,62 @@ export function SkyBrightnessLegend() {
           </span>
         ))}
       </div>
-      <div className="small faint">mag/arcsec² at the zenith · darker skies have higher values</div>
     </div>
   )
 }
 
-function Opacity({ value, onChange, disabled }: { value: number; onChange: (v: number) => void; disabled?: boolean }) {
-  return (
-    <input
-      type="range"
-      min={0}
-      max={1}
-      step={0.05}
-      value={value}
-      disabled={disabled}
-      aria-label="Light pollution opacity"
-      title={`Opacity ${Math.round(value * 100)}%`}
-      onChange={(e) => onChange(Number(e.target.value))}
-      style={{ width: 90 }}
-    />
-  )
-}
-
-/** The overlay's toggle, opacity, source and legend, in the Layers panel. */
-export function LightPollutionSection() {
+/** The overlay's source, opacity and legend, under its switch in the Layers panel. */
+export function LightPollutionOptions() {
   const lp = useAppStore((s) => s.settings.lightPollution)
   const patch = useAppStore((s) => s.patchSettings)
   const source = lightPollutionSource(lp.source)
   return (
-    <div className="section light-pollution">
-      <div className="row">
-        <label className="switch grow">
-          <input type="checkbox" checked={lp.enabled} onChange={(ev) => patch((d) => void (d.lightPollution.enabled = ev.target.checked))} />
-          Light pollution
-        </label>
-        <Opacity value={lp.opacity} disabled={!lp.enabled} onChange={(v) => patch((d) => void (d.lightPollution.opacity = v))} />
-      </div>
-      <div className="row">
-        <select
-          className="input grow"
-          value={lp.source}
-          aria-label="Light pollution source"
-          onChange={(ev) => patch((d) => void (d.lightPollution.source = ev.target.value as LightPollutionSourceId))}
-        >
-          {LIGHT_POLLUTION_SOURCE_LIST.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {lp.enabled &&
-        (source.kind === 'sky-brightness' ? (
-          <SkyBrightnessLegend />
-        ) : (
-          <div style={{ marginTop: 6 }}>
-            <div className="legend-bar" style={{ background: 'linear-gradient(90deg, #000, #3a2a10 30%, #f0b45a 70%, #fff)' }} />
-            <div className="legend-labels">
-              <span>No light</span>
-              <span>Bright</span>
-            </div>
-            <div className="small faint">
-              Light emitted upward, not sky brightness. Clicked points use the {readoutSource(lp.source).label}.
-            </div>
-          </div>
+    <>
+      <select
+        className="input"
+        value={lp.source}
+        aria-label="Light pollution source"
+        onChange={(ev) => patch((d) => void (d.lightPollution.source = ev.target.value as LightPollutionSourceId))}
+      >
+        {LIGHT_POLLUTION_SOURCE_LIST.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.label}
+          </option>
         ))}
-      <div className="small faint" style={{ marginTop: 4 }}>
+      </select>
+      <label className="slider-row">
+        <span>Opacity</span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={lp.opacity}
+          aria-label="Light pollution opacity"
+          onChange={(e) => patch((d) => void (d.lightPollution.opacity = Number(e.target.value)))}
+        />
+        <span className="value">{Math.round(lp.opacity * 100)}%</span>
+      </label>
+      {source.kind === 'sky-brightness' ? (
+        <SkyBrightnessLegend />
+      ) : (
+        <div>
+          <div className="legend-bar" style={{ background: 'linear-gradient(90deg, #000, #3a2a10 30%, #f0b45a 70%, #fff)' }} />
+          <div className="legend-labels">
+            <span>No light</span>
+            <span>Bright</span>
+          </div>
+        </div>
+      )}
+      <div className="hint">
         {source.kind === 'sky-brightness'
-          ? 'Modeled artificial sky brightness on a clear, moonless night. Click a point for its estimate. '
-          : ''}
+          ? 'Sky brightness overhead on a clear, moonless night, in mag/arcsec²: higher is darker. Click the map for a point’s value. '
+          : `Light sent upward, not sky brightness. Clicked points use the ${readoutSource(lp.source).label}. `}
         <a href={source.info} target="_blank" rel="noreferrer">
           About the data
         </a>
       </div>
-    </div>
+    </>
   )
 }
 
@@ -135,9 +117,12 @@ export function SkyReadout() {
     const ratio = e.ratio < 0.1 ? e.ratio.toFixed(3) : e.ratio < 3 ? e.ratio.toFixed(2) : e.ratio.toFixed(1)
     body = (
       <>
-        <div className="sky-grid">
+        <div
+          className="sky-grid"
+          title={`Estimate: modeled brightness overhead on a clear, moonless night (${sky.source}${e.precision === 'zone' ? ', from the map colors' : ''}). Light domes near the horizon don’t show in it.`}
+        >
           <span className="k">Night sky</span>
-          <span className="mono" title="Total zenith brightness (natural 22.0 plus artificial), magnitudes per square arcsecond. Higher is darker.">
+          <span title="Total zenith brightness (natural 22.0 plus artificial), magnitudes per square arcsecond. Higher is darker.">
             {range
               ? Number.isFinite(range[1])
                 ? `${fmtMpsas(range[0])}–${fmtMpsas(range[1])}`
@@ -154,11 +139,6 @@ export function SkyReadout() {
               {ratio}× natural
             </span>
           </span>
-        </div>
-        <div className="small faint" style={{ marginTop: 4 }}>
-          Estimate: modeled zenith brightness on a clear, moonless night ({sky.source}
-          {e.precision === 'zone' ? ', from the map colors' : ''}). Light domes near the horizon don’t
-          show in it.
         </div>
       </>
     )

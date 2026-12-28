@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { getEngine } from '../engine/instance'
 import { defaultProfileName, saveProfile } from '../lib/locations'
 import { nearestSampleIndex } from '../lib/profile'
@@ -7,7 +7,6 @@ import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
 import { useSheet } from '../hooks/useSheets'
 
-const W = 820
 const H = 150
 const PAD = { left: 52, right: 12, top: 10, bottom: 22 }
 
@@ -15,7 +14,14 @@ export function ProfilePanel() {
   const sheet = useSheet('profile')
   const profile = useAppStore((s) => s.profile)
   const units = useAppStore((s) => s.settings.units)
-  const svgRef = useRef<SVGSVGElement>(null)
+  // Drawn at the size it is shown, so the labels aren't stretched or squashed.
+  const [W, setWidth] = useState(820)
+  const svgRef = useCallback((svg: SVGSVGElement | null) => {
+    if (!svg) return
+    const observer = new ResizeObserver(() => svg.clientWidth > 0 && setWidth(svg.clientWidth))
+    observer.observe(svg)
+    return () => observer.disconnect()
+  }, [])
   const savedName = useAppStore((s) => s.profiles.find((p) => p.id === s.profile.savedId)?.name ?? null)
   const [saving, setSaving] = useState(false)
   const { samples, stats, hoverIndex } = profile
@@ -50,29 +56,32 @@ export function ProfilePanel() {
         : ''
     const ticks = Array.from({ length: 4 }, (_, i) => yMin + ((i + 0.5) / 4) * (yMax - yMin))
     return { x, y, line, area, ticks, yMin, yMax, total }
-  }, [samples, stats, units])
+  }, [samples, stats, units, W])
 
   if (!profile.active && samples.length === 0 && !profile.loading && profile.points.length < 2) return null
 
   const hover = hoverIndex !== null ? samples[hoverIndex] : null
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!geometry) return
-    const r = svgRef.current!.getBoundingClientRect()
+    const r = e.currentTarget.getBoundingClientRect()
     const px = ((e.clientX - r.left) / r.width) * W
     const d = ((px - PAD.left) / (W - PAD.left - PAD.right)) * geometry.total
     getEngine()?.profile.setHover(nearestSampleIndex(samples, Math.max(0, Math.min(geometry.total, d))))
   }
 
   return (
-    <div {...sheet} className="panel profile-panel">
-      <div className="row">
-        <strong>Elevation profile</strong>
-        {savedName && <span className="muted">· {savedName}</span>}
-        {profile.loading && <span className="small muted">sampling…</span>}
-        {profile.source && !profile.loading && (
-          <span className="badge">{profile.source === 'terrain' ? 'Cesium World Terrain' : '3D Tiles surface'}</span>
-        )}
-        <span className="grow" />
+    <div {...sheet} className="panel tool-panel profile-panel" role="region" aria-label="Elevation profile">
+      <div className="tool-head">
+        <h2>Elevation profile</h2>
+        <span className="tool-sub">
+          {savedName && <span>{savedName}</span>}
+          {profile.loading && <span className="muted">Reading heights…</span>}
+          {profile.source && !profile.loading && (
+            <span className="faint" title="Where the heights come from">
+              {profile.source === 'terrain' ? 'Cesium World Terrain' : '3D Tiles surface'}
+            </span>
+          )}
+        </span>
         {profile.active ? (
           <>
             <button className="btn ghost" onClick={() => getEngine()?.profile.undo()} title="Remove last point (Backspace)">
@@ -99,14 +108,14 @@ export function ProfilePanel() {
             </button>
           </>
         )}
-        <button className="icon-btn small" title="Clear profile" onClick={() => getEngine()?.profile.clear()}>
-          <Icon name="close" size={14} />
+        <button className="icon-btn" title="Close and remove the path" aria-label="Close elevation profile" onClick={() => getEngine()?.profile.clear()}>
+          <Icon name="close" size={15} />
         </button>
       </div>
       {saving && !profile.active && <SaveProfileForm onDone={() => setSaving(false)} />}
       {profile.error && <div className="notice">{profile.error}</div>}
       {!geometry && !profile.error && (
-        <div className="muted" style={{ padding: '18px 0' }}>
+        <div className="muted" style={{ padding: '14px 0' }}>
           {profile.points.length === 0
             ? 'Click at least two points on the map to draw a path across the terrain.'
             : profile.points.length === 1
@@ -155,28 +164,28 @@ export function ProfilePanel() {
           <div className="profile-stats">
             <span>
               <span className="k">Distance</span>
-              <span className="mono">{formatDistance(stats.distance, units)}</span>
+              <span>{formatDistance(stats.distance, units)}</span>
             </span>
             <span>
-              <span className="k">Min</span>
-              <span className="mono">{formatElevation(stats.min, units)}</span>
+              <span className="k">Lowest</span>
+              <span>{formatElevation(stats.min, units)}</span>
             </span>
             <span>
-              <span className="k">Max</span>
-              <span className="mono">{formatElevation(stats.max, units)}</span>
+              <span className="k">Highest</span>
+              <span>{formatElevation(stats.max, units)}</span>
             </span>
             <span>
               <span className="k">Ascent</span>
-              <span className="mono">↑ {formatElevation(stats.ascent, units)}</span>
+              <span>{formatElevation(stats.ascent, units)}</span>
             </span>
             <span>
               <span className="k">Descent</span>
-              <span className="mono">↓ {formatElevation(stats.descent, units)}</span>
+              <span>{formatElevation(stats.descent, units)}</span>
             </span>
             {hover && (
               <span style={{ marginLeft: 'auto' }}>
                 <span className="k">At {formatDistance(hover.distance, units)}</span>
-                <span className="mono">{formatElevation(hover.elevation, units)}</span>
+                <span>{formatElevation(hover.elevation, units)}</span>
               </span>
             )}
           </div>

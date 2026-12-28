@@ -16,7 +16,7 @@ import {
   type GlowOutlook,
   type TwilightOutlook
 } from '../lib/weather'
-import { useAppStore, type WeatherState } from '../store/appStore'
+import { appState, useAppStore, type WeatherState } from '../store/appStore'
 
 /** Past this, a forecast is for somewhere else: hide it until the new one arrives. */
 const SHOW_WITHIN_M = 25_000
@@ -188,13 +188,13 @@ function TwilightLine({ kind, t, timeZone, azimuth }: { kind: 'Sunrise' | 'Sunse
   const g = t.glow
   return (
     <>
-      <span className="k">
+      <span className="muted">
         {kind} {formatClock(utcToZoned(t.utc, timeZone).minutes)}
       </span>
       <span className={`glow-rating glow-${g.rating}`} title={glowTitle(kind, t, timeZone, azimuth)}>
-        {RATING_LABEL[g.rating]} <span className="mono">{g.score}</span>
+        {RATING_LABEL[g.rating]}
       </span>
-      <span className="muted">{g.summary}</span>
+      <span>{g.summary}</span>
     </>
   )
 }
@@ -219,6 +219,7 @@ export function ForecastSection({
   onPick: (utc: number) => void
 }) {
   const { usable: forecast, status, error } = useViewForecast()
+  const enabled = useAppStore((s) => s.settings.forecast)
   const astroPrefs = useAppStore((s) => s.settings.astro)
   const days = useMemo(
     () => (forecast ? forecastDays(forecast, timeZone, utcToZoned(Date.now(), timeZone).date) : []),
@@ -243,42 +244,30 @@ export function ForecastSection({
     return map
   }, [forecast, days, timeZone, astroPrefs.minCoreAltitude, astroPrefs.allowLowMoon])
 
-  const header = (
-    <div className="forecast-header">
-      <span className="k">Weather</span>
-      {status === 'loading' && <span className="small muted">{forecast ? 'Updating…' : 'Loading forecast…'}</span>}
-      {status === 'error' && (
-        <span className="small" style={{ color: 'var(--warn)' }} title={error ?? undefined}>
-          {forecast ? 'Update failed' : `Forecast unavailable${error ? `: ${error}` : ''}`}
+  const turnOff = () => appState().patchSettings((d) => void (d.forecast = false))
+  if (!enabled) {
+    return (
+      <div className="forecast-off">
+        <span>
+          Clouds, wind and fog for the next 16 days, and how colourful each sunrise and sunset could be.
+          <span className="hint">Sends the coordinates of the view to Open-Meteo.</span>
         </span>
-      )}
-      <span
-        className="forecast-legend small muted"
-        title="Sunrise (↑), sunset (↓) colour outlook and night astro window (✦). Click one to jump to it."
-      >
-        {(['poor', 'fair', 'good', 'great'] as const).map((r) => (
-          <span key={r}>
-            <span className={`legend-swatch glow-${r}`} aria-hidden="true" />
-            {RATING_LABEL[r]}
-          </span>
-        ))}
-      </span>
-      {forecast && (
-        <span className="forecast-legend small muted" title="The three bands under the time slider: high, mid and low cloud, brighter where there's more">
-          <span className="legend-lanes" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
-          Cloud high / mid / low
-        </span>
-      )}
-      <a className="small faint forecast-credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-        Weather data by Open-Meteo.com
-      </a>
-    </div>
-  )
-  if (!forecast) return <div className="forecast">{header}</div>
+        <button className="btn primary" onClick={() => appState().patchSettings((d) => void (d.forecast = true))}>
+          Show forecast
+        </button>
+      </div>
+    )
+  }
+  if (!forecast) {
+    return (
+      <div className="forecast-off" role="status">
+        {status === 'error' ? <span className="warn">Forecast unavailable{error ? `: ${error}` : ''}</span> : <span className="muted">Loading forecast…</span>}
+        <button className="btn ghost" onClick={turnOff}>
+          Turn off
+        </button>
+      </div>
+    )
+  }
 
   const utc = zonedToUtc(date, minutes, timeZone)
   const hour = forecastHour(forecast.observer, utc)
@@ -291,7 +280,6 @@ export function ForecastSection({
 
   return (
     <div className="forecast">
-      {header}
       <div className="forecast-days" role="list" aria-label="Sunrise, sunset and astro night outlook by day">
         {days.map((d) => (
           <div role="listitem" key={d.date}>
@@ -308,91 +296,80 @@ export function ForecastSection({
         ))}
       </div>
       {today || hour ? (
-        <div className="forecast-detail">
-          {today?.sunrise && <TwilightLine kind="Sunrise" t={today.sunrise} timeZone={timeZone} azimuth={forecast.sunriseAzimuth} />}
-          {today?.sunset && <TwilightLine kind="Sunset" t={today.sunset} timeZone={timeZone} azimuth={forecast.sunsetAzimuth} />}
-          {todayAstro?.clouds && (
-            <>
-              <span className="k">Astro {formatShortDate(todayAstro.date)}</span>
-              <span className={`glow-rating astro-${todayAstro.rating}`} title={astroTitle(todayAstro, timeZone)}>
-                {todayAstro.clouds.label} <span className="mono">{todayAstro.clouds.meanCloud}%</span>
+        <>
+          <div className="forecast-detail">
+            {today?.sunrise && <TwilightLine kind="Sunrise" t={today.sunrise} timeZone={timeZone} azimuth={forecast.sunriseAzimuth} />}
+            {today?.sunset && <TwilightLine kind="Sunset" t={today.sunset} timeZone={timeZone} azimuth={forecast.sunsetAzimuth} />}
+            {todayAstro?.clouds && (
+              <>
+                <span className="muted">Night</span>
+                <span className={`glow-rating astro-${todayAstro.rating}`} title={astroTitle(todayAstro, timeZone)}>
+                  {RATING_LABEL[todayAstro.rating]}
+                </span>
+                <span>
+                  {todayAstro.clouds.label}, {todayAstro.clouds.meanCloud}% cloud
+                  {todayAstro.moonlessDark.length === 0 && ', no moonless dark sky'}
+                </span>
+              </>
+            )}
+          </div>
+          {hour && (
+            <div className="forecast-hour">
+              <span className="muted">At {formatClock(utcToZoned(hour.utc, timeZone).minutes)}</span>
+              <span title="Cloud cover: high (above ~6 km), mid (~2–6 km), low (below ~2 km), as in the bands under the time slider">
+                <span className="muted">Cloud</span> {pct(hour.cloudHigh)} high, {pct(hour.cloudMid)} mid, {pct(hour.cloudLow)} low
               </span>
-              <span className="muted">
-                {todayAstro.coreDarkWindows.length > 0 && todayAstro.peakCore ? (
+              <span title={wind?.note}>
+                <span className="muted">Wind</span> {formatSpeed(hour.windSpeed, units)}
+                {hour.windDirection !== null && ` ${compassPoint(hour.windDirection)}`}
+                {hour.windGusts !== null && (
                   <>
-                    Core window{' '}
-                    <button
-                      className="time-link mw mono"
-                      onClick={() => onPick(todayAstro.coreDarkWindows[0].start)}
-                      title="Jump to Galactic Core dark-window start"
-                    >
-                      {formatClock(localMinutesOf(todayAstro.coreDarkWindows[0].start, timeZone))}–
-                      {formatClock(localMinutesOf(todayAstro.coreDarkWindows[0].end, timeZone))}
-                    </button>
-                    {' · peak '}
-                    <button
-                      className="time-link mw mono"
-                      onClick={() => onPick(todayAstro.peakCore!.utc)}
-                      title="Jump to peak Galactic Core"
-                    >
-                      {formatClock(localMinutesOf(todayAstro.peakCore.utc, timeZone))} ({todayAstro.peakCore.altitude.toFixed(0)}°)
-                    </button>
+                    , gusts <span className={wind?.level === 'strong' ? 'warn' : ''}>{formatSpeed(hour.windGusts, units)}</span>
                   </>
-                ) : todayAstro.moonlessDark.length > 0 ? (
-                  <>
-                    Moonless dark{' '}
-                    <button
-                      className="time-link mw mono"
-                      onClick={() => onPick(todayAstro.moonlessDark[0].start)}
-                      title="Jump to moonless dark window start"
-                    >
-                      {formatClock(localMinutesOf(todayAstro.moonlessDark[0].start, timeZone))}–
-                      {formatClock(localMinutesOf(todayAstro.moonlessDark[0].end, timeZone))}
-                    </button>{' '}
-                    · core below threshold
-                  </>
-                ) : (
-                  'No moonless dark window'
                 )}
               </span>
-            </>
-          )}
-          {hour && (
-            <>
-              <span className="k">At {formatClock(utcToZoned(hour.utc, timeZone).minutes)}</span>
-              <span className="forecast-hour">
-                <span title="Cloud cover: high (above ~6 km), mid (~2–6 km), low (below ~2 km), as in the bands under the time slider">
-                  Cloud high <span className="mono">{pct(hour.cloudHigh)}</span> mid <span className="mono">{pct(hour.cloudMid)}</span> low{' '}
-                  <span className="mono">{pct(hour.cloudLow)}</span>
-                </span>
-                <span>
-                  Visibility <span className="mono">{hour.visibility === null ? '—' : formatDistance(hour.visibility, units)}</span>
-                </span>
-                <span title={wind?.note}>
-                  Wind <span className="mono">{formatSpeed(hour.windSpeed, units)}</span>
-                  {hour.windDirection !== null && ` ${compassPoint(hour.windDirection)}`}
-                  {hour.windGusts !== null && (
-                    <>
-                      , gusts <span className={`mono${wind?.level === 'strong' ? ' warn' : ''}`}>{formatSpeed(hour.windGusts, units)}</span>
-                    </>
-                  )}
-                </span>
-                <span>
-                  Rain <span className="mono">{pct(hour.precipitationProbability)}</span>
-                </span>
-                <span title={fog && fog.level !== 'low' ? fog.reason : 'Estimated from visibility, humidity, dew point and wind'}>
-                  Fog <span className={fog?.level === 'likely' ? 'warn' : ''}>{fog ? (fog.level === 'low' ? 'unlikely' : fog.level) : '—'}</span>
-                </span>
+              <span>
+                <span className="muted">Visibility</span> {hour.visibility === null ? '—' : formatDistance(hour.visibility, units)}
               </span>
-            </>
+              <span>
+                <span className="muted">Rain</span> {pct(hour.precipitationProbability)}
+              </span>
+              <span title={fog && fog.level !== 'low' ? fog.reason : 'Estimated from visibility, humidity, dew point and wind'}>
+                <span className="muted">Fog</span>{' '}
+                <span className={fog?.level === 'likely' ? 'warn' : ''}>{fog ? (fog.level === 'low' ? 'unlikely' : fog.level) : '—'}</span>
+              </span>
+            </div>
           )}
-        </div>
+        </>
       ) : (
-        <div className="small muted">
+        <div className="muted">
           No forecast for {formatShortDate(date)}
           {lastDate ? `: it covers today to ${formatShortDate(lastDate)}.` : '.'}
         </div>
       )}
+      <div className="forecast-foot">
+        <span title="Outlook for sunrise (↑) and sunset (↓) colour and the night sky (✦). Click one to go to it.">
+          {(['poor', 'fair', 'good', 'great'] as const).map((r) => (
+            <span key={r} className="legend-item">
+              <span className={`legend-swatch glow-${r}`} aria-hidden="true" />
+              {RATING_LABEL[r]}
+            </span>
+          ))}
+        </span>
+        {status === 'loading' && <span>Updating…</span>}
+        {status === 'error' && (
+          <span className="warn" title={error ?? undefined}>
+            Update failed
+          </span>
+        )}
+        <span className="spacer" />
+        <button className="link-btn" onClick={turnOff}>
+          Turn off
+        </button>
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+          Weather data by Open-Meteo.com
+        </a>
+      </div>
     </div>
   )
 }

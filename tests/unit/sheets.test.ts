@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sheetOrder } from '@renderer/hooks/useSheets'
+import { isCovered, sheetOrder } from '@renderer/hooks/useSheets'
 
 describe('sheetOrder (phone layout: one panel in front)', () => {
   it('puts a newly opened panel in front', () => {
@@ -17,5 +17,19 @@ describe('sheetOrder (phone layout: one panel in front)', () => {
 
   it('a panel opened while another was picked still comes in front', () => {
     expect(sheetOrder(['time', 'horizon'], ['time', 'horizon', 'viewfinder'], 'time')).toEqual(['horizon', 'time', 'viewfinder'])
+  })
+})
+
+describe('isCovered (desktop: one side panel and one tool panel show at a time)', () => {
+  it('covers a panel by a later one in the same place only', () => {
+    expect(isCovered(['horizon', 'viewfinder'], 'horizon')).toBe(true)
+    expect(isCovered(['horizon', 'viewfinder'], 'viewfinder')).toBe(false)
+    expect(isCovered(['alignment', 'layers'], 'alignment')).toBe(true)
+    expect(isCovered(['horizon', 'layers', 'time'], 'horizon')).toBe(false)
+  })
+
+  it('never covers the time bar or a closed panel', () => {
+    expect(isCovered(['time', 'horizon', 'layers'], 'time')).toBe(false)
+    expect(isCovered(['viewfinder'], 'horizon')).toBe(false)
   })
 })

@@ -123,7 +123,7 @@ function NumberField({
   }
   return (
     <input
-      className="input mono"
+      className="input"
       type="number"
       inputMode="decimal"
       min={min}
@@ -161,7 +161,7 @@ export function ViewfinderPanel() {
   const shotCount = useAppStore((s) => s.shots.length)
   const patchSettings = useAppStore((s) => s.patchSettings)
   const set = useAppStore((s) => s.set)
-  const [collapsed, setCollapsed] = useState(false)
+  const [options, setOptions] = useState(false)
   const [capturing, setCapturing] = useState(false)
   if (!on) return null
 
@@ -182,171 +182,140 @@ export function ViewfinderPanel() {
       : null
 
   return (
-    <div {...sheet} className="panel viewfinder-panel" role="region" aria-label="Viewfinder">
-      <div className="vf-header">
-        <Icon name="viewfinder" size={18} style={{ color: 'var(--accent)', flex: 'none' }} />
-        <div className="vf-readout">
-          <div className="mono vf-summary">{lensSummary(settings, lens)}</div>
-          <div className="small muted mono">
-            {equivalentNote && <>{equivalentNote} · </>}diag {lens.diagonal.toFixed(1)}° · crop {lens.crop.toFixed(2)}×
-          </div>
-        </div>
-        <div className="vf-bearing" title="Where the lens points: compass bearing (true north) and tilt above / below the horizon">
-          <span className="k">Lens</span>
-          <span className="mono">{bearing === null ? '—' : `${bearing.toFixed(1)}° ${compassPoint(bearing)}`}</span>
-          <span className="k">Tilt</span>
-          <span className="mono">{pitch === null ? '—' : `${pitch > 0 ? '+' : pitch < 0 ? '−' : ''}${Math.abs(pitch).toFixed(1)}°`}</span>
-          {showCore && milkyWay && (
-            <>
-              <span className="k" style={{ color: 'var(--milky-way)' }} title="Galactic Core (Sagittarius A*) azimuth and altitude">
-                Core
-              </span>
-              <span className="mono" style={{ color: 'var(--milky-way)' }}>
-                {milkyWay.azimuth.toFixed(1)}° {compassPoint(milkyWay.azimuth)} / {milkyWay.altitude >= 0 ? '+' : '−'}
-                {Math.abs(milkyWay.altitude).toFixed(1)}°
-              </span>
-            </>
+    <div {...sheet} className="panel tool-panel" role="region" aria-label="Viewfinder">
+      <div className="tool-head">
+        <h2>Viewfinder</h2>
+        <span className="tool-sub">
+          <span title={`Angle of view, diagonal ${lens.diagonal.toFixed(1)}°. ${lens.sensor.label}, crop factor ${lens.crop.toFixed(2)}`}>
+            {lens.horizontal.toFixed(1)}° × {lens.vertical.toFixed(1)}°
+          </span>
+          {bearing !== null && pitch !== null && (
+            <span className="muted" title="Where the lens points: compass bearing (true north) and tilt above or below the horizon">
+              Facing {bearing.toFixed(1)}° {compassPoint(bearing)}, tilted {pitch > 0 ? '+' : pitch < 0 ? '−' : ''}
+              {Math.abs(pitch).toFixed(1)}°
+            </span>
           )}
-        </div>
-        <div className="vf-actions">
-          <button
-            className="btn primary vf-action"
-            disabled={capturing}
-            title="Save an image of the viewfinder and its exact view details (C)"
-            onClick={capture}
-          >
-            <Icon name="camera" size={14} /> {capturing ? 'Saving…' : 'Capture'}
+          {showCore && milkyWay && (
+            <span style={{ color: 'var(--milky-way)' }} title="Direction and height of the Milky Way core">
+              Core {milkyWay.azimuth.toFixed(1)}° {compassPoint(milkyWay.azimuth)}, {milkyWay.altitude >= 0 ? '+' : '−'}
+              {Math.abs(milkyWay.altitude).toFixed(1)}°
+            </span>
+          )}
+        </span>
+        {shotCount > 0 && (
+          <button className="btn" title={`Compare your captured compositions (${shortcutLabel('Shift+C')})`} onClick={() => set({ compositionsOpen: true })}>
+            <Icon name="compare" size={14} /> Compare {shotCount}
           </button>
-          <button
-            className="btn vf-action"
-            title={`Compare saved compositions (${shortcutLabel('Shift+C')})`}
-            onClick={() => set({ compositionsOpen: true })}
-          >
-            <Icon name="compare" size={14} /> {shotCount > 0 ? `Compare (${shotCount})` : 'Compositions'}
-          </button>
-        </div>
-        <button
-          className="icon-btn small"
-          title={collapsed ? 'Show lens controls' : 'Hide lens controls'}
-          aria-label={collapsed ? 'Show lens controls' : 'Hide lens controls'}
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          <Icon name={collapsed ? 'chevronUp' : 'chevronDown'} size={14} />
+        )}
+        <button className="btn primary" disabled={capturing} title="Save an image of the frame and its exact view (C)" onClick={capture}>
+          <Icon name="camera" size={14} /> {capturing ? 'Saving…' : 'Capture'}
         </button>
-        <button className="icon-btn small" title="Close viewfinder (V)" aria-label="Close viewfinder" onClick={() => set({ viewfinder: false })}>
-          <Icon name="close" size={14} />
+        <button className={`icon-btn ${options ? 'active' : ''}`} title="Sensor, frame and guides" aria-label="Options" aria-expanded={options} onClick={() => setOptions(!options)}>
+          <Icon name="options" size={16} />
+        </button>
+        <button className="icon-btn" title="Close (V)" aria-label="Close viewfinder" onClick={() => set({ viewfinder: false })}>
+          <Icon name="close" size={15} />
         </button>
       </div>
 
-      {!collapsed && (
-        <>
-          <div className="row vf-focal">
-            <span className="muted vf-label">Focal length</span>
-            <input
-              type="range"
-              className="grow"
-              min={0}
-              max={1}
-              step={0.001}
-              aria-label="Focal length (logarithmic)"
-              aria-valuetext={formatFocal(settings.focalLength)}
-              value={focalToSlider(settings.focalLength)}
-              onChange={(e) => setFocal(sliderToFocal(Number(e.target.value)))}
-            />
-            <NumberField label="Focal length in mm" value={settings.focalLength} min={FOCAL_MIN} max={FOCAL_MAX} width={74} onCommit={setFocal} />
-            <span className="faint">mm</span>
-          </div>
+      <div className="vf-lens">
+        <label className="vf-focal" title={`Focal length${equivalentNote ? ` (${equivalentNote})` : ''}`}>
+          <NumberField label="Focal length in mm" value={settings.focalLength} min={FOCAL_MIN} max={FOCAL_MAX} width={52} onCommit={setFocal} />
+          mm
+        </label>
+        <div className="vf-scale">
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.001}
+            aria-label="Focal length (logarithmic)"
+            aria-valuetext={formatFocal(settings.focalLength)}
+            value={focalToSlider(settings.focalLength)}
+            onChange={(e) => setFocal(sliderToFocal(Number(e.target.value)))}
+          />
           <div className="vf-presets" role="group" aria-label="Focal length presets">
             {FOCAL_PRESETS.map((mm) => (
               <button
                 key={mm}
-                className={`btn ghost vf-preset ${Math.abs(settings.focalLength - mm) < 0.5 ? 'active' : ''}`}
+                className={Math.abs(settings.focalLength - mm) < 0.5 ? 'active' : ''}
                 aria-pressed={Math.abs(settings.focalLength - mm) < 0.5}
+                // On the slider's own scale: its thumb is 14px wide and stays inside the track.
+                style={{ left: `calc(7px + (100% - 14px) * ${focalToSlider(mm).toFixed(4)})` }}
                 onClick={() => setFocal(mm)}
               >
                 {mm}
               </button>
             ))}
-            <span className="small faint vf-keys">
-              <span className="kbd">,</span> <span className="kbd">.</span> step · <span className="kbd">Shift</span> fine
+          </div>
+        </div>
+        <div className="segmented" role="group" aria-label="Orientation">
+          <button className={!settings.portrait ? 'active' : ''} aria-pressed={!settings.portrait} title="Landscape" aria-label="Landscape" onClick={() => patch((v) => void (v.portrait = false))}>
+            <span className="orient" aria-hidden="true" />
+          </button>
+          <button className={settings.portrait ? 'active' : ''} aria-pressed={settings.portrait} title="Portrait" aria-label="Portrait" onClick={() => patch((v) => void (v.portrait = true))}>
+            <span className="orient portrait" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {options && (
+        <div className="tool-options">
+          <label className="field-inline">
+            <span className="muted">Sensor</span>
+            <select className="input" value={settings.sensor} onChange={(e) => patch((v) => void (v.sensor = e.target.value as SensorId))} style={{ width: 200 }}>
+              {SENSORS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {settings.sensor === 'custom' && (
+            <span className="field-inline">
+              <NumberField
+                label="Custom sensor width in mm"
+                value={settings.customSensor.width}
+                min={SENSOR_SIZE_RANGE.min}
+                max={SENSOR_SIZE_RANGE.max}
+                step={0.1}
+                width={62}
+                onCommit={(w) => patch((v) => void (v.customSensor.width = w))}
+              />
+              <span className="muted">×</span>
+              <NumberField
+                label="Custom sensor height in mm"
+                value={settings.customSensor.height}
+                min={SENSOR_SIZE_RANGE.min}
+                max={SENSOR_SIZE_RANGE.max}
+                step={0.1}
+                width={62}
+                onCommit={(h) => patch((v) => void (v.customSensor.height = h))}
+              />
+              <span className="muted">mm</span>
             </span>
-          </div>
-          <div className="row vf-options">
-            <label className="vf-field">
-              <span className="muted">Sensor</span>
-              <select
-                className="input"
-                value={settings.sensor}
-                onChange={(e) => patch((v) => void (v.sensor = e.target.value as SensorId))}
-                style={{ width: 210 }}
-              >
-                {SENSORS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {settings.sensor === 'custom' && (
-              <span className="vf-field">
-                <NumberField
-                  label="Custom sensor width in mm"
-                  value={settings.customSensor.width}
-                  min={SENSOR_SIZE_RANGE.min}
-                  max={SENSOR_SIZE_RANGE.max}
-                  step={0.1}
-                  width={66}
-                  onCommit={(w) => patch((v) => void (v.customSensor.width = w))}
-                />
-                <span className="faint">×</span>
-                <NumberField
-                  label="Custom sensor height in mm"
-                  value={settings.customSensor.height}
-                  min={SENSOR_SIZE_RANGE.min}
-                  max={SENSOR_SIZE_RANGE.max}
-                  step={0.1}
-                  width={66}
-                  onCommit={(h) => patch((v) => void (v.customSensor.height = h))}
-                />
-                <span className="faint">mm</span>
-              </span>
-            )}
-            <label className="vf-field">
-              <span className="muted">Frame</span>
-              <select className="input" value={settings.aspect} onChange={(e) => patch((v) => void (v.aspect = e.target.value as FrameAspect))} style={{ width: 118 }}>
-                {ASPECTS.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.id === 'native' ? `Sensor (${nativeRatioLabel(lens)})` : a.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="segmented" role="group" aria-label="Orientation">
-              <button className={!settings.portrait ? 'active' : ''} aria-pressed={!settings.portrait} onClick={() => patch((v) => void (v.portrait = false))}>
-                Landscape
-              </button>
-              <button className={settings.portrait ? 'active' : ''} aria-pressed={settings.portrait} onClick={() => patch((v) => void (v.portrait = true))}>
-                Portrait
-              </button>
-            </div>
-            <label className="vf-field">
-              <span className="muted">Guides</span>
-              <select
-                className="input"
-                value={settings.guide}
-                onChange={(e) => patch((v) => void (v.guide = e.target.value as CompositionGuide))}
-                style={{ width: 200 }}
-              >
-                {GUIDES.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </>
+          )}
+          <label className="field-inline">
+            <span className="muted">Frame</span>
+            <select className="input" value={settings.aspect} onChange={(e) => patch((v) => void (v.aspect = e.target.value as FrameAspect))}>
+              {ASPECTS.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.id === 'native' ? `Sensor (${nativeRatioLabel(lens)})` : a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field-inline">
+            <span className="muted">Guides</span>
+            <select className="input" value={settings.guide} onChange={(e) => patch((v) => void (v.guide = e.target.value as CompositionGuide))}>
+              {GUIDES.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       )}
     </div>
   )

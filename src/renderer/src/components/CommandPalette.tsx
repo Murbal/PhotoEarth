@@ -198,13 +198,20 @@ function PaletteDialog() {
         out.push({ key: `pr-${p.id}`, group: 'Saved profiles', icon: 'profile', title: p.name, subtitle: at, run: () => openProfile(p) })
       }
     }
+    // Before anything is typed: the main tools only, rather than every command there is.
+    if (!q) {
+      for (const c of getCommands()) {
+        if (c.suggest) out.push({ key: `cmd-${c.id}`, group: 'Suggestions', icon: c.suggest, title: c.title, hint: c.keys, run: c.run })
+      }
+      return out
+    }
     const cmds = getCommands()
       .map((c: Command) => ({ c, score: matches(q, c.title, c.keywords, c.group) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, q ? 12 : 60)
+      .slice(0, 12)
     for (const { c } of cmds) {
-      out.push({ key: `cmd-${c.id}`, group: 'Commands', icon: 'command', title: c.title, hint: c.keys, run: c.run })
+      out.push({ key: `cmd-${c.id}`, group: 'Commands', icon: c.suggest ?? 'command', title: c.title, hint: c.keys, run: c.run })
     }
     return out
   }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, session])
@@ -253,7 +260,7 @@ function PaletteDialog() {
           <input
             ref={inputRef}
             value={query}
-            placeholder={hasGoogleKey ? 'Search a place, paste coordinates or a Google Maps link, or type a command' : 'Coordinates, Google Maps links, bookmarks or commands'}
+            placeholder={hasGoogleKey ? 'Search places, coordinates or commands' : 'Search coordinates, saved locations or commands'}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') setSelected((s) => Math.min(items.length - 1, s + 1))
@@ -338,7 +345,7 @@ function PaletteDialog() {
           <span>
             <span className="kbd">Esc</span> close
           </span>
-          <span style={{ marginLeft: 'auto' }}>Decimal, DMS and Google Maps URLs accepted</span>
+          <span style={{ marginLeft: 'auto' }}>Google Maps links work too</span>
         </div>
       </div>
     </div>

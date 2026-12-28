@@ -35,17 +35,14 @@
 }
 
 [data-platform='ios'] .statusbar {
-  height: calc(30px + var(--safe-bottom));
+  height: calc(28px + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
   margin: 0 calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left));
   padding-left: calc(12px + var(--safe-left));
   padding-right: calc(12px + var(--safe-right));
 }
 
-[data-platform='ios'] .right-rail {
-  bottom: calc(44px + var(--safe-bottom));
-}
-
+[data-platform='ios'] .nav,
 [data-platform='ios'] .bottom-stack {
   bottom: calc(40px + var(--safe-bottom));
 }
@@ -63,15 +60,8 @@
 
 /* iOS keeps :hover after a tap, which would leave tooltips and shortcut hints up. */
 @media (hover: none) {
-  [data-platform='ios'] .rail-tip,
+  [data-platform='ios'] .tip,
   [data-platform='ios'] .kbd:not(.gesture) {
-    display: none;
-  }
-}
-
-/* First-person fly mode needs pointer lock (a mouse or trackpad). */
-@media (pointer: coarse) and (hover: none) {
-  [data-platform='ios'] .rail-btn[aria-label^='Fly mode'] {
     display: none;
   }
 }
@@ -86,7 +76,7 @@
 }
 
 /* ───────────── phones: compact width (portrait) or height (landscape) ─────────────
- * The tools sit in a bar at the bottom, settings and help beside the search, the compass column
+ * The tools sit in a bar at the bottom, settings and help beside the search, the camera controls
  * below them. Every panel opens in one sheet, one at a time (useSheets: the others stay open
  * behind it, marked data-behind): above the tool bar in portrait, down the left in landscape.
  * Keep the media query in step with COMPACT_QUERY in hooks/useSheets.ts.
@@ -96,8 +86,8 @@
   [data-platform='ios'] .overlay-root {
     --gap: 6px;
     --top-row: 42px;
-    --bar-h: 44px;
-    --bar-bottom: calc(30px + var(--safe-bottom) + var(--gap));
+    --bar-h: 54px;
+    --bar-bottom: calc(28px + var(--safe-bottom) + var(--gap));
     --sheet-top: calc(var(--top-row) + 2 * var(--gap));
     --sheet-bottom: calc(var(--bar-bottom) + var(--bar-h) + var(--gap));
   }
@@ -119,69 +109,55 @@
     height: var(--top-row);
   }
 
-  /* The rail's parts are placed on their own. */
-  [data-platform='ios'] .right-rail {
-    display: contents;
-  }
-
-  [data-platform='ios'] .right-rail > * {
-    position: absolute;
-    pointer-events: auto;
-  }
-
-  [data-platform='ios'] .right-rail > .toolbar {
-    flex-direction: row;
-    align-items: center;
-    gap: 0;
-  }
-
-  [data-platform='ios'] .right-rail > .toolbar:not(.rail-corner) {
+  [data-platform='ios'] .rail {
+    top: auto;
     left: var(--gap);
     right: var(--gap);
     bottom: var(--bar-bottom);
+    width: auto;
     height: var(--bar-h);
-    padding: 0 3px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-direction: row;
   }
 
-  [data-platform='ios'] .right-rail > .toolbar:not(.rail-corner) .rail-btn {
+  [data-platform='ios'] .rail-item {
     flex: 1 1 0;
-    min-width: 34px;
-    height: 38px;
+    min-width: 0;
+    height: 100%;
   }
 
   [data-platform='ios'] .rail-corner {
+    position: absolute;
     top: var(--gap);
     right: var(--gap);
+    align-items: center;
     height: var(--top-row);
-    padding: 0 3px;
+    padding: 0 6px;
   }
 
-  [data-platform='ios'] .right-rail > .nav-widgets {
+  [data-platform='ios'] .tools-menu {
+    top: auto;
+    left: var(--gap);
+    right: var(--gap);
+    bottom: var(--sheet-bottom);
+    width: auto;
+    max-height: calc(100% - var(--sheet-bottom) - var(--sheet-top));
+    overflow-y: auto;
+  }
+
+  /* The bar and its menu switch between the open tools. */
+  [data-platform='ios'] .tool-tabs {
+    display: none;
+  }
+
+  [data-platform='ios'] .nav {
     top: var(--sheet-top);
     right: var(--gap);
-    margin: 0;
+    bottom: auto;
     gap: 6px;
   }
 
-  [data-platform='ios'] .compass {
-    width: 44px;
-    height: 44px;
-  }
-
-  [data-platform='ios'] .compass svg {
-    width: 40px;
-    height: 40px;
-  }
-
-  [data-platform='ios'] .tilt-widget {
-    width: 36px;
-    height: 36px;
-  }
-
-  /* Pinch zooms and tilts; the compass, level-horizon and eye-level buttons stay. */
-  [data-platform='ios'] .nav-widgets .zoom-widget:last-child {
+  /* Pinch zooms. */
+  [data-platform='ios'] .nav-zoom {
     display: none;
   }
 
@@ -189,7 +165,7 @@
   [data-platform='ios'] .top-center {
     top: var(--sheet-top);
     left: var(--gap);
-    right: calc(2 * var(--gap) + 44px);
+    right: calc(2 * var(--gap) + 46px);
     max-width: none;
   }
 
@@ -213,11 +189,7 @@
   }
 
   /* The sheet: portrait, full width above the tool bar, under half the screen. */
-  [data-platform='ios'] .side-panel,
-  [data-platform='ios'] .side-panel.left,
-  [data-platform='ios'] .side-panel.right,
-  [data-platform='ios'] .alignment-panel,
-  [data-platform='ios'] .alignment-panel.shifted {
+  [data-platform='ios'] .side-panel {
     top: auto;
     left: var(--gap);
     right: var(--gap);
@@ -256,29 +228,29 @@
     bottom: var(--sheet-bottom);
   }
 
-  /* Time panel: the controls wrap under the clock, the tables shrink to fit. */
-  [data-platform='ios'] .time-panel {
-    padding: 8px 12px 10px;
+  [data-platform='ios'] .tool-panel {
+    padding: 8px 8px 12px 14px;
   }
 
-  [data-platform='ios'] .time-controls {
-    width: 100%;
-    margin-left: 0;
+  [data-platform='ios'] .time-panel {
+    padding: 8px 14px 10px;
+  }
+
+  [data-platform='ios'] .time-place {
+    display: none;
+  }
+
+  [data-platform='ios'] .season-tab {
     flex-wrap: wrap;
     gap: 6px;
   }
 
-  [data-platform='ios'] .time-controls .input {
-    flex: 1 1 100px;
-    width: auto !important;
-    min-width: 0;
+  [data-platform='ios'] .season-tab .grow {
+    flex-basis: 100%;
   }
 
-  [data-platform='ios'] .sky-readouts {
-    max-width: 100%;
-    overflow-x: auto;
-    gap: 3px 10px;
-    font-size: 11px;
+  [data-platform='ios'] .season-year {
+    margin: 0 auto;
   }
 
   /* The season names collide on a narrow slider; their lines (and titles) stay. */
@@ -287,14 +259,13 @@
   }
 
   [data-platform='ios'] .statusbar {
-    gap: 10px;
+    gap: 12px;
     font-size: 11px;
   }
 
-  /* Cursor position and elevation follow a hovering pointer; heading and pitch show on the compass. */
-  [data-platform='ios'] .statusbar > .item:nth-child(1),
-  [data-platform='ios'] .statusbar > .item:nth-child(2),
-  [data-platform='ios'] .statusbar > .item:nth-child(4) {
+  /* The position follows a hovering pointer; the rest is room for the credits. */
+  [data-platform='ios'] .statusbar .cursor-item,
+  [data-platform='ios'] .statusbar .item .k {
     display: none;
   }
 
@@ -315,20 +286,18 @@
     width: var(--sheet-width);
   }
 
-  [data-platform='ios'] .right-rail > .toolbar:not(.rail-corner) {
+  [data-platform='ios'] .rail {
     left: auto;
-    max-width: calc(100% - var(--sheet-width) - 3 * var(--gap));
+    width: calc(100% - var(--sheet-width) - 3 * var(--gap));
+    max-width: 380px;
   }
 
-  [data-platform='ios'] .right-rail > .toolbar:not(.rail-corner) .rail-btn {
-    flex: 0 0 34px;
+  [data-platform='ios'] .tools-menu {
+    left: auto;
+    width: 380px;
   }
 
   [data-platform='ios'] .side-panel,
-  [data-platform='ios'] .side-panel.left,
-  [data-platform='ios'] .side-panel.right,
-  [data-platform='ios'] .alignment-panel,
-  [data-platform='ios'] .alignment-panel.shifted,
   [data-platform='ios'] .bottom-stack {
     top: var(--sheet-top);
     right: auto;
@@ -407,8 +376,7 @@
     border-bottom: 1px solid var(--panel-border);
   }
 
-  [data-platform='ios'] .dialog .row,
-  [data-platform='ios'] .dialog .dialog-footer {
+  [data-platform='ios'] .dialog .row {
     flex-wrap: wrap;
   }
 

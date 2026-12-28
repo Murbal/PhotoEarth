@@ -40,13 +40,13 @@ export function LocationsPanel() {
   const togglePanel = useAppStore((s) => s.togglePanel)
   if (!open) return null
   return (
-    <div {...sheet} className="panel side-panel left locations-panel" role="region" aria-label="Saved locations">
+    <div {...sheet} className="panel side-panel locations-panel" role="region" aria-label="Saved locations">
       {active ? (
         <LocationEditor key={active.id} location={active} />
       ) : (
         <>
           <div className="panel-header">
-            Saved locations <span className="spacer" />
+            <h2>Saved locations</h2>
             <button className="icon-btn small" title="Close" aria-label="Close saved locations" onClick={() => togglePanel('bookmarks', false)}>
               <Icon name="close" size={14} />
             </button>
@@ -96,9 +96,9 @@ function LocationList() {
             </button>
           )}
         </div>
-        <label className="switch small muted" style={{ marginTop: 6 }}>
+        <label className="switch" title="Opening the location again also restores the date and time">
           <input type="checkbox" checked={includeTime} onChange={(e) => patch((d) => void (d.bookmarkIncludeTime = e.target.checked))} />
-          Include simulated date & time
+          Save the date and time too
         </label>
         {bookmarks.length > 0 && (
           <div className="location-filters">
@@ -127,7 +127,7 @@ function LocationList() {
           </div>
         )}
       </div>
-      <div className="scroll" style={{ padding: '0 6px 8px' }}>
+      <div className="scroll" style={{ padding: '0 8px 10px' }}>
         {bookmarks.length === 0 && (
           <div className="muted" style={{ padding: '6px 8px 10px' }}>
             No saved locations yet. Press <span className="kbd">{shortcutLabel('Mod+B')}</span> to save the current view.
@@ -276,7 +276,7 @@ function LocationEditor({ location: b }: { location: Bookmark }) {
         <button className="icon-btn small" title="Back to all locations" aria-label="Back to all locations" onClick={() => set({ activeLocation: null })}>
           <Icon name="chevronLeft" size={15} />
         </button>
-        Location <span className="spacer" />
+        <h2>Location</h2>
         <button className="icon-btn small" title="Close" aria-label="Close saved locations" onClick={() => (set({ activeLocation: null }), togglePanel('bookmarks', false))}>
           <Icon name="close" size={14} />
         </button>

@@ -35,7 +35,7 @@ export function buildMenu(): void {
       label: '&View',
       submenu: [
         { label: 'Saved Locations', click: () => send('toggle-bookmarks') },
-        { label: 'Time & Sun Panel', click: () => send('toggle-time-panel') },
+        { label: 'Time & Light', click: () => send('toggle-time-panel') },
         { label: 'Viewfinder', click: () => send('toggle-viewfinder') },
         { label: 'Compare Compositions', click: () => send('open-compositions') },
         { label: 'FPS Indicator', click: () => send('toggle-fps') },

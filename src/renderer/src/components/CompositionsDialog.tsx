@@ -384,8 +384,8 @@ function GalleryView({
                 <div className="comp-card-title" title={shot.name} onClick={() => onInspect(shot.id)}>
                   {shot.name}
                 </div>
-                <div className="small muted mono comp-card-meta">{lensSummary(shot.viewfinder)}</div>
-                <div className="small faint mono comp-card-meta">
+                <div className="small muted comp-card-meta">{lensSummary(shot.viewfinder)}</div>
+                <div className="small faint comp-card-meta">
                   {shotLocalTime(shot)} · {shotBearing(shot)} · {shotTilt(shot)}
                 </div>
                 <div className="row comp-card-actions">
@@ -569,7 +569,7 @@ function CompareView({
                 {rows.map((r) => (
                   <div key={r.label} className={`comp-spec-row ${r.diff ? 'diff' : ''}`}>
                     <span className="k">{r.label}</span>
-                    <span className="v mono">{r.values[idx]}</span>
+                    <span className="v">{r.values[idx]}</span>
                   </div>
                 ))}
                 {shot.notes && (
@@ -708,14 +708,14 @@ function SplitView({
           </div>
         </div>
         <div className="comp-split-tag left">
-          <span className="comp-badge">A</span> {shotA.name} · <span className="mono">{shotLocalTime(shotA)}</span>
+          <span className="comp-badge">A</span> {shotA.name} · <span>{shotLocalTime(shotA)}</span>
         </div>
         <div className="comp-split-tag right">
-          <span className="comp-badge">B</span> {shotB.name} · <span className="mono">{shotLocalTime(shotB)}</span>
+          <span className="comp-badge">B</span> {shotB.name} · <span>{shotLocalTime(shotB)}</span>
         </div>
       </div>
 
-      <div className="comp-split-summary small mono muted">
+      <div className="comp-split-summary small muted">
         <span>Vantage separation: <strong>{distM < 1 ? 'Same spot' : formatDistance(distM, units)}</strong></span>
         <span>Focal Δ: <strong>{Math.abs(focalDelta) < 0.1 ? 'Same' : `${focalDelta > 0 ? '+' : '−'}${Math.abs(focalDelta).toFixed(0)} mm`}</strong></span>
         <span>Time Δ: <strong>{timeDeltaMin === 0 ? 'Same' : `${timeDeltaMin > 0 ? '+' : '−'}${formatMinutesDelta(Math.abs(timeDeltaMin))}`}</strong></span>
@@ -782,7 +782,7 @@ function InspectView({
             <button className="icon-btn small" aria-label="Previous composition" onClick={() => go(-1)}>
               <Icon name="chevronLeft" size={16} />
             </button>
-            <span className="small mono muted">
+            <span className="small muted">
               {index + 1} / {shots.length}
             </span>
             <button className="icon-btn small" aria-label="Next composition" onClick={() => go(1)}>
@@ -819,42 +819,42 @@ function InspectView({
           <div className="comp-detail-title">Exact View Parameters</div>
           <div className="comp-spec-row">
             <span className="k">Lens</span>
-            <span className="v mono">{lensSummary(shot.viewfinder, lens)}</span>
+            <span className="v">{lensSummary(shot.viewfinder, lens)}</span>
           </div>
           <div className="comp-spec-row">
             <span className="k">35 mm eq.</span>
-            <span className="v mono">{Math.round(lens.equivalent)} mm · diag {lens.diagonal.toFixed(1)}°</span>
+            <span className="v">{Math.round(lens.equivalent)} mm · diag {lens.diagonal.toFixed(1)}°</span>
           </div>
           <div className="comp-spec-row">
             <span className="k">Camera</span>
-            <span className="v mono">{formatLatLon(shot.camera.latitude, shot.camera.longitude, coordFormat)}</span>
+            <span className="v">{formatLatLon(shot.camera.latitude, shot.camera.longitude, coordFormat)}</span>
           </div>
           <div className="comp-spec-row">
             <span className="k">Altitude</span>
-            <span className="v mono">
+            <span className="v">
               {shot.meta.heightMsl !== null ? `${formatElevation(shot.meta.heightMsl, units)} MSL` : `${formatElevation(shot.camera.height, units)} ellip.`}
               {shot.meta.heightAgl !== null ? ` · ${formatElevation(shot.meta.heightAgl, units)} AGL` : ''}
             </span>
           </div>
           <div className="comp-spec-row">
             <span className="k">Orientation</span>
-            <span className="v mono">
+            <span className="v">
               {shotBearing(shot)} · tilt {shotTilt(shot)}
               {Math.abs(shot.camera.roll) > 0.1 ? ` · roll ${shot.camera.roll.toFixed(1)}°` : ''}
             </span>
           </div>
           <div className="comp-spec-row">
             <span className="k">Time</span>
-            <span className="v mono">{shotLocalTime(shot)} ({shot.time.timeZone})</span>
+            <span className="v">{shotLocalTime(shot)} ({shot.time.timeZone})</span>
           </div>
           <div className="comp-spec-row">
             <span className="k">UTC</span>
-            <span className="v mono">{shot.time.utc}</span>
+            <span className="v">{shot.time.utc}</span>
           </div>
           {shot.meta.sun && (
             <div className="comp-spec-row">
               <span className="k">Sun</span>
-              <span className="v mono">
+              <span className="v">
                 {shot.meta.sun.azimuth.toFixed(1)}° {compassPoint(shot.meta.sun.azimuth)} · {shot.meta.sun.altitude >= 0 ? '+' : '−'}
                 {Math.abs(shot.meta.sun.altitude).toFixed(1)}°
               </span>
@@ -863,7 +863,7 @@ function InspectView({
           {shot.meta.moon && (
             <div className="comp-spec-row">
               <span className="k">Moon</span>
-              <span className="v mono">
+              <span className="v">
                 {shot.meta.moon.azimuth.toFixed(1)}° {compassPoint(shot.meta.moon.azimuth)} · {shot.meta.moon.altitude >= 0 ? '+' : '−'}
                 {Math.abs(shot.meta.moon.altitude).toFixed(1)}° · {Math.round(shot.meta.moon.illumination * 100)}%
               </span>
@@ -872,7 +872,7 @@ function InspectView({
           {shot.meta.milkyWay && (
             <div className="comp-spec-row">
               <span className="k">Galactic Core</span>
-              <span className="v mono">
+              <span className="v">
                 {shot.meta.milkyWay.azimuth.toFixed(1)}° {compassPoint(shot.meta.milkyWay.azimuth)} · {shot.meta.milkyWay.altitude >= 0 ? '+' : '−'}
                 {Math.abs(shot.meta.milkyWay.altitude).toFixed(1)}°
               </span>
@@ -880,11 +880,11 @@ function InspectView({
           )}
           <div className="comp-spec-row">
             <span className="k">Scene</span>
-            <span className="v mono">{shotSceneSummary(shot)}</span>
+            <span className="v">{shotSceneSummary(shot)}</span>
           </div>
           <div className="comp-spec-row">
             <span className="k">Image</span>
-            <span className="v mono">
+            <span className="v">
               {shot.width} × {shot.height} px · {(shot.bytes / 1024).toFixed(0)} KB
             </span>
           </div>

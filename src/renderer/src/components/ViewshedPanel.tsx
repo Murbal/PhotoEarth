@@ -7,8 +7,6 @@ import { compassPoint, FEET_PER_METER, formatDistance, formatElevation } from '.
 import {
   formatArea,
   VIEWSHED_RADII,
-  VIEWSHED_TARGET_PRESETS,
-  VIEWSHED_VIEWER_PRESETS,
   viewshedRingInterval
 } from '../lib/viewshed'
 import { useAppStore, appState } from '../store/appStore'
@@ -18,12 +16,6 @@ import { useSheet } from '../hooks/useSheets'
 function formatRadiusLabel(meters: number, units: Units): string {
   if (units === 'imperial') return `${Math.round(meters / 1609.344)} mi`
   return `${Math.round(meters / 1000)} km`
-}
-
-function formatOffsetLabel(meters: number, units: Units): string {
-  if (meters === 0) return '0'
-  if (units === 'imperial') return `${Math.round(meters * FEET_PER_METER)} ft`
-  return Number.isInteger(meters) ? `${meters} m` : `${meters.toFixed(1)} m`
 }
 
 /** Numeric offset input in current display units (meters or feet), committing back to meters. */
@@ -50,7 +42,7 @@ function OffsetField({
   }
   return (
     <input
-      className="input mono vs-num"
+      className="input vs-num"
       type="number"
       inputMode="decimal"
       min={0}
@@ -75,7 +67,7 @@ function OffsetField({
   )
 }
 
-/** Compact bottom-stack control panel shown while a viewshed overlay is active. */
+/** The visible area (viewshed) around a target: its size, radius and display options. */
 export function ViewshedPanel() {
   const sheet = useSheet('viewshed')
   const state = useAppStore((s) => s.viewshed)
@@ -84,7 +76,7 @@ export function ViewshedPanel() {
   const coordFormat = useAppStore((s) => s.settings.coordFormat)
   const hasIon = useAppStore((s) => !!s.keys.cesiumIonToken)
   const patchSettings = useAppStore((s) => s.patchSettings)
-  const [collapsed, setCollapsed] = useState(false)
+  const [options, setOptions] = useState(false)
 
   if (!state.open) return null
 
@@ -92,292 +84,126 @@ export function ViewshedPanel() {
   const engine = getEngine()
   const unitTag = units === 'imperial' ? 'ft' : 'm'
   const ringSpacing = viewshedRingInterval(settings.radius, units)
-  const pct = state.stats ? `${(state.stats.visibleFraction * 100).toFixed(1)}%` : null
+  const pct = state.stats ? `${(state.stats.visibleFraction * 100).toFixed(0)}%` : null
   const area = state.stats ? formatArea(state.stats.visibleAreaM2, units) : null
 
   return (
-    <div {...sheet} className="panel viewshed-panel" role="region" aria-label="Viewshed analysis">
-      <div className="row vs-head">
-        <Icon name="viewshed" size={17} style={{ color: 'var(--ok)', flex: 'none' }} />
-        <strong>Viewshed</strong>
-        {state.target && (
-          <span className="mono small muted vs-coords" title="Viewshed target coordinates and ground elevation">
-            {formatLatLon(state.target.latitude, state.target.longitude, coordFormat)} · {formatElevation(state.target.groundMsl, units)}
-            {settings.targetOffset > 0 && ` (+${formatOffsetLabel(settings.targetOffset, units)})`}
-          </span>
-        )}
-        {state.status === 'loading' && (
-          <span className="badge" role="status">
-            Loading {state.loaded}/{state.levels}…
-          </span>
-        )}
-        {state.stats && state.status !== 'error' && (
-          <span className="badge ok mono" title={`Visible terrain within ${formatDistance(settings.radius, units)} radius`}>
-            {pct} · {area}
-          </span>
-        )}
-        <span className="grow" />
+    <div {...sheet} className="panel tool-panel" role="region" aria-label="Visible area">
+      <div className="tool-head">
+        <h2>Visible area</h2>
+        <span className="tool-sub">
+          {state.status === 'loading' ? (
+            <span role="status">
+              Tracing terrain {state.loaded}/{state.levels}…
+            </span>
+          ) : state.stats && state.status !== 'error' ? (
+            <span title={`Share of the terrain within ${formatDistance(settings.radius, units)} that can see the target`}>
+              {area} can see it ({pct})
+            </span>
+          ) : null}
+          {state.target && (
+            <span className="muted" title={`The target, ${formatLatLon(state.target.latitude, state.target.longitude, coordFormat)}`}>
+              Target at {formatElevation(state.target.groundMsl, units)}
+            </span>
+          )}
+        </span>
         <button
-          className={`btn ghost vs-btn ${state.picking ? 'active' : ''}`}
+          className={`btn ${state.picking ? 'active' : ''}`}
           aria-pressed={state.picking}
-          title="Click a point on the map to move the viewshed target"
+          title="Click a point on the map to move the target"
           onClick={() => engine?.viewshed.setPicking(!state.picking)}
         >
-          <Icon name="pin" size={13} />
-          {state.picking ? 'Click map…' : 'Move target'}
+          <Icon name="pin" size={14} />
+          {state.picking ? 'Click the map…' : 'Move target'}
         </button>
         {state.target && (
-          <button
-            className="btn ghost vs-btn"
-            title="Fly camera to the viewshed target"
-            onClick={() => void engine?.flyToViewshedTarget()}
-          >
-            Frame
+          <button className="btn" title="Fly to the target" onClick={() => void engine?.flyToViewshedTarget()}>
+            Go to it
           </button>
         )}
-        <button
-          className="icon-btn small"
-          title={collapsed ? 'Show viewshed controls' : 'Hide viewshed controls'}
-          aria-label={collapsed ? 'Show viewshed controls' : 'Hide viewshed controls'}
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          <Icon name={collapsed ? 'chevronUp' : 'chevronDown'} size={14} />
+        <button className={`icon-btn ${options ? 'active' : ''}`} title="Options" aria-label="Options" aria-expanded={options} onClick={() => setOptions(!options)}>
+          <Icon name="options" size={16} />
         </button>
-        <button
-          className="icon-btn small"
-          title="Clear viewshed"
-          aria-label="Clear viewshed"
-          onClick={() => engine?.viewshed.clear()}
-        >
-          <Icon name="close" size={14} />
+        <button className="icon-btn" title="Close" aria-label="Close visible area" onClick={() => engine?.viewshed.clear()}>
+          <Icon name="close" size={15} />
         </button>
       </div>
 
       {state.status === 'error' && state.error && (
-        <div className="notice row" style={{ marginTop: 6 }}>
+        <div className="notice row">
           <span className="grow">{state.error}</span>
           {!hasIon && (
-            <button className="btn ghost vs-btn" onClick={() => appState().set({ settingsOpen: true })}>
+            <button className="btn" onClick={() => appState().set({ settingsOpen: true })}>
               Settings
             </button>
           )}
         </div>
       )}
 
-      {!collapsed && state.status !== 'error' && (
-        <div className="vs-controls">
-          <div className="row vs-row">
-            <span className="muted vs-label">Radius</span>
-            <div className="segmented" role="group" aria-label="Viewshed radius">
+      {state.status !== 'error' && (
+        <div className="tool-row">
+          <span className="field-inline">
+            <span className="muted">Within</span>
+            <span className="segmented" role="group" aria-label="Radius">
               {VIEWSHED_RADII.map((r) => (
-                <button
-                  key={r}
-                  className={settings.radius === r ? 'active' : ''}
-                  aria-pressed={settings.radius === r}
-                  onClick={() => patch((v) => void (v.radius = r))}
-                >
+                <button key={r} className={settings.radius === r ? 'active' : ''} aria-pressed={settings.radius === r} onClick={() => patch((v) => void (v.radius = r))}>
                   {formatRadiusLabel(r, units)}
                 </button>
               ))}
-            </div>
-
-            <span className="muted vs-label" style={{ marginLeft: 8 }}>
-              Opacity
             </span>
+          </span>
+          <span className="spacer" />
+          {settings.colorMode === 'distance' ? (
+            <span className="vs-legend" title="Terrain that can see the target, tinted by its distance from it">
+              0
+              <span className="vs-legend-bar" />
+              {formatRadiusLabel(settings.radius, units)} away
+            </span>
+          ) : (
+            <span className="vs-legend">
+              <span className="vs-swatch" />
+              Can see the target
+            </span>
+          )}
+        </div>
+      )}
+
+      {options && state.status !== 'error' && (
+        <div className="tool-options">
+          <div className="field-inline" title="Height of the target above the ground: 0 for a peak, more for a tower or a drone">
+            <span className="muted">Target height</span>
+            <OffsetField meters={settings.targetOffset} units={units} label="Target height above ground" onCommit={(m) => patch((v) => void (v.targetOffset = m))} />
+            <span className="muted">{unitTag}</span>
+          </div>
+          <div className="field-inline" title="Eye height of someone standing on the terrain around it">
+            <span className="muted">Viewer height</span>
+            <OffsetField meters={settings.viewerOffset} units={units} label="Viewer height above ground" onCommit={(m) => patch((v) => void (v.viewerOffset = m))} />
+            <span className="muted">{unitTag}</span>
+          </div>
+          <label className="field-inline">
+            <span className="muted">Opacity</span>
             <input
               type="range"
               min={0.05}
               max={0.95}
               step={0.05}
               value={settings.opacity}
-              aria-label="Viewshed opacity"
-              title={`Opacity ${Math.round(settings.opacity * 100)}%`}
+              aria-label="Opacity"
+              title={`${Math.round(settings.opacity * 100)}%`}
               onChange={(e) => patch((v) => void (v.opacity = Number(e.target.value)))}
-              style={{ width: 92 }}
+              style={{ width: 96 }}
             />
-            <span className="mono small faint" style={{ width: 32 }}>
-              {Math.round(settings.opacity * 100)}%
-            </span>
-          </div>
-
-          <div className="row vs-row">
-            <span className="muted vs-label" title="Height of the target above ground (e.g. 0 m for a mountain peak, 1.7 m eye height, or tower/drone height)">
-              Target height
-            </span>
-            <div className="vs-presets">
-              {VIEWSHED_TARGET_PRESETS.map((m) => (
-                <button
-                  key={m}
-                  className={`btn ghost vs-preset ${Math.abs(settings.targetOffset - m) < 0.05 ? 'active' : ''}`}
-                  aria-pressed={Math.abs(settings.targetOffset - m) < 0.05}
-                  onClick={() => patch((v) => void (v.targetOffset = m))}
-                >
-                  {formatOffsetLabel(m, units)}
-                </button>
-              ))}
-              <OffsetField
-                meters={settings.targetOffset}
-                units={units}
-                label="Target height offset"
-                onCommit={(m) => patch((v) => void (v.targetOffset = m))}
-              />
-              <span className="small faint">{unitTag}</span>
-            </div>
-
-            <span className="muted vs-label" style={{ marginLeft: 8 }} title="Standing height of the photographer/viewer on the surrounding ground">
-              Viewer height
-            </span>
-            <div className="vs-presets">
-              {VIEWSHED_VIEWER_PRESETS.map((m) => (
-                <button
-                  key={m}
-                  className={`btn ghost vs-preset ${Math.abs(settings.viewerOffset - m) < 0.05 ? 'active' : ''}`}
-                  aria-pressed={Math.abs(settings.viewerOffset - m) < 0.05}
-                  onClick={() => patch((v) => void (v.viewerOffset = m))}
-                >
-                  {formatOffsetLabel(m, units)}
-                </button>
-              ))}
-              <OffsetField
-                meters={settings.viewerOffset}
-                units={units}
-                label="Viewer height offset"
-                onCommit={(m) => patch((v) => void (v.viewerOffset = m))}
-              />
-              <span className="small faint">{unitTag}</span>
-            </div>
-          </div>
-
-          <div className="row vs-row">
-            <div className="segmented" role="group" aria-label="Viewshed color mode">
-              <button
-                className={settings.colorMode === 'distance' ? 'active' : ''}
-                aria-pressed={settings.colorMode === 'distance'}
-                onClick={() => patch((v) => void (v.colorMode = 'distance'))}
-              >
-                Distance tint
-              </button>
-              <button
-                className={settings.colorMode === 'solid' ? 'active' : ''}
-                aria-pressed={settings.colorMode === 'solid'}
-                onClick={() => patch((v) => void (v.colorMode = 'solid'))}
-              >
-                Uniform
-              </button>
-            </div>
-
-            <label className="switch small" style={{ marginLeft: 6 }}>
-              <input
-                type="checkbox"
-                checked={settings.showRings}
-                onChange={(e) => patch((v) => void (v.showRings = e.target.checked))}
-              />
-              Rings ({formatDistance(ringSpacing, units)})
-            </label>
-
-            <span className="grow" />
-
-            {settings.colorMode === 'distance' ? (
-              <div className="vs-legend" title="Visible terrain tinted by distance from target to help judge focal length">
-                <span className="small faint">0</span>
-                <div className="vs-legend-bar" />
-                <span className="small faint">{formatRadiusLabel(settings.radius, units)}</span>
-              </div>
-            ) : (
-              <div className="vs-legend">
-                <span className="vs-swatch" />
-                <span className="small faint">Visible to target</span>
-              </div>
-            )}
-          </div>
+          </label>
+          <label className="switch">
+            <input type="checkbox" checked={settings.colorMode === 'distance'} onChange={(e) => patch((v) => void (v.colorMode = e.target.checked ? 'distance' : 'solid'))} />
+            Color by distance
+          </label>
+          <label className="switch" title={`Rings every ${formatDistance(ringSpacing, units)}`}>
+            <input type="checkbox" checked={settings.showRings} onChange={(e) => patch((v) => void (v.showRings = e.target.checked))} />
+            Distance rings
+          </label>
         </div>
       )}
-    </div>
-  )
-}
-
-/** Viewshed quick controls inside the Elevation side panel. */
-export function ViewshedSection() {
-  const state = useAppStore((s) => s.viewshed)
-  const settings = useAppStore((s) => s.settings.viewshed)
-  const units = useAppStore((s) => s.settings.units)
-  const terrainReady = useAppStore((s) => s.terrainReady)
-  const patchSettings = useAppStore((s) => s.patchSettings)
-  const patch = (fn: (v: ViewshedSettings) => void) => patchSettings((d) => fn(d.viewshed))
-  const engine = getEngine()
-
-  return (
-    <div className="section viewshed-section">
-      <div className="row">
-        <span className="grow" style={{ fontWeight: 500 }}>
-          Viewshed analysis
-        </span>
-        {state.open ? (
-          <button className="btn ghost vs-btn" onClick={() => engine?.viewshed.clear()}>
-            Clear
-          </button>
-        ) : (
-          <button className="btn vs-btn" onClick={() => void engine?.openViewshed()}>
-            Analyze view
-          </button>
-        )}
-      </div>
-
-      <div className="row" style={{ marginTop: 4 }}>
-        <button
-          className={`btn ghost vs-btn grow ${state.picking ? 'active' : ''}`}
-          aria-pressed={state.picking}
-          onClick={() => engine?.viewshed.setPicking(!state.picking)}
-        >
-          <Icon name="pin" size={13} />
-          {state.picking ? 'Click map to set target…' : state.open ? 'Move target on map' : 'Pick target on map'}
-        </button>
-        <select
-          className="input"
-          style={{ width: 88 }}
-          aria-label="Viewshed radius"
-          value={String(settings.radius)}
-          onChange={(e) => patch((v) => void (v.radius = Number(e.target.value)))}
-        >
-          {VIEWSHED_RADII.map((r) => (
-            <option key={r} value={String(r)}>
-              {formatRadiusLabel(r, units)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="row" style={{ marginTop: 4 }}>
-        <span className="muted small grow">Opacity</span>
-        <input
-          type="range"
-          min={0.05}
-          max={0.95}
-          step={0.05}
-          value={settings.opacity}
-          aria-label="Viewshed opacity"
-          onChange={(e) => patch((v) => void (v.opacity = Number(e.target.value)))}
-          style={{ width: 90 }}
-        />
-      </div>
-
-      {state.open && state.stats && (
-        <div className="small muted" style={{ marginTop: 4 }}>
-          Visible: <span className="mono">{(state.stats.visibleFraction * 100).toFixed(1)}%</span> (
-          <span className="mono">{formatArea(state.stats.visibleAreaM2, units)}</span>)
-        </div>
-      )}
-
-      {!terrainReady && (
-        <div className="small faint" style={{ marginTop: 4 }}>
-          Requires Cesium World Terrain (Cesium ion token in Settings).
-        </div>
-      )}
-
-      <div className="small faint" style={{ marginTop: 4 }}>
-        Highlights all terrain with an unobstructed line of sight to the target (with Earth curvature and refraction).
-      </div>
     </div>
   )
 }
@@ -391,7 +217,7 @@ export function ViewshedReadout() {
   const pitchSign = check.pitchToTarget > 0 ? '+' : check.pitchToTarget < 0 ? '−' : ''
   const pitchText = `${pitchSign}${Math.abs(check.pitchToTarget).toFixed(1)}°`
   const clearanceText = check.outsideRadius
-    ? 'Outside analysis radius'
+    ? 'Outside the radius'
     : check.visible
       ? Number.isFinite(check.clearanceM) && check.clearanceM > 0.5
         ? `Clears terrain by ${formatElevation(check.clearanceM, units)}`
@@ -403,29 +229,27 @@ export function ViewshedReadout() {
       <div className="row" style={{ minHeight: 0, gap: 6 }}>
         <span className={`vs-dot ${check.visible ? 'visible' : 'hidden'}`} />
         <span style={{ fontWeight: 600 }}>
-          {check.outsideRadius ? 'Outside viewshed' : check.visible ? 'Visible to target' : 'Hidden from target'}
+          {check.outsideRadius ? 'Too far from the target' : check.visible ? 'Can see the target' : 'Can’t see the target'}
         </span>
-        <span className="mono small muted" style={{ marginLeft: 'auto' }}>
+        <span className="muted" style={{ marginLeft: 'auto' }}>
           {formatDistance(check.distance, units)}
         </span>
       </div>
-      <div className="small muted mono" style={{ marginTop: 2 }}>
-        To target: {Math.round(check.bearingToTarget)}° {compassPoint(check.bearingToTarget)} · {pitchText}
+      <div className="muted" style={{ marginTop: 2 }}>
+        {Math.round(check.bearingToTarget)}° {compassPoint(check.bearingToTarget)} · {pitchText}
       </div>
-      <div className="small faint" style={{ marginTop: 2 }}>
-        {clearanceText}
-      </div>
+      <div className="muted">{clearanceText}</div>
       <div className="row" style={{ marginTop: 6, minHeight: 0, gap: 6 }}>
         <button
-          className="btn ghost vs-btn"
-          title="Stand here at eye level looking back at the viewshed target"
+          className="btn"
+          title="Stand here at eye level looking at the target"
           onClick={() => void engine?.lookAtViewshedTarget(false)}
         >
           <Icon name="person" size={13} /> Look at target
         </button>
         <button
-          className="btn ghost vs-btn"
-          title="Stand here at eye level with Viewfinder aimed at the viewshed target"
+          className="btn"
+          title="Stand here at eye level with the viewfinder aimed at the target"
           onClick={() => void engine?.lookAtViewshedTarget(true)}
         >
           <Icon name="viewfinder" size={13} /> Frame

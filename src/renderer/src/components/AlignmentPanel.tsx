@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { formatLatLon } from '@shared/coords'
 import { getEngine } from '../engine/instance'
 import {
@@ -27,30 +27,38 @@ const RANGE_DAYS: Record<Exclude<AlignmentRangePreset, 'custom'>, number> = {
 
 const SKY_FILTER_OPTIONS: ReadonlyArray<{ id: MoonSkyFilter; label: string }> = [
   { id: 'any', label: 'Any sky' },
-  { id: 'golden-blue', label: 'Golden & blue (−6°..+6°)' },
-  { id: 'golden', label: 'Golden hour (−4°..+6°)' },
-  { id: 'blue', label: 'Blue hour (−6°..−4°)' },
-  { id: 'twilight', label: 'Twilight (−18°..−0.8°)' },
-  { id: 'night', label: 'Night (< −18°)' },
-  { id: 'day', label: 'Daylight (≥ −0.8°)' }
+  { id: 'golden-blue', label: 'Golden and blue hour' },
+  { id: 'golden', label: 'Golden hour' },
+  { id: 'blue', label: 'Blue hour' },
+  { id: 'twilight', label: 'Twilight' },
+  { id: 'night', label: 'Night' },
+  { id: 'day', label: 'Daylight' }
 ]
 
 const ILLUM_PRESETS = [0, 25, 50, 75, 90, 95] as const
 
 const SKY_BAND_LABEL: Record<SkyBand, string> = {
-  night: 'Night',
-  astronomical: 'Astro twi',
-  nautical: 'Naut twi',
-  blue: 'Blue hr',
-  goldenTwilight: 'Golden twi',
-  golden: 'Golden hr',
-  day: 'Day'
+  night: 'night',
+  astronomical: 'late twilight',
+  nautical: 'twilight',
+  blue: 'blue hour',
+  goldenTwilight: 'golden hour',
+  golden: 'golden hour',
+  day: 'daylight'
 }
 
 function signedDeg(v: number, digits = 2): string {
   const sign = v > 0 ? '+' : v < 0 ? '−' : ''
   return `${sign}${Math.abs(v).toFixed(digits)}°`
 }
+
+/** How far off the exact line, in words: "0.3° right". */
+function missLabel(deg: number, positive: string, negative: string): string {
+  const size = Math.abs(deg).toFixed(1)
+  return size === '0.0' ? '' : `${size}° ${deg > 0 ? positive : negative}`
+}
+
+const missLabels = (m: AlignmentMatch) => [missLabel(m.deltaAz, 'right', 'left'), missLabel(m.deltaAlt, 'high', 'low')].filter(Boolean).join(', ') || 'Exact'
 
 function signedElev(meters: number, units: 'metric' | 'imperial'): string {
   const sign = meters > 0 ? '+' : meters < 0 ? '−' : ''
@@ -78,7 +86,6 @@ export function AlignmentPanel() {
 function AlignmentPanelBody() {
   const sheet = useSheet('alignment')
   const state = useAppStore((s) => s.alignment)
-  const layersOpen = useAppStore((s) => s.panels.layers)
   const units = useAppStore((s) => s.settings.units)
   const coordFormat = useAppStore((s) => s.settings.coordFormat)
   const vfSettings = useAppStore((s) => s.settings.viewfinder)
@@ -87,8 +94,9 @@ function AlignmentPanelBody() {
   const patchAlignment = useAppStore((s) => s.patchAlignment)
   const patchFilters = useAppStore((s) => s.patchAlignmentFilters)
 
+  const [options, setOptions] = useState(false)
   const engine = getEngine()
-  const { camera, subject, geometry, manualDirection, los, losLoading, losSource, filters, pickMode, eyeHeight, selectedMatchId, frameOnSelect } = state
+  const { camera, subject, geometry, manualDirection, los, losLoading, losSource, filters, pickMode, eyeHeight, selectedMatchId } = state
 
   const targetAz = geometry ? geometry.bearing : manualDirection?.azimuth ?? null
   const targetAlt = geometry ? geometry.elevationAngle : manualDirection?.altitude ?? null
@@ -152,10 +160,10 @@ function AlignmentPanelBody() {
     return zoneAbbreviation(mid, timeZone) || timeZone
   }, [camera, filters.startDate, timeZone])
 
-  const selectMatch = (match: AlignmentMatch, forceFrame = false) => {
+  const selectMatch = (match: AlignmentMatch, look = false) => {
     patchAlignment({ selectedMatchId: match.id })
     engine?.sun.setInstant(match.utc, timeZone)
-    if (forceFrame || frameOnSelect) void engine?.lookAlongAlignment()
+    if (look) void engine?.lookAlongAlignment()
   }
 
   const eyeValue = units === 'imperial' ? Number((eyeHeight * FEET_PER_METER).toFixed(1)) : Number(eyeHeight.toFixed(1))
@@ -184,324 +192,216 @@ function AlignmentPanelBody() {
   const canLook = !!(camera && (geometry || manualDirection))
   const canFrame = !!(camera || subject)
 
+  const eyeUnit = units === 'imperial' ? 'ft' : 'm'
+  const pinButtons = (role: 'camera' | 'subject') => {
+    const picking = pickMode === role
+    return (
+      <div className="align-pin-actions">
+        <button
+          className={`btn ${picking ? 'active' : ''}`}
+          aria-pressed={picking}
+          onClick={() => engine?.alignment.setPickMode(picking ? null : role)}
+        >
+          {picking ? 'Click the map…' : 'Pick on map'}
+        </button>
+        {hasActivePin && (
+          <button className="btn" title="Use the inspected point or search result" onClick={() => engine?.useActivePinForAlignment(role)}>
+            Use pin
+          </button>
+        )}
+        {role === 'camera' && (
+          <button className="btn" title="Where the view is now" onClick={() => engine?.useCurrentCameraForAlignment()}>
+            Use view
+          </button>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <div
-      {...sheet}
-      className={`panel side-panel right alignment-panel ${layersOpen ? 'shifted' : ''}`}
-      role="region"
-      aria-label="Shot alignment planner"
-    >
+    <div {...sheet} className="panel side-panel alignment-panel" role="region" aria-label="Shot alignment">
       <div className="panel-header">
-        <Icon name="alignment" size={15} style={{ color: 'var(--accent)', flex: 'none' }} />
-        <span>Shot Alignment</span>
-        <span className="spacer" />
-        <button
-          className="icon-btn small"
-          disabled={!canLook}
-          title="Stand at Camera pin looking toward Subject"
-          aria-label="Look from camera toward subject"
-          onClick={() => void engine?.lookAlongAlignment()}
-        >
-          <Icon name="person" size={14} />
-        </button>
-        <button
-          className="icon-btn small"
-          disabled={!canFrame}
-          title="Frame Camera and Subject pins on the map"
-          aria-label="Frame camera and subject"
-          onClick={() => void engine?.frameAlignment()}
-        >
-          <Icon name="globe" size={14} />
-        </button>
-        <button
-          className="icon-btn small"
-          disabled={!canFrame && !manualDirection}
-          title="Clear Camera and Subject pins"
-          aria-label="Clear alignment pins"
-          onClick={() => engine?.alignment.clearPins()}
-        >
-          <Icon name="trash" size={14} />
-        </button>
-        <button
-          className="icon-btn small"
-          title="Close Shot Alignment (X)"
-          aria-label="Close shot alignment"
-          onClick={() => engine?.alignment.close()}
-        >
+        <h2>Shot alignment</h2>
+        <button className="icon-btn small" title="Close (X)" aria-label="Close shot alignment" onClick={() => engine?.alignment.close()}>
           <Icon name="close" size={14} />
         </button>
       </div>
 
       <div className="panel-body scroll">
-        {/* ─── Camera & Subject Pins ─── */}
         <div className="section">
-          <div className="align-pin-card">
-            <div className="row" style={{ minHeight: 24 }}>
+          <div className="align-pin">
+            <div className="align-pin-title">
               <span className="align-dot camera" />
-              <strong className="small">Camera</strong>
-              <span className="spacer" />
-              <button
-                className={`btn small-btn ${pickMode === 'camera' ? 'primary' : ''}`}
-                aria-pressed={pickMode === 'camera'}
-                title="Click on the 3D map to place the Camera pin"
-                onClick={() => engine?.alignment.setPickMode(pickMode === 'camera' ? null : 'camera')}
-              >
-                {pickMode === 'camera' ? 'Picking…' : 'Pick'}
-              </button>
-              {hasActivePin && (
-                <button
-                  className="btn ghost small-btn"
-                  title="Use the current inspected point or search pin as Camera"
-                  onClick={() => engine?.useActivePinForAlignment('camera')}
-                >
-                  Pin
-                </button>
-              )}
-              <button
-                className="btn ghost small-btn"
-                title="Set Camera pin to the current view position"
-                onClick={() => engine?.useCurrentCameraForAlignment()}
-              >
-                Here
-              </button>
-            </div>
-            {camera ? (
-              <div className="align-pin-meta mono small muted">
-                {camera.label && <span className="align-pin-label">{camera.label} · </span>}
-                {formatLatLon(camera.latitude, camera.longitude, coordFormat)} · {formatElevation(camera.msl, units)}
-              </div>
-            ) : (
-              <div className="small faint">Click the map or use a pin to place the observer.</div>
-            )}
-            <div className="row align-eye-row">
-              <label className="small muted" htmlFor="align-eye-height">
-                Eye / tripod
-              </label>
-              <input
-                id="align-eye-height"
-                className="input mono align-num"
-                type="number"
-                min={0}
-                max={units === 'imperial' ? 1640 : 500}
-                step={0.1}
-                value={eyeValue}
-                onChange={(e) => setEyeFromUi(Number(e.target.value))}
-              />
-              <span className="small faint">{units === 'imperial' ? 'ft' : 'm'}</span>
-              <span className="spacer" />
-              {[1.7, 3, 10].map((m) => (
-                <button
-                  key={m}
-                  className={`btn ghost tiny-btn mono ${Math.abs(eyeHeight - m) < 0.05 ? 'active' : ''}`}
-                  title={`Set camera height above ground to ${m} m`}
-                  onClick={() => engine?.alignment.setEyeHeight(m)}
-                >
-                  {units === 'imperial' ? `${Math.round(m * FEET_PER_METER)}ft` : `${m}m`}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="align-pin-card" style={{ marginTop: 6 }}>
-            <div className="row" style={{ minHeight: 24 }}>
-              <span className="align-dot subject" />
-              <strong className="small">Subject</strong>
-              <span className="spacer" />
+              <h3>Camera</h3>
               {(camera || subject) && (
-                <button
-                  className="icon-btn small"
-                  title="Swap Camera and Subject pins"
-                  aria-label="Swap camera and subject"
-                  onClick={() => engine?.alignment.swapPins()}
-                >
-                  <Icon name="swap" size={13} />
-                </button>
-              )}
-              <button
-                className={`btn small-btn ${pickMode === 'subject' ? 'primary' : ''}`}
-                aria-pressed={pickMode === 'subject'}
-                title="Click on the 3D map to place the Subject pin"
-                onClick={() => engine?.alignment.setPickMode(pickMode === 'subject' ? null : 'subject')}
-              >
-                {pickMode === 'subject' ? 'Picking…' : 'Pick'}
-              </button>
-              {hasActivePin && (
-                <button
-                  className="btn ghost small-btn"
-                  title="Use the current inspected point or search pin as Subject"
-                  onClick={() => engine?.useActivePinForAlignment('subject')}
-                >
-                  Pin
+                <button className="icon-btn small" title="Swap camera and subject" aria-label="Swap camera and subject" onClick={() => engine?.alignment.swapPins()}>
+                  <Icon name="swap" size={14} />
                 </button>
               )}
             </div>
-            {subject ? (
-              <div className="align-pin-meta mono small muted">
-                {subject.label && <span className="align-pin-label">{subject.label} · </span>}
-                {formatLatLon(subject.latitude, subject.longitude, coordFormat)} · {formatElevation(subject.msl, units)}
-              </div>
-            ) : manualDirection ? (
-              <div className="align-pin-meta mono small muted">
-                Horizon direction · {manualDirection.azimuth.toFixed(1)}° {compassPoint(manualDirection.azimuth)} · elev {signedDeg(manualDirection.altitude)}
-              </div>
-            ) : (
-              <div className="small faint">Click a peak, building, or landmark on the map.</div>
-            )}
-          </div>
-        </div>
-
-        {/* ─── Geometry, LOS & Apparent Disc Size ─── */}
-        {geometry && (
-          <div className="section">
-            <div className="align-metrics">
-              <div className="align-metric" title={`True bearing from Camera to Subject. Reverse bearing (Subject → Camera): ${geometry.reverseBearing.toFixed(1)}° ${compassPoint(geometry.reverseBearing)}`}>
-                <span className="k">Bearing</span>
-                <span className="v mono">
-                  {geometry.bearing.toFixed(1)}° {compassPoint(geometry.bearing)}
-                </span>
-                <span className="sub mono faint">
-                  ← {geometry.reverseBearing.toFixed(1)}° {compassPoint(geometry.reverseBearing)}
-                </span>
-              </div>
-              <div className="align-metric" title="Apparent elevation angle including Earth curvature and terrestrial refraction (k = 0.13), matching Sun/Moon apparent altitudes">
-                <span className="k">Elevation</span>
-                <span className="v mono">{signedDeg(geometry.elevationAngle, 2)}</span>
-                <span className="sub faint">curv + refr k=0.13</span>
-              </div>
-              <div className="align-metric" title="Horizontal great-circle distance and 3D straight-line slope distance">
-                <span className="k">Distance</span>
-                <span className="v mono">{formatDistance(geometry.horizontalDistance, units)}</span>
-                <span className="sub mono faint">slope {formatDistance(geometry.slopeDistance, units)}</span>
-              </div>
-              <div className="align-metric" title="Subject height minus Camera eye height">
-                <span className="k">Elev Δ</span>
-                <span className="v mono">{signedElev(geometry.elevationDiff, units)}</span>
-                <span className="sub mono faint">eye {formatElevation(geometry.eyeHeightMsl, units)}</span>
-              </div>
-            </div>
-
-            {/* Line-of-sight readout */}
-            <div className={`align-los ${losLoading ? 'loading' : los?.status ?? 'unknown'}`} role="status">
-              {losLoading ? (
-                <span>Checking line of sight…</span>
-              ) : los?.status === 'clear' ? (
+            <div className="align-pin-meta">
+              {camera ? (
                 <>
-                  <span className="badge ok">
-                    <Icon name="check" size={12} /> Clear
+                  {camera.label && <span>{camera.label}</span>}
+                  <span className={camera.label ? 'muted' : ''}>
+                    {formatLatLon(camera.latitude, camera.longitude, coordFormat)}, {formatElevation(camera.msl, units)}
                   </span>
-                  <span className="small muted mono">
-                    min {formatElevation(los.minClearance, units)} at {formatDistance(los.minClearanceDistance ?? 0, units)}
-                  </span>
-                  {losSource && <span className="small faint align-los-src">{losSource}</span>}
-                </>
-              ) : los?.status === 'obstructed' && los.obstruction ? (
-                <>
-                  <span className="badge error">
-                    <Icon name="warning" size={12} /> Obstructed
-                  </span>
-                  <span className="small mono">
-                    +{formatElevation(los.obstruction.intrusion, units)} at {formatDistance(los.obstruction.distance, units)}
-                  </span>
-                  {losSource && <span className="small faint align-los-src">{losSource}</span>}
                 </>
               ) : (
-                <span className="small faint">Line of sight needs terrain or 3D tiles.</span>
+                <span className="muted">Where you will stand</span>
               )}
             </div>
+            {pinButtons('camera')}
+            {camera && (
+              <div className="field-inline">
+                <label className="muted" htmlFor="align-eye-height">
+                  Camera height
+                </label>
+                <input
+                  id="align-eye-height"
+                  className="input align-num"
+                  type="number"
+                  min={0}
+                  max={units === 'imperial' ? 1640 : 500}
+                  step={0.1}
+                  value={eyeValue}
+                  onChange={(e) => setEyeFromUi(Number(e.target.value))}
+                />
+                <span className="muted">{eyeUnit}</span>
+              </div>
+            )}
+          </div>
 
-            {/* Sun / Moon disc size & Viewfinder lens coverage */}
-            <div className="align-disc-box">
-              <div className="row" style={{ minHeight: 20 }}>
-                <span className="small muted">Sun / Moon disc at subject</span>
-                <span className="spacer" />
-                <span className="mono small">
-                  {formatLinearSize(geometry.sunDiscWidthM, units)}
+          <div className="align-pin">
+            <div className="align-pin-title">
+              <span className="align-dot subject" />
+              <h3>Subject</h3>
+            </div>
+            <div className="align-pin-meta">
+              {subject ? (
+                <>
+                  {subject.label && <span>{subject.label}</span>}
+                  <span className={subject.label ? 'muted' : ''}>
+                    {formatLatLon(subject.latitude, subject.longitude, coordFormat)}, {formatElevation(subject.msl, units)}
+                  </span>
+                </>
+              ) : manualDirection ? (
+                <span>
+                  Direction {manualDirection.azimuth.toFixed(1)}° {compassPoint(manualDirection.azimuth)}, {signedDeg(manualDirection.altitude, 1)} high
                 </span>
-              </div>
-              <div className="small faint mono">
-                Moon {formatLinearSize(geometry.moonDiscMinM, units)}–{formatLinearSize(geometry.moonDiscMaxM, units)} (apogee–perigee)
-              </div>
-              {framing && (
-                <div className={`align-framing ${vfActive ? 'active' : ''}`}>
-                  <div className="row" style={{ minHeight: 20 }}>
-                    <span className="small muted">
-                      {formatFocal(vfSettings.focalLength)} {lens.sensor.short} frame
-                    </span>
-                    <span className="spacer" />
-                    <button
-                      className="link-btn small"
-                      onClick={() => appState().set({ viewfinder: !vfActive })}
-                      title="Toggle the Viewfinder lens frame overlay (V)"
-                    >
-                      {vfActive ? 'Hide VF' : 'Viewfinder'}
-                    </button>
-                  </div>
-                  <div className="mono small">
-                    {formatLinearSize(framing.frameWidthM, units)} × {formatLinearSize(framing.frameHeightM, units)} · disc{' '}
-                    <strong>{framing.sunHeightPct.toFixed(1)}%</strong> H ({framing.sunWidthPct.toFixed(1)}% W)
-                  </div>
-                </div>
+              ) : (
+                <span className="muted">The peak, building or landmark to shoot</span>
               )}
             </div>
+            {pinButtons('subject')}
+          </div>
+
+          {(canFrame || manualDirection) && (
+            <div className="align-pin-actions">
+              <button className="btn" disabled={!canLook} title="Stand at the camera, facing the subject" onClick={() => void engine?.lookAlongAlignment()}>
+                <Icon name="person" size={14} /> Look
+              </button>
+              <button className="btn" disabled={!canFrame} title="Fit both pins on the map" onClick={() => void engine?.frameAlignment()}>
+                Show both
+              </button>
+              <button className="btn ghost" onClick={() => engine?.alignment.clearPins()}>
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
+
+        {geometry && (
+          <div className="section">
+            <dl className="facts">
+              <dt>Line of sight</dt>
+              <dd role="status">
+                {losLoading ? (
+                  <span className="muted">Checking…</span>
+                ) : los?.status === 'clear' ? (
+                  <span className="ok" title={`Closest terrain ${formatElevation(los.minClearance, units)} below the line, ${formatDistance(los.minClearanceDistance ?? 0, units)} away${losSource ? ` (${losSource})` : ''}`}>
+                    Clear
+                  </span>
+                ) : los?.status === 'obstructed' && los.obstruction ? (
+                  <span className="error" title={losSource ?? undefined}>
+                    Blocked by {formatElevation(los.obstruction.intrusion, units)} at {formatDistance(los.obstruction.distance, units)}
+                  </span>
+                ) : (
+                  <span className="muted">Needs terrain or 3D tiles</span>
+                )}
+              </dd>
+              <dt>Bearing</dt>
+              <dd title={`From the subject back to the camera: ${geometry.reverseBearing.toFixed(1)}° ${compassPoint(geometry.reverseBearing)}`}>
+                {geometry.bearing.toFixed(1)}° {compassPoint(geometry.bearing)}
+              </dd>
+              <dt>Height in the sky</dt>
+              <dd title="Angle above the horizontal, with earth curvature and refraction, as for the sun and moon">
+                {signedDeg(geometry.elevationAngle, 2)} ({signedElev(geometry.elevationDiff, units)})
+              </dd>
+              <dt>Distance</dt>
+              <dd title={`Along the line of sight ${formatDistance(geometry.slopeDistance, units)}`}>{formatDistance(geometry.horizontalDistance, units)}</dd>
+              <dt>Sun and moon size there</dt>
+              <dd title={`Moon ${formatLinearSize(geometry.moonDiscMinM, units)} to ${formatLinearSize(geometry.moonDiscMaxM, units)}, by its distance from the earth`}>
+                {formatLinearSize(geometry.sunDiscWidthM, units)} wide
+              </dd>
+              {framing && (
+                <>
+                  <dt>Frame at {formatFocal(vfSettings.focalLength)}</dt>
+                  <dd title={`The sun or moon fills ${framing.sunHeightPct.toFixed(1)}% of the frame height (${lens.sensor.short})`}>
+                    {formatLinearSize(framing.frameWidthM, units)} × {formatLinearSize(framing.frameHeightM, units)}
+                  </dd>
+                </>
+              )}
+            </dl>
+            {!vfActive && (
+              <button className="link-btn" onClick={() => appState().set({ viewfinder: true })}>
+                Frame it in the viewfinder
+              </button>
+            )}
           </div>
         )}
 
-        {/* ─── Reverse Ephemeris Alignment Finder ─── */}
         <div className="section">
-          <div className="row" style={{ minHeight: 24, marginBottom: 6 }}>
-            <strong className="small">Sun & Moon Alignments</strong>
-            <span className="spacer" />
-            {camera && <span className="small faint mono">{tzLabel}</span>}
+          <div className="align-find">
+            <h3>Dates</h3>
+            {searchResult && (
+              <span className="muted">
+                {searchResult.matches.length}
+                {searchResult.truncated ? '+' : ''} found{camera ? `, times in ${tzLabel}` : ''}
+              </span>
+            )}
           </div>
 
           <div className="align-filters">
-            <div className="row">
-              <div className="segmented grow" role="group" aria-label="Celestial body">
-                {(['both', 'sun', 'moon'] as AlignmentBodyFilter[]).map((b) => (
-                  <button
-                    key={b}
-                    className={`grow ${filters.bodies === b ? 'active' : ''}`}
-                    aria-pressed={filters.bodies === b}
-                    onClick={() => patchFilters({ bodies: b })}
-                  >
-                    {b === 'both' ? 'Both' : b === 'sun' ? 'Sun' : 'Moon'}
-                  </button>
-                ))}
-              </div>
-              <select
-                className="input small"
-                aria-label="Date range"
-                value={filters.rangePreset}
-                onChange={(e) => setRangePreset(e.target.value as AlignmentRangePreset)}
-                style={{ width: 106 }}
-              >
-                <option value="30d">Next 30 d</option>
-                <option value="90d">Next 90 d</option>
-                <option value="1y">Next 1 yr</option>
-                <option value="2y">Next 2 yr</option>
-                <option value="custom">Custom…</option>
-              </select>
+            <div className="segmented" role="group" aria-label="Sun or moon">
+              {(['both', 'sun', 'moon'] as AlignmentBodyFilter[]).map((b) => (
+                <button key={b} className={filters.bodies === b ? 'active' : ''} aria-pressed={filters.bodies === b} onClick={() => patchFilters({ bodies: b })}>
+                  {b === 'both' ? 'Both' : b === 'sun' ? 'Sun' : 'Moon'}
+                </button>
+              ))}
             </div>
+            <select className="input grow" aria-label="Date range" value={filters.rangePreset} onChange={(e) => setRangePreset(e.target.value as AlignmentRangePreset)}>
+              <option value="30d">30 days</option>
+              <option value="90d">90 days</option>
+              <option value="1y">1 year</option>
+              <option value="2y">2 years</option>
+              <option value="custom">Custom…</option>
+            </select>
+            <button className={`icon-btn ${options ? 'active' : ''}`} title="More filters" aria-label="More filters" aria-expanded={options} onClick={() => setOptions(!options)}>
+              <Icon name="options" size={16} />
+            </button>
+          </div>
 
-            <div className="row align-date-row">
-              <label className="small muted" htmlFor="align-start-date">
-                From
-              </label>
-              <input
-                id="align-start-date"
-                className="input mono small grow"
-                type="date"
-                value={filters.startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
+          {(options || filters.rangePreset === 'custom') && (
+            <div className="align-options">
+              <label htmlFor="align-start-date">From</label>
+              <input id="align-start-date" className="input" type="date" value={filters.startDate} onChange={(e) => setStartDate(e.target.value)} />
               {filters.rangePreset === 'custom' && (
                 <>
-                  <label className="small muted" htmlFor="align-end-date">
-                    to
-                  </label>
+                  <label htmlFor="align-end-date">To</label>
                   <input
                     id="align-end-date"
-                    className="input mono small grow"
+                    className="input"
                     type="date"
                     value={effectiveEndDate}
                     min={filters.startDate}
@@ -510,112 +410,87 @@ function AlignmentPanelBody() {
                   />
                 </>
               )}
-            </div>
-
-            <div className="row align-tol-row">
-              <label className="small muted" htmlFor="align-az-tol">
-                Az ±
-              </label>
-              <input
-                id="align-az-tol"
-                className="input mono align-num"
-                type="number"
-                min={0.1}
-                max={15}
-                step={0.1}
-                value={filters.azimuthTolerance}
-                onChange={(e) => {
-                  const v = Number(e.target.value)
-                  if (Number.isFinite(v) && v >= 0.1 && v <= 15) patchFilters({ azimuthTolerance: v })
-                }}
-              />
-              <span className="small faint">°</span>
-              <label className="small muted" htmlFor="align-alt-tol" style={{ marginLeft: 8 }}>
-                Alt ±
-              </label>
-              <input
-                id="align-alt-tol"
-                className="input mono align-num"
-                type="number"
-                min={0.1}
-                max={15}
-                step={0.1}
-                value={filters.altitudeTolerance}
-                onChange={(e) => {
-                  const v = Number(e.target.value)
-                  if (Number.isFinite(v) && v >= 0.1 && v <= 15) patchFilters({ altitudeTolerance: v })
-                }}
-              />
-              <span className="small faint">°</span>
-            </div>
-
-            {filters.bodies !== 'sun' && (
-              <div className="row align-moon-filters">
-                <label className="small muted" htmlFor="align-moon-illum">
-                  Moon ≥
-                </label>
-                <select
-                  id="align-moon-illum"
-                  className="input small mono"
-                  value={filters.minMoonIllumination}
-                  onChange={(e) => patchFilters({ minMoonIllumination: Number(e.target.value) })}
-                  style={{ width: 72 }}
-                >
-                  {ILLUM_PRESETS.map((p) => (
-                    <option key={p} value={p}>
-                      {p === 0 ? 'Any' : `${p}%`}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="input small grow"
-                  aria-label="Moon twilight and sun altitude filter"
-                  value={filters.moonSkyFilter}
-                  onChange={(e) => patchFilters({ moonSkyFilter: e.target.value as MoonSkyFilter })}
-                >
-                  {SKY_FILTER_OPTIONS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div className="row" style={{ minHeight: 22 }}>
-              <label className="switch small muted">
-                <input
-                  type="checkbox"
-                  checked={frameOnSelect}
-                  onChange={(e) => patchAlignment({ frameOnSelect: e.target.checked })}
-                />
-                Frame shot on click
-              </label>
-              <span className="spacer" />
-              {searchResult && (
-                <span className="small muted mono">
-                  {searchResult.matches.length}
-                  {searchResult.truncated ? '+' : ''} {searchResult.matches.length === 1 ? 'match' : 'matches'}
-                </span>
+              {options && (
+                <>
+                  <span title="How far the sun or moon may be from the exact direction: sideways, and up or down">Within</span>
+                  <span className="field-inline">
+                    <input
+                      className="input align-num"
+                      aria-label="Sideways tolerance in degrees"
+                      type="number"
+                      min={0.1}
+                      max={15}
+                      step={0.1}
+                      value={filters.azimuthTolerance}
+                      onChange={(e) => {
+                        const v = Number(e.target.value)
+                        if (Number.isFinite(v) && v >= 0.1 && v <= 15) patchFilters({ azimuthTolerance: v })
+                      }}
+                    />
+                    <span className="muted">° sideways,</span>
+                    <input
+                      className="input align-num"
+                      aria-label="Height tolerance in degrees"
+                      type="number"
+                      min={0.1}
+                      max={15}
+                      step={0.1}
+                      value={filters.altitudeTolerance}
+                      onChange={(e) => {
+                        const v = Number(e.target.value)
+                        if (Number.isFinite(v) && v >= 0.1 && v <= 15) patchFilters({ altitudeTolerance: v })
+                      }}
+                    />
+                    <span className="muted">° up</span>
+                  </span>
+                  {filters.bodies !== 'sun' && (
+                    <>
+                      <label htmlFor="align-moon-illum">Moon lit</label>
+                      <select
+                        id="align-moon-illum"
+                        className="input"
+                        value={filters.minMoonIllumination}
+                        onChange={(e) => patchFilters({ minMoonIllumination: Number(e.target.value) })}
+                      >
+                        {ILLUM_PRESETS.map((p) => (
+                          <option key={p} value={p}>
+                            {p === 0 ? 'Any amount' : `At least ${p}%`}
+                          </option>
+                        ))}
+                      </select>
+                      <label htmlFor="align-moon-sky">Moon during</label>
+                      <select
+                        id="align-moon-sky"
+                        className="input"
+                        value={filters.moonSkyFilter}
+                        onChange={(e) => patchFilters({ moonSkyFilter: e.target.value as MoonSkyFilter })}
+                      >
+                        {SKY_FILTER_OPTIONS.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                </>
               )}
             </div>
-          </div>
+          )}
 
           {/* Results list */}
           {!searchResult ? (
-            <div className="small faint align-empty">
-              Place both Camera and Subject pins (or send a direction from Horizon Panorama) to find Sun and Moon alignment dates.
-            </div>
+            <div className="muted align-empty">Set a camera and a subject to see when the sun and moon line up with them.</div>
           ) : searchResult.matches.length === 0 ? (
-            <div className="small muted align-empty">
+            <div className="muted align-empty">
               {filters.bodies === 'sun' && searchResult.unreachable.sun ? (
-                'The Sun never reaches this bearing and elevation angle at this latitude.'
+                'The sun never passes behind this subject at this latitude.'
               ) : filters.bodies === 'moon' && searchResult.unreachable.moon ? (
-                'The Moon never reaches this bearing and elevation angle at this latitude.'
+                'The moon never passes behind this subject at this latitude.'
               ) : filters.bodies === 'both' && searchResult.unreachable.sun && searchResult.unreachable.moon ? (
-                'Neither the Sun nor the Moon reaches this bearing and elevation angle at this latitude.'
+                'Neither the sun nor the moon passes behind this subject at this latitude.'
               ) : (
-                'No alignments in this range with the current tolerances and filters. Try widening the range, tolerance, or Moon sky filter.'
+                'No dates in this range. Try a longer one, or loosen the filters.'
               )}
             </div>
           ) : (
@@ -627,7 +502,7 @@ function AlignmentPanelBody() {
                     <button
                       className="align-result-main"
                       onClick={() => selectMatch(m)}
-                      title={`Set simulation to ${formatLongDate(m.date)} ${formatClock(m.minutes, true)} (${tzLabel})`}
+                      title={`Set the time to ${formatLongDate(m.date)} ${formatClock(m.minutes, true)} (${tzLabel})`}
                     >
                       <span className="align-body-icon" aria-hidden="true">
                         {m.body === 'sun' ? (
@@ -644,26 +519,24 @@ function AlignmentPanelBody() {
                       <span className="align-result-info">
                         <span className="align-result-top">
                           <span className="align-result-date">{formatLongDate(m.date)}</span>
-                          <span className="mono align-result-time">{formatClock(m.minutes, true)}</span>
+                          <span className="align-result-time">{formatClock(m.minutes)}</span>
                         </span>
-                        <span className="align-result-sub small muted">
-                          <span className="mono">
-                            Δaz {signedDeg(m.deltaAz, 1)} · Δalt {signedDeg(m.deltaAlt, 1)}
+                        <span className="align-result-sub muted">
+                          <span title="From the exact line: sideways, and up or down">
+                            {missLabels(m)}
                           </span>
                           {m.body === 'moon' && m.moonIllumination !== undefined && (
-                            <>
-                              <span>·</span>
-                              <span className="mono">{Math.round(m.moonIllumination * 100)}%</span>
-                              <span className={`align-sky-pill ${m.skyBand}`}>{SKY_BAND_LABEL[m.skyBand]}</span>
-                            </>
+                            <span>
+                              {Math.round(m.moonIllumination * 100)}% lit, {SKY_BAND_LABEL[m.skyBand]}
+                            </span>
                           )}
                         </span>
                       </span>
                     </button>
                     <button
                       className="icon-btn small align-result-look"
-                      title="Set time and stand at Camera pin looking toward Subject"
-                      aria-label={`Frame shot for ${m.date} ${formatClock(m.minutes)}`}
+                      title="Set the time and look from the camera"
+                      aria-label={`Look at the shot on ${m.date} ${formatClock(m.minutes)}`}
                       onClick={() => selectMatch(m, true)}
                     >
                       <Icon name="person" size={13} />
