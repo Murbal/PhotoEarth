@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isViewLink, parseViewLink } from '@shared/viewLink'
+import { formatViewLink, isViewLink, parseViewLink } from '@shared/viewLink'
 
 const FULL = 'photoearth://view?at=46.57750,7.98530&eye=2.5&heading=300&pitch=-2&focal=35&sensor=apsc&portrait=1&time=2027-10-16T07:15'
 const MINIMAL = 'photoearth://view?at=-33.8688,151.2093&heading=0&pitch=0&focal=24'
@@ -51,5 +51,74 @@ describe('view links', () => {
   it('recognizes broken links as links', () => {
     expect(isViewLink('photoearth://nonsense')).toBe(true)
     expect(isViewLink('46.5, 7.9')).toBe(false)
+  })
+
+  it('formats links that round-trip through parseViewLink', () => {
+    const parsed = parseViewLink(FULL)!
+    const formatted = formatViewLink(parsed)
+    expect(formatted).toBe('photoearth://view?at=46.5775,7.9853&eye=2.5&heading=300&pitch=-2&focal=35&sensor=apsc&portrait=1&time=2027-10-16T07:15')
+    expect(parseViewLink(formatted)).toEqual(parsed)
+
+    const minimal = parseViewLink(MINIMAL)!
+    const minimalUrl = formatViewLink(minimal)
+    expect(minimalUrl).toBe('photoearth://view?at=-33.8688,151.2093&eye=1.7&heading=0&pitch=0&focal=24')
+    expect(parseViewLink(minimalUrl)).toEqual(minimal)
+  })
+
+  it('handles custom sensors gracefully by converting to 35 mm full-frame equivalent', () => {
+    // 18×12 mm sensor has crop factor 2.0 relative to 36×24 mm full-frame: 25 mm → 50 mm eq.
+    const url = formatViewLink({
+      latitude: 46.5,
+      longitude: 7.9,
+      eye: 1.7,
+      heading: 180,
+      pitch: 5,
+      focal: 25,
+      sensor: 'custom',
+      customSensor: { width: 18, height: 12 },
+      portrait: false,
+      time: null
+    })
+    const parsed = parseViewLink(url)!
+    expect(parsed).not.toBeNull()
+    expect(parsed.sensor).toBe('ff')
+    expect(parsed.focal).toBe(50)
+
+    // Without custom dimensions, still falls back cleanly to ff.
+    const fallbackUrl = formatViewLink({
+      latitude: 46.5,
+      longitude: 7.9,
+      heading: 180,
+      pitch: 0,
+      focal: 35,
+      sensor: 'custom'
+    })
+    expect(parseViewLink(fallbackUrl)).toMatchObject({ sensor: 'ff', focal: 35, eye: 1.7 })
+  })
+
+  it('clamps out-of-range values and normalizes headings without scientific notation', () => {
+    const url = formatViewLink({
+      latitude: 1e-8,
+      longitude: -1e-8,
+      eye: 250_000,
+      heading: -45,
+      pitch: 95,
+      focal: 4,
+      sensor: 'ff',
+      time: { date: '2027-02-30', minutes: 600 }
+    })
+    expect(url).not.toContain('e-')
+    expect(url).not.toContain('time=')
+    expect(parseViewLink(url)).toEqual({
+      latitude: 0,
+      longitude: 0,
+      eye: 100_000,
+      heading: 315,
+      pitch: 90,
+      focal: 8,
+      sensor: 'ff',
+      portrait: false,
+      time: null
+    })
   })
 })

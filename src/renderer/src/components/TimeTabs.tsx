@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { getEngine } from '../engine/instance'
-import { archFramingLabel, astroNight, coreVisibilityStatus, LOW_MOON_ILLUMINATION } from '../lib/milkyWay'
+import { archFramingLabel, astroNight, coreVisibilityStatus, galacticCoreEventsInWindow, LOW_MOON_ILLUMINATION } from '../lib/milkyWay'
 import { nextTargetTransit, skyTargetReadings } from '../lib/nightSky'
 import { seasonEvents } from '../lib/seasons'
 import { LIGHT_WINDOWS, lightWindows, markerMinutes, type BandSegment, type LightWindow, type LightWindowDef } from '../lib/sun'
@@ -98,6 +98,7 @@ function windowTitle(def: LightWindowDef, w: LightWindow): string {
  * The rows the sun is in right now are highlighted.
  */
 function LightWindowsTable({ bands, minutes }: { bands: readonly BandSegment[]; minutes: number }) {
+  const patchSim = useAppStore((s) => s.patchSim)
   const windows = useMemo(() => lightWindows(bands), [bands])
   // From the bands themselves, so the highlight flips exactly where the slider shading does.
   const current = bands.find((b) => minutes >= b.start && minutes < b.end)?.band ?? null
@@ -105,9 +106,16 @@ function LightWindowsTable({ bands, minutes }: { bands: readonly BandSegment[]; 
     list.length === 0
       ? '—'
       : list.map((w, i) => (
-          <span key={i} title={windowTitle(def, w)}>
+          <span key={i}>
             {i > 0 ? ', ' : ''}
-            {windowRange(w)}
+            <button
+              type="button"
+              className="stat-value link"
+              title={`${windowTitle(def, w)} · Click to jump to start`}
+              onClick={() => patchSim({ minutes: Math.min(1439, Math.max(0, w.start)) })}
+            >
+              {windowRange(w)}
+            </button>
           </span>
         ))
   return (
@@ -234,6 +242,36 @@ export function SunMoonTab() {
 
 const MIN_ALT_OPTIONS = [0, 5, 10, 15, 20] as const
 
+/** Renders each time span in a list as its own clickable jump button. */
+function SpanLinks({
+  spans,
+  timeZone,
+  totalMs
+}: {
+  spans: ReadonlyArray<{ start: number; end: number }>
+  timeZone: string
+  totalMs: number
+}) {
+  const clock = (t: number) => formatClock(localMinutesOf(t, timeZone))
+  return (
+    <span className="span-links">
+      {spans.map((w, i) => (
+        <span key={w.start}>
+          {i > 0 ? ', ' : ''}
+          <button
+            type="button"
+            className="stat-value link"
+            title={`${clock(w.start)}–${clock(w.end)} (${formatDuration(w.end - w.start)}${spans.length > 1 ? `, ${formatDuration(totalMs)} total` : ''}). Go to its start`}
+            onClick={() => jump(w.start)}
+          >
+            {clock(w.start)}–{clock(w.end)}
+          </button>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 /** Tonight's dark sky and Milky Way core, and a finder for other night-sky targets. */
 export function NightTab() {
   const sim = useAppStore((s) => s.sim)
@@ -243,6 +281,7 @@ export function NightTab() {
   const horizonState = useAppStore((s) => s.horizon)
   const target = useAppStore((s) => s.target)
   const prefs = useAppStore((s) => s.settings.astro)
+  const forecastEnabled = useAppStore((s) => s.settings.forecast)
   const patchSettings = useAppStore((s) => s.patchSettings)
   const { usable: forecast } = useViewForecast()
   const [targetId, setTargetId] = useState('orion')
@@ -261,21 +300,34 @@ export function NightTab() {
     () => astroNight(nightDate, sim.timeZone, latitude, longitude, { minCoreAltitude, maxMoonIllumination, horizon, weather }),
     [nightDate, sim.timeZone, latitude, longitude, minCoreAltitude, maxMoonIllumination, horizon, weather]
   )
+  // Align Core rise / highest / set with the nightStart..nightEnd window (12:00 → 12:00 next day).
+  const nightCore = useMemo(
+    () => galacticCoreEventsInWindow(night.nightStart, night.nightEnd, latitude, longitude),
+    [night.nightStart, night.nightEnd, latitude, longitude]
+  )
   const utc = sunUtc ?? zonedToUtc(sim.date, sim.minutes, sim.timeZone)
   const readings = useMemo(() => skyTargetReadings(utc, latitude, longitude), [utc, latitude, longitude])
   const selected = readings.find((r) => r.id === targetId) ?? readings[0]
+  const polar = nightCore.polar ?? milkyWay?.polar
   const status = coreVisibilityStatus(utc, latitude, longitude, {
     minCoreAltitude,
     maxMoonIllumination,
     horizon,
-    polar: milkyWay?.polar,
+    polar,
     corePos: milkyWay ?? undefined,
     moonAlt: moon?.altitude,
     moonIllumination: moon?.illumination
   })
 
   const clock = (t: number) => formatClock(localMinutesOf(t, sim.timeZone))
-  const ranges = (spans: Array<{ start: number; end: number }>) => spans.map((w) => `${clock(w.start)}–${clock(w.end)}`).join(', ')
+  const nightEventTitle = (t: number | null, extra?: string) => {
+    if (t === null) return extra
+    const local = utcToZoned(t, sim.timeZone)
+    const parts = [`${formatShortDate(local.date)} ${formatClock(local.minutes)}`]
+    if (extra) parts.push(extra)
+    parts.push('Go to this time')
+    return parts.join(' · ')
+  }
   const headline =
     night.astroDark.length === 0
       ? `It doesn’t get fully dark (the sun reaches ${night.darkestSunAltitude.toFixed(1)}°)`
@@ -283,7 +335,7 @@ export function NightTab() {
         ? 'The moon is up all night'
         : night.coreDarkWindows.length > 0
           ? 'The Milky Way core is visible in a dark sky'
-          : milkyWay?.polar === 'down'
+          : polar === 'down'
             ? 'Dark sky, but the core never rises here'
             : `Dark sky, but the core stays below ${night.skylineAware ? 'the skyline or ' : ''}${minCoreAltitude}°`
   const clouds = night.clouds
@@ -298,22 +350,27 @@ export function NightTab() {
           </span>{' '}
           {headline}
         </span>
+        {night.skylineAware && (
+          <span className="badge ok" title="Core visibility is clipped against the traced Horizon skyline">
+            Skyline-aware
+          </span>
+        )}
       </div>
       <div className="stats wide">
         {night.moonlessDark.length > 0 ? (
-          <Stat label={prefs.allowLowMoon ? 'Dark sky' : 'Dark, no moon'} utc={night.moonlessDark[0].start} title={`${formatDuration(night.totalMoonlessDarkMs)}. Go to its start`}>
-            {ranges(night.moonlessDark)}
+          <Stat label={prefs.allowLowMoon ? 'Dark sky' : 'Dark, no moon'}>
+            <SpanLinks spans={night.moonlessDark} timeZone={sim.timeZone} totalMs={night.totalMoonlessDarkMs} />
           </Stat>
         ) : (
           night.astroDark.length > 0 && (
-            <Stat label="Night" utc={night.astroDark[0].start} title="Go to the start of astronomical night">
-              {ranges([night.astroDark[0]])}
+            <Stat label="Night">
+              <SpanLinks spans={night.astroDark} timeZone={sim.timeZone} totalMs={night.totalAstroDarkMs} />
             </Stat>
           )
         )}
         {night.coreDarkWindows.length > 0 && (
-          <Stat label="Core visible" utc={night.coreDarkWindows[0].start} title={`${formatDuration(night.totalCoreDarkMs)}. Go to its start`}>
-            {ranges(night.coreDarkWindows)}
+          <Stat label="Core visible">
+            <SpanLinks spans={night.coreDarkWindows} timeZone={sim.timeZone} totalMs={night.totalCoreDarkMs} />
           </Stat>
         )}
         {night.peakCore && (
@@ -330,11 +387,21 @@ export function NightTab() {
             {clouds.label}, {clouds.meanCloud}%
           </Stat>
         )}
-        {milkyWay && !milkyWay.polar && (
+        {!nightCore.polar && (
           <>
-            <DayTime label="Core rises" utc={milkyWay.rise} />
-            <DayTime label="Core highest" utc={milkyWay.transit} title={milkyWay.transitAltitude != null ? `${milkyWay.transitAltitude.toFixed(1)}° up` : undefined} />
-            <DayTime label="Core sets" utc={milkyWay.set} />
+            <Stat label="Core rises" utc={nightCore.rise} title={nightEventTitle(nightCore.rise)}>
+              {nightCore.rise !== null ? clock(nightCore.rise) : '—'}
+            </Stat>
+            <Stat
+              label="Core highest"
+              utc={nightCore.transit}
+              title={nightEventTitle(nightCore.transit, nightCore.transitAltitude != null ? `${nightCore.transitAltitude.toFixed(1)}° up` : undefined)}
+            >
+              {nightCore.transit !== null ? clock(nightCore.transit) : '—'}
+            </Stat>
+            <Stat label="Core sets" utc={nightCore.set} title={nightEventTitle(nightCore.set)}>
+              {nightCore.set !== null ? clock(nightCore.set) : '—'}
+            </Stat>
           </>
         )}
         {milkyWay && (
@@ -346,6 +413,14 @@ export function NightTab() {
           </Stat>
         )}
       </div>
+      {!forecastEnabled && (
+        <div className="hint night-weather-hint">
+          Cloud cover isn’t shown because Weather forecast is off.{' '}
+          <button type="button" className="link-btn" onClick={() => patchSettings((d) => void (d.forecast = true))}>
+            Enable forecast
+          </button>
+        </div>
+      )}
       <div className="night-foot">
         {selected && (
           <div className="night-find">

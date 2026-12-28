@@ -9,6 +9,7 @@ import { haversine } from '../lib/profile'
 import { copyShotRecipe, deleteShot, exportShotImage, importShotFile, restoreShot, updateShot } from '../lib/shots'
 import { formatClock, formatShortDate, utcToZoned } from '../lib/time'
 import { compassPoint, formatDistance, formatElevation } from '../lib/units'
+import { copyShotViewLink } from '../lib/viewLinks'
 import { appState, useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
 import { lensSummary } from './Viewfinder'
@@ -76,6 +77,7 @@ export function CompositionsDialog() {
 
 function CompositionsStudio() {
   const shots = useAppStore((s) => s.shots)
+  const initialInspectId = useAppStore((s) => s.compositionsInspectId)
   const units = useAppStore((s) => s.settings.units)
   const coordFormat = useAppStore((s) => s.settings.coordFormat)
   const set = useAppStore((s) => s.set)
@@ -85,17 +87,26 @@ function CompositionsStudio() {
 
   // Newest first for browsing.
   const ordered = useMemo(() => [...shots].reverse(), [shots])
-  const [mode, setMode] = useState<Mode>(() => (shots.length >= 2 ? 'compare' : 'gallery'))
+  const [mode, setMode] = useState<Mode>(() => (initialInspectId ? 'inspect' : shots.length >= 2 ? 'compare' : 'gallery'))
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     [...shots]
       .reverse()
       .slice(0, 2)
       .map((s) => s.id)
   )
-  const [inspectId, setInspectId] = useState<string | null>(() => ordered[0]?.id ?? null)
+  const [inspectId, setInspectId] = useState<string | null>(() => initialInspectId ?? ordered[0]?.id ?? null)
   const [showGuides, setShowGuides] = useState(false)
   const [showDetails, setShowDetails] = useState(true)
   const [dragging, setDragging] = useState(false)
+
+  // Consume one-shot initial inspect target (e.g. opened from a Location's Compositions list).
+  useEffect(() => {
+    if (initialInspectId) {
+      setInspectId(initialInspectId)
+      setMode('inspect')
+      set({ compositionsInspectId: null })
+    }
+  }, [initialInspectId, set])
 
   // Keep selectedIds and inspectId valid if shots are deleted.
   const validSelected = useMemo(() => selectedIds.filter((id) => shots.some((s) => s.id === id)), [selectedIds, shots])
@@ -357,75 +368,151 @@ function GalleryView({
   onSplit: () => void
   onClearSelection: () => void
 }) {
+  const bookmarks = useAppStore((s) => s.bookmarks)
+  const [query, setQuery] = useState('')
+  const [locationId, setLocationId] = useState<string>('all')
   const [confirmId, setConfirmId] = useState<string | null>(null)
+
+  const locationNames = useMemo(() => new Map(bookmarks.map((b) => [b.id, b.name])), [bookmarks])
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return shots.filter((shot) => {
+      if (locationId === 'unlinked' && shot.locationId !== null) return false
+      if (locationId !== 'all' && locationId !== 'unlinked' && shot.locationId !== locationId) return false
+      if (!q) return true
+      const locName = shot.locationId ? locationNames.get(shot.locationId) ?? '' : ''
+      return shot.name.toLowerCase().includes(q) || shot.notes.toLowerCase().includes(q) || locName.toLowerCase().includes(q)
+    })
+  }, [shots, query, locationId, locationNames])
+
+  const filtering = query.trim().length > 0 || locationId !== 'all'
+
   return (
     <div className="comp-gallery-wrap">
-      <div className="comp-gallery-grid">
-        {shots.map((shot) => {
-          const selIdx = selectedIds.indexOf(shot.id)
-          const selected = selIdx >= 0
-          const confirming = confirmId === shot.id
-          return (
-            <div key={shot.id} className={`comp-card ${selected ? 'selected' : ''}`}>
-              <div className="comp-card-media" onClick={() => onInspect(shot.id)}>
-                <ShotImage shot={shot} showGuides={false} thumb />
-                <button
-                  className={`comp-select-pill ${selected ? 'active' : ''}`}
-                  aria-pressed={selected}
-                  aria-label={selected ? `Deselect ${shot.name} from comparison` : `Select ${shot.name} for comparison`}
-                  title={selected ? 'Remove from comparison' : 'Select for comparison (up to 4)'}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onToggleSelect(shot.id)
-                  }}
-                >
-                  {selected ? LABELS[selIdx] : <Icon name="plus" size={12} />}
-                </button>
-              </div>
-              <div className="comp-card-info">
-                <div className="comp-card-title" title={shot.name} onClick={() => onInspect(shot.id)}>
-                  {shot.name}
-                </div>
-                <div className="small muted comp-card-meta">{lensSummary(shot.viewfinder)}</div>
-                <div className="small faint comp-card-meta">
-                  {shotLocalTime(shot)} · {shotBearing(shot)} · {shotTilt(shot)}
-                </div>
-                <div className="row comp-card-actions">
-                  {confirming ? (
-                    <>
-                      <span className="small grow">Delete?</span>
-                      <button
-                        className="btn danger small"
-                        onClick={() => {
-                          setConfirmId(null)
-                          void deleteShot(shot.id)
-                        }}
-                      >
-                        Delete
-                      </button>
-                      <button className="btn ghost small" onClick={() => setConfirmId(null)}>
-                        Keep
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button className="btn primary grow" title="Reconstruct this exact view in the viewfinder" onClick={() => restoreShot(shot)}>
-                        Reconstruct
-                      </button>
-                      <button className="icon-btn small" title="Export PNG with embedded exact view metadata" aria-label={`Export ${shot.name}`} onClick={() => void exportShotImage(shot.id)}>
-                        <Icon name="download" size={14} />
-                      </button>
-                      <button className="icon-btn small" title="Delete composition" aria-label={`Delete ${shot.name}`} onClick={() => setConfirmId(shot.id)}>
-                        <Icon name="trash" size={14} />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          )
-        })}
+      <div className="comp-gallery-bar">
+        <div className="location-search grow">
+          <Icon name="search" size={13} />
+          <input
+            className="input grow"
+            type="search"
+            aria-label="Search compositions"
+            placeholder="Search name, notes, or location…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
+            <button type="button" className="icon-btn small" aria-label="Clear search" title="Clear search" onClick={() => setQuery('')}>
+              <Icon name="close" size={12} />
+            </button>
+          )}
+        </div>
+        {bookmarks.length > 0 && (
+          <select
+            className="input"
+            aria-label="Filter by location"
+            value={locationId}
+            onChange={(e) => setLocationId(e.target.value)}
+          >
+            <option value="all">All locations</option>
+            <option value="unlinked">Unlinked</option>
+            {bookmarks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {filtering && (
+          <span className="small muted">
+            {filtered.length} / {shots.length}
+          </span>
+        )}
       </div>
+
+      {filtered.length === 0 ? (
+        <div className="comp-gallery-empty muted">
+          <span>No compositions match the filter.</span>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setQuery('')
+              setLocationId('all')
+            }}
+          >
+            Clear filters
+          </button>
+        </div>
+      ) : (
+        <div className="comp-gallery-grid">
+          {filtered.map((shot) => {
+            const selIdx = selectedIds.indexOf(shot.id)
+            const selected = selIdx >= 0
+            const confirming = confirmId === shot.id
+            const locName = shot.locationId ? locationNames.get(shot.locationId) : undefined
+            return (
+              <div key={shot.id} className={`comp-card ${selected ? 'selected' : ''}`}>
+                <div className="comp-card-media" onClick={() => onInspect(shot.id)}>
+                  <ShotImage shot={shot} showGuides={false} thumb />
+                  <button
+                    className={`comp-select-pill ${selected ? 'active' : ''}`}
+                    aria-pressed={selected}
+                    aria-label={selected ? `Deselect ${shot.name} from comparison` : `Select ${shot.name} for comparison`}
+                    title={selected ? 'Remove from comparison' : 'Select for comparison (up to 4)'}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onToggleSelect(shot.id)
+                    }}
+                  >
+                    {selected ? LABELS[selIdx] : <Icon name="plus" size={12} />}
+                  </button>
+                </div>
+                <div className="comp-card-info">
+                  <div className="comp-card-title" title={shot.name} onClick={() => onInspect(shot.id)}>
+                    {shot.name}
+                  </div>
+                  <div className="small muted comp-card-meta">{lensSummary(shot.viewfinder)}</div>
+                  <div className="small faint comp-card-meta">
+                    {shotLocalTime(shot)} · {shotBearing(shot)} · {shotTilt(shot)}
+                    {locName ? ` · ${locName}` : ''}
+                  </div>
+                  <div className="row comp-card-actions">
+                    {confirming ? (
+                      <>
+                        <span className="small grow">Delete?</span>
+                        <button
+                          className="btn danger small"
+                          onClick={() => {
+                            setConfirmId(null)
+                            void deleteShot(shot.id)
+                          }}
+                        >
+                          Delete
+                        </button>
+                        <button className="btn ghost small" onClick={() => setConfirmId(null)}>
+                          Keep
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="btn primary grow" title="Reconstruct this exact view in the viewfinder" onClick={() => restoreShot(shot)}>
+                          Reconstruct
+                        </button>
+                        <button className="icon-btn small" title="Export PNG with embedded exact view metadata" aria-label={`Export ${shot.name}`} onClick={() => void exportShotImage(shot.id)}>
+                          <Icon name="download" size={14} />
+                        </button>
+                        <button className="icon-btn small" title="Delete composition" aria-label={`Delete ${shot.name}`} onClick={() => setConfirmId(shot.id)}>
+                          <Icon name="trash" size={14} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
 
       {selectedIds.length > 0 && (
         <div className="comp-selection-bar">
@@ -772,6 +859,7 @@ function InspectView({
   coordFormat: 'decimal' | 'dms'
   onSelect: (id: string) => void
 }) {
+  const bookmarks = useAppStore((s) => s.bookmarks)
   const [name, setName] = useState(shot.name)
   const [notes, setNotes] = useState(shot.notes)
   const [shownId, setShownId] = useState(shot.id)
@@ -915,6 +1003,23 @@ function InspectView({
         </div>
 
         <div className="loc-field">
+          <div className="loc-field-label">Location</div>
+          <select
+            className="input"
+            aria-label="Linked location"
+            value={shot.locationId ?? ''}
+            onChange={(e) => void updateShot(shot.id, { locationId: e.target.value || null })}
+          >
+            <option value="">None</option>
+            {bookmarks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="loc-field">
           <div className="loc-field-label">Notes</div>
           <textarea
             className="input textarea"
@@ -928,7 +1033,7 @@ function InspectView({
           />
         </div>
 
-        <div className="row" style={{ marginTop: 'auto', paddingTop: 6 }}>
+        <div className="row" style={{ marginTop: 'auto', paddingTop: 6, flexWrap: 'wrap' }}>
           {confirmDelete ? (
             <>
               <span className="small grow">Delete this composition?</span>
@@ -949,6 +1054,9 @@ function InspectView({
             </>
           ) : (
             <>
+              <button className="btn ghost" title="Copy a photoearth:// link to this view" onClick={() => void copyShotViewLink(shot)}>
+                <Icon name="link" size={14} /> Copy link
+              </button>
               <button className="btn ghost" title="Copy exact view details as JSON" onClick={() => void copyShotRecipe(shot)}>
                 <Icon name="copy" size={14} /> Copy JSON
               </button>

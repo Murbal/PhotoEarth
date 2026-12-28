@@ -13,6 +13,12 @@ const DEBOUNCE_MS = 1200
 const CACHE_SIZE = 24
 
 const cache: Forecast[] = []
+let triggerRetry: (() => void) | null = null
+
+/** Immediately refetches the weather forecast for the current view center, bypassing the debounce. */
+export function retryForecast(): void {
+  triggerRetry?.()
+}
 
 const forecastShown = (s: AppState) => s.panels.time && (s.timeTab === 'weather' || s.timeTab === 'night')
 
@@ -90,6 +96,17 @@ export function useForecastFeed(): void {
       timer = window.setTimeout(() => void load(), s.weather.forecast ? DEBOUNCE_MS : DEBOUNCE_MS / 2)
     }
 
+    triggerRetry = () => {
+      const s = appState()
+      if (!s.settings.forecast || !s.target) return
+      cancel()
+      // Drop any cached forecast for this spot so Retry always performs a fresh request.
+      for (let i = cache.length - 1; i >= 0; i--) {
+        if (haversine(cache[i].location, s.target) <= FORECAST_REUSE_M) cache.splice(i, 1)
+      }
+      void load()
+    }
+
     const unsubscribe = useAppStore.subscribe(
       (s) => [forecastShown(s), s.settings.forecast, s.target] as const,
       check,
@@ -99,6 +116,7 @@ export function useForecastFeed(): void {
     const interval = window.setInterval(check, 5 * 60 * 1000)
     check()
     return () => {
+      triggerRetry = null
       unsubscribe()
       window.clearInterval(interval)
       cancel()

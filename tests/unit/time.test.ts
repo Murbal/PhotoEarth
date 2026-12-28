@@ -8,6 +8,7 @@ import {
   formatClock,
   formatDuration,
   formatOffset,
+  formatTimeZoneLabel,
   offsetMinutes,
   utcToZoned,
   withYear,
@@ -95,6 +96,17 @@ describe('offsets and DST', () => {
     expect(formatOffset(-210)).toBe('UTC−3:30')
     expect(formatOffset(345)).toBe('UTC+5:45')
     expect(formatOffset(0)).toBe('UTC')
+  })
+
+  it('formats time zone labels without duplicating UTC or contradicting POSIX Etc/GMT zones', () => {
+    expect(formatTimeZoneLabel('Europe/Zurich', 120)).toBe('Zurich UTC+2')
+    expect(formatTimeZoneLabel('Europe/London', 0)).toBe('London UTC')
+    expect(formatTimeZoneLabel('America/Argentina/Buenos_Aires', -180)).toBe('Buenos Aires UTC−3')
+    expect(formatTimeZoneLabel('UTC', 0)).toBe('UTC')
+    expect(formatTimeZoneLabel('Etc/UTC', 0)).toBe('UTC')
+    expect(formatTimeZoneLabel('Etc/GMT', 0)).toBe('UTC')
+    expect(formatTimeZoneLabel('Etc/GMT+5', -300)).toBe('UTC−5')
+    expect(formatTimeZoneLabel('Etc/GMT-9', 540)).toBe('UTC+9')
   })
 })
 

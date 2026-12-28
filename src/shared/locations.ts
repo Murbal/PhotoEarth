@@ -272,13 +272,24 @@ export interface LocationFilter {
   status: LocationStatus | 'all'
   /** A location must carry every one of these. */
   tags: string[]
+  /** Optional case-insensitive text query matching name, notes, bestTime or tags. */
+  query?: string
 }
 
 export const NO_FILTER: LocationFilter = { status: 'all', tags: [] }
 
-export function matchesFilter(b: Pick<Bookmark, 'status' | 'tags'>, filter: LocationFilter): boolean {
+export function matchesFilter(
+  b: Pick<Bookmark, 'status' | 'tags'> & Partial<Pick<Bookmark, 'name' | 'notes' | 'bestTime'>>,
+  filter: LocationFilter
+): boolean {
   if (filter.status !== 'all' && b.status !== filter.status) return false
-  return filter.tags.every((t) => b.tags.includes(t))
+  if (!filter.tags.every((t) => b.tags.includes(t))) return false
+  const q = filter.query?.trim().toLowerCase()
+  if (!q) return true
+  if (b.name?.toLowerCase().includes(q)) return true
+  if (b.notes?.toLowerCase().includes(q)) return true
+  if (b.bestTime?.toLowerCase().includes(q)) return true
+  return b.tags.some((t) => t.toLowerCase().includes(q))
 }
 
 /** Every tag in use, most used first, then alphabetical. */

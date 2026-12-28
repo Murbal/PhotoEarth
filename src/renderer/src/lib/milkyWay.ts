@@ -179,14 +179,12 @@ const instant = (t: AstroTime | null | undefined, before: number): number | null
 }
 
 /**
- * Galactic Core (Sagittarius A*) rise, upper transit and set on the civil date `date` in `timeZone`.
- * Handles DST days (23 / 25 h), northern latitudes where the core never rises (`polar: 'down'`),
- * and southern high latitudes where it is circumpolar (`polar: 'up'`).
+ * Galactic Core (Sagittarius A*) rise, upper transit and set within `[start, end)` (UTC ms).
+ * Used both for a civil day (`galacticCoreDay`) and for a night window (`nightStart..nightEnd`)
+ * so post-midnight times stay aligned with the night being planned.
  */
-export function galacticCoreDay(date: string, timeZone: string, latitude: number, longitude: number): BodyDay {
+export function galacticCoreEventsInWindow(start: number, end: number, latitude: number, longitude: number): BodyDay {
   ensureCoreStar()
-  const start = zonedToUtc(date, 0, timeZone)
-  const end = zonedToUtc(addDays(date, 1), 0, timeZone)
   const days = (end - start) / DAY_MS
   const observer = new Observer(latitude, longitude, 0)
   const from = new Date(start)
@@ -206,6 +204,17 @@ export function galacticCoreDay(date: string, timeZone: string, latitude: number
     transitAltitude: transit === null ? null : culmination.hor.altitude,
     polar
   }
+}
+
+/**
+ * Galactic Core (Sagittarius A*) rise, upper transit and set on the civil date `date` in `timeZone`.
+ * Handles DST days (23 / 25 h), northern latitudes where the core never rises (`polar: 'down'`),
+ * and southern high latitudes where it is circumpolar (`polar: 'up'`).
+ */
+export function galacticCoreDay(date: string, timeZone: string, latitude: number, longitude: number): BodyDay {
+  const start = zonedToUtc(date, 0, timeZone)
+  const end = zonedToUtc(addDays(date, 1), 0, timeZone)
+  return galacticCoreEventsInWindow(start, end, latitude, longitude)
 }
 
 // ───────────────────────────── Dark / Astro Window ─────────────────────────────

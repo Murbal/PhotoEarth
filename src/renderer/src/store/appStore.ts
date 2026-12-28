@@ -357,6 +357,8 @@ export interface AppState {
   settingsOpen: boolean
   onboardingOpen: boolean
   compositionsOpen: boolean
+  /** Optional shot id to open directly in Inspect mode when Compositions opens. */
+  compositionsInspectId: string | null
   photoViewer: PhotoViewerState | null
   toast: Toast | null
   /** Incremented each time a viewfinder composition is captured, for a brief shutter flash. */
@@ -453,6 +455,7 @@ export const useAppStore = create<AppState>()(
     settingsOpen: false,
     onboardingOpen: false,
     compositionsOpen: false,
+    compositionsInspectId: null,
     photoViewer: null,
     toast: null,
     shutterFlash: 0,

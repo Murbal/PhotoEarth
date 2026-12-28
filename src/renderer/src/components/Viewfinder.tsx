@@ -20,6 +20,7 @@ import {
 } from '../lib/lens'
 import { shortcutLabel } from '../lib/platform'
 import { captureViewfinderShot } from '../lib/shots'
+import { copyCurrentViewLink } from '../lib/viewLinks'
 import { compassPoint } from '../lib/units'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
@@ -159,6 +160,9 @@ export function ViewfinderPanel() {
         )}
         <button className="btn primary" disabled={capturing} title="Save an image of the frame and its exact view (C)" onClick={capture}>
           <Icon name="camera" size={14} /> {capturing ? 'Saving…' : 'Capture'}
+        </button>
+        <button className="icon-btn" title="Copy photoearth:// view link" aria-label="Copy view link" onClick={() => void copyCurrentViewLink()}>
+          <Icon name="link" size={15} />
         </button>
         <button className={`icon-btn ${options ? 'active' : ''}`} title="Sensor, frame and guides" aria-label="Options" aria-expanded={options} onClick={() => setOptions(!options)}>
           <Icon name="options" size={16} />

@@ -411,6 +411,11 @@ input[type='range']:focus-visible {
   border-radius: 6px;
 }
 
+input[type='range']:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* Every checkbox is an on/off setting, drawn as a switch. */
 input[type='checkbox'] {
   appearance: none;
@@ -530,6 +535,10 @@ input[type='checkbox']:disabled {
   line-height: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.time-link.moon {
+  color: var(--moon);
 }
 
 .time-link.mw {
@@ -883,6 +892,10 @@ input[type='checkbox']:disabled {
   min-height: 32px;
 }
 
+.slider-row:has(input:disabled) {
+  color: var(--text-faint);
+}
+
 .slider-row > span:first-child {
   flex: none;
 }
@@ -1027,6 +1040,40 @@ input[type='checkbox']:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.location-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.location-search > svg {
+  position: absolute;
+  left: 9px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.location-search input.input {
+  padding-left: 28px;
+  padding-right: 26px;
+}
+
+.location-search > .icon-btn {
+  position: absolute;
+  right: 2px;
+}
+
+.location-shot-thumb {
+  flex: none;
+  width: 44px;
+  height: 30px;
+  object-fit: cover;
+  border-radius: 5px;
+  background: #0b0f16;
 }
 
 .location-filters .segmented {
@@ -1634,6 +1681,18 @@ input[type='checkbox']:disabled {
   gap: 4px 14px;
 }
 
+.time-clock-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-zone-badge {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 .time-clock {
   width: 92px;
   height: 36px;
@@ -1695,10 +1754,24 @@ input[type='checkbox']:disabled {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 4px 12px;
   white-space: nowrap;
   overflow: hidden;
+}
+
+.time-light-phase,
+.time-light-spot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.time-light-spot {
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 .light-key {
@@ -1803,14 +1876,81 @@ input[type='checkbox']:disabled {
   border-left: 2px solid var(--pin);
 }
 
+.slider-track .marker .marker-label,
 .slider-track .marker span {
   position: absolute;
   top: -19px;
   left: 0;
   transform: translateX(-50%);
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   font-size: 11px;
+  line-height: 16px;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.slider-track .marker .marker-label {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.slider-track .marker .marker-label:hover {
+  color: var(--text);
+  background: var(--panel-hover);
+}
+
+.spot-sun-lane {
+  position: relative;
+  margin-top: 3px;
+}
+
+.spot-lane-dot {
+  position: absolute;
+  left: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pin);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+}
+
+.spot-sun-track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.spot-sun-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  margin-left: -3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.spot-sun-tick::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--pin);
+}
+
+.spot-sun-tick:hover::after {
+  background: #fff;
 }
 
 .slider-ticks {
@@ -1999,6 +2139,10 @@ input[type='checkbox']:disabled {
   font-weight: 600;
 }
 
+.night-weather-hint {
+  margin-top: 10px;
+}
+
 .night-foot {
   display: flex;
   flex-wrap: wrap;
@@ -2043,13 +2187,32 @@ input[type='checkbox']:disabled {
 .cloud-lanes {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.cloud-lane-row {
+  position: relative;
+}
+
+.cloud-lane-tag {
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 11px;
+  text-align: right;
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-faint);
+  pointer-events: none;
 }
 
 .cloud-lane {
   position: relative;
-  height: 4px;
-  border-radius: 2px;
+  height: 5px;
+  border-radius: 2.5px;
   background: var(--panel-hover);
   overflow: hidden;
 }
@@ -2103,9 +2266,21 @@ input[type='checkbox']:disabled {
 }
 
 .forecast-day-label {
+  display: block;
+  width: 100%;
+  padding: 1px 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
   font-size: 11px;
   color: var(--text-muted);
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.forecast-day-label:hover {
+  color: var(--text);
+  background: var(--panel-hover);
 }
 
 .forecast-day.selected .forecast-day-label {
@@ -2298,6 +2473,13 @@ input[type='checkbox']:disabled {
   height: 9px;
   border-radius: 50%;
   flex: none;
+}
+
+.horizon-event-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* ───────────── visible area ───────────── */
@@ -2663,6 +2845,22 @@ input[type='checkbox']:disabled {
 
 .chip.destination {
   max-width: 100%;
+}
+
+.chip-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.chip-body:hover .name {
+  color: var(--accent);
 }
 
 .chip.destination .name {
@@ -3293,6 +3491,27 @@ input[type='checkbox']:disabled {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.comp-gallery-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 0;
+}
+
+.comp-gallery-bar select.input {
+  max-width: 220px;
+}
+
+.comp-gallery-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 16px;
 }
 
 .comp-gallery-grid {

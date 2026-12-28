@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MAX_BEST_TIME, MAX_NOTES, matchesFilter, normalizeTag, photoUrl, tagCounts, thumbFile } from '@shared/locations'
-import type { Bookmark, LocationStatus, SavedProfile } from '@shared/types'
+import type { Bookmark, LocationStatus, SavedProfile, SavedShot } from '@shared/types'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { formatLatLon } from '@shared/coords'
 import {
@@ -19,9 +19,12 @@ import {
   updateLocation
 } from '../lib/locations'
 import { shortcutLabel } from '../lib/platform'
+import { restoreShot } from '../lib/shots'
 import { formatClock, formatShortDate, utcToZoned } from '../lib/time'
+import { copyBookmarkViewLink } from '../lib/viewLinks'
 import { useAppStore, appState } from '../store/appStore'
 import { Icon } from './Icon'
+import { lensSummary } from './Viewfinder'
 import { useSheet } from '../hooks/useSheets'
 
 const STATUS_LABEL: Record<LocationStatus, string> = { 'to-visit': 'To visit', visited: 'Visited' }
@@ -76,8 +79,10 @@ function LocationList() {
   }, [tags, filter, set])
 
   const setStatus = (status: LocationStatus | 'all') => set({ locationFilter: { ...filter, status } })
+  const setQuery = (query: string) => set({ locationFilter: { ...filter, query } })
   const toggleTag = (tag: string) =>
     set({ locationFilter: { ...filter, tags: filter.tags.includes(tag) ? filter.tags.filter((t) => t !== tag) : [...filter.tags, tag] } })
+  const query = filter.query ?? ''
 
   return (
     <>
@@ -102,6 +107,22 @@ function LocationList() {
         </label>
         {bookmarks.length > 0 && (
           <div className="location-filters">
+            <div className="location-search">
+              <Icon name="search" size={13} />
+              <input
+                className="input grow"
+                type="search"
+                aria-label="Filter locations"
+                placeholder="Search name, notes, best time, tags…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {query && (
+                <button type="button" className="icon-btn small" aria-label="Clear search" title="Clear search" onClick={() => setQuery('')}>
+                  <Icon name="close" size={12} />
+                </button>
+              )}
+            </div>
             <div className="segmented" role="group" aria-label="Filter by status">
               {(['all', 'to-visit', 'visited'] as const).map((s) => (
                 <button key={s} className={filter.status === s ? 'active' : ''} aria-pressed={filter.status === s} onClick={() => setStatus(s)}>
@@ -265,7 +286,10 @@ function LocationEditor({ location: b }: { location: Bookmark }) {
   const set = useAppStore((s) => s.set)
   const togglePanel = useAppStore((s) => s.togglePanel)
   const format = useAppStore((s) => s.settings.coordFormat)
-  const profiles = useAppStore((s) => s.profiles).filter((p) => p.locationId === b.id)
+  const allProfiles = useAppStore((s) => s.profiles)
+  const allShots = useAppStore((s) => s.shots)
+  const profiles = useMemo(() => allProfiles.filter((p) => p.locationId === b.id), [allProfiles, b.id])
+  const locationShots = useMemo(() => allShots.filter((s) => s.locationId === b.id).reverse(), [allShots, b.id])
   const hasPath = useAppStore((s) => !s.profile.active && s.profile.points.length > 1 && !s.profile.savedId)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const time = savedTime(b)
@@ -299,6 +323,14 @@ function LocationEditor({ location: b }: { location: Bookmark }) {
           <button className="btn grow" onClick={() => void setLocationToCurrentView(b.id)} title="Replace the saved view, time and spot with the current ones">
             Use current view
           </button>
+          <button
+            className="icon-btn"
+            title="Copy photoearth:// view link"
+            aria-label="Copy view link"
+            onClick={() => void copyBookmarkViewLink(b)}
+          >
+            <Icon name="link" size={15} />
+          </button>
         </div>
         <div className="small faint">
           {formatLatLon(b.position.latitude, b.position.longitude, format)}
@@ -321,6 +353,18 @@ function LocationEditor({ location: b }: { location: Bookmark }) {
         </Field>
         <Field label={`Photos${b.photos.length ? ` (${b.photos.length})` : ''}`}>
           <PhotoGrid location={b} />
+        </Field>
+        <Field label={`Compositions${locationShots.length ? ` (${locationShots.length})` : ''}`}>
+          {locationShots.map((shot) => (
+            <LocationShotRow
+              key={shot.id}
+              shot={shot}
+              onOpenCompositions={() => set({ compositionsInspectId: shot.id, compositionsOpen: true })}
+            />
+          ))}
+          {locationShots.length === 0 && (
+            <div className="small faint">Capture in Viewfinder (C) while this location is open, or link one in Compositions.</div>
+          )}
         </Field>
         <Field label="Elevation profiles">
           {profiles.map((p) => (
@@ -450,6 +494,46 @@ function PhotoGrid({ location: b }: { location: Bookmark }) {
         <Icon name="plus" size={14} /> {busy ? 'Adding…' : 'Add photos'}
       </button>
       <span className="small faint"> or drop images here</span>
+    </div>
+  )
+}
+
+function LocationShotRow({ shot, onOpenCompositions }: { shot: SavedShot; onOpenCompositions: () => void }) {
+  const t = utcToZoned(Date.parse(shot.time.utc), shot.time.timeZone)
+  return (
+    <div
+      className="bookmark location-shot-row"
+      role="button"
+      tabIndex={0}
+      title="Reconstruct this exact view in the viewfinder"
+      onClick={() => restoreShot(shot)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          restoreShot(shot)
+        }
+      }}
+    >
+      <img className="location-shot-thumb" src={photoUrl(thumbFile(shot))} alt="" loading="lazy" decoding="async" />
+      <div className="name">
+        {shot.name}
+        <div className="small faint">
+          {lensSummary(shot.viewfinder)} · {formatShortDate(t.date)} {formatClock(t.minutes)}
+        </div>
+      </div>
+      <div className="actions">
+        <button
+          className="icon-btn small"
+          title="Open in Compositions"
+          aria-label={`Open ${shot.name} in Compositions`}
+          onClick={(e) => {
+            e.stopPropagation()
+            onOpenCompositions()
+          }}
+        >
+          <Icon name="compare" size={14} />
+        </button>
+      </div>
     </div>
   )
 }

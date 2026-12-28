@@ -350,6 +350,13 @@ function HorizonPanelBody() {
     )
   }
 
+  const pickSkylineEvent = (utc: number, azimuth: number) => {
+    const az = wrap360(azimuth)
+    engine?.sun.setInstant(utc)
+    setSelected(az)
+    setView((v) => (v.span < 360 && Math.abs(azDelta(az, v.center)) > v.span / 2 ? { ...v, center: az } : v))
+  }
+
   const loading = state.status === 'loading'
   const hover = hoverAz !== null && horizon ? hoverInfo(horizon, hoverAz, sky, state.geoid) : null
   const readoutAz = hoverAz ?? selected
@@ -575,8 +582,8 @@ function HorizonPanelBody() {
 
       {sky && horizon && (
         <div className="horizon-stats">
-          <SunSummary sky={sky} timeZone={timeZone} />
-          {sky.moon && <MoonSummary sky={sky} timeZone={timeZone} />}
+          <SunSummary sky={sky} timeZone={timeZone} onPick={pickSkylineEvent} />
+          {sky.moon && <MoonSummary sky={sky} timeZone={timeZone} onPick={pickSkylineEvent} />}
           {sky.milkyWay && (
             <MilkyWaySummary
               body={sky.milkyWay}
@@ -584,6 +591,7 @@ function HorizonPanelBody() {
               astro={horizonAstro}
               timeZone={timeZone}
               onPick={(utc) => engine?.sun.setInstant(utc)}
+              onPickEvent={pickSkylineEvent}
             />
           )}
           {state.peakStatus === 'unavailable' && prefs.peakNames && <span className="faint">Peak names need a Google Maps Platform key with Places API (New), and Google place names turned on in Settings.</span>}
@@ -755,12 +763,38 @@ function Disc({ pos, radius, frame, view, color, glow }: { pos: { azimuth: numbe
   )
 }
 
-function events(day: SkylineDay, timeZone: string): string {
-  if (day.events.length === 0) return day.visibleAtStart ? 'above the skyline all day' : 'behind the skyline all day'
-  return day.events.map((e) => `${e.kind === 'rise' ? '↑' : '↓'} ${clock(e.utc, timeZone)}`).join('  ')
+function SkylineEventLinks({
+  day,
+  timeZone,
+  className,
+  onPick
+}: {
+  day: SkylineDay
+  timeZone: string
+  className?: string
+  onPick: (utc: number, azimuth: number) => void
+}) {
+  if (day.events.length === 0) {
+    return <span>{day.visibleAtStart ? 'above the skyline all day' : 'behind the skyline all day'}</span>
+  }
+  return (
+    <span className="horizon-event-links">
+      {day.events.map((e) => (
+        <button
+          key={`${e.kind}${e.utc}`}
+          type="button"
+          className={`time-link${className ? ` ${className}` : ''}`}
+          title={`${e.kind === 'rise' ? 'Rises over' : 'Sets behind'} the skyline at ${clock(e.utc, timeZone)} (${e.azimuth.toFixed(1)}° ${compassPoint(e.azimuth)}). Click to jump to this time and mark its direction.`}
+          onClick={() => onPick(e.utc, e.azimuth)}
+        >
+          {e.kind === 'rise' ? '↑' : '↓'} {clock(e.utc, timeZone)}
+        </button>
+      ))}
+    </span>
+  )
 }
 
-function SunSummary({ sky, timeZone }: { sky: Sky; timeZone: string }) {
+function SunSummary({ sky, timeZone, onPick }: { sky: Sky; timeZone: string; onPick: (utc: number, azimuth: number) => void }) {
   const { day } = sky.sun
   const first = day.events.find((e) => e.kind === 'rise')
   const last = [...day.events].reverse().find((e) => e.kind === 'set')
@@ -775,7 +809,7 @@ function SunSummary({ sky, timeZone }: { sky: Sky; timeZone: string }) {
     <span className="horizon-summary">
       <span className="dot" style={{ background: 'var(--sun)' }} />
       <span className="k" title="Sunrise and sunset over the skyline, not a flat horizon">Sun</span>
-      <span>{events(day, timeZone)}</span>
+      <SkylineEventLinks day={day} timeZone={timeZone} onPick={onPick} />
       {(late || early) && (
         <span className="faint" title="Compared with sunrise and sunset over a flat horizon">
           {[late && `rise ${late}`, early && `set ${early}`].filter(Boolean).join(', ')}
@@ -786,7 +820,7 @@ function SunSummary({ sky, timeZone }: { sky: Sky; timeZone: string }) {
   )
 }
 
-function MoonSummary({ sky, timeZone }: { sky: Sky; timeZone: string }) {
+function MoonSummary({ sky, timeZone, onPick }: { sky: Sky; timeZone: string; onPick: (utc: number, azimuth: number) => void }) {
   const phase = sky.moonPhase
   return (
     <span className="horizon-summary">
@@ -795,7 +829,7 @@ function MoonSummary({ sky, timeZone }: { sky: Sky; timeZone: string }) {
       <span>
         {Math.round(phase.fraction * 100)}% lit
       </span>
-      <span>{events(sky.moon!.day, timeZone)}</span>
+      <SkylineEventLinks day={sky.moon!.day} timeZone={timeZone} className="moon" onPick={onPick} />
     </span>
   )
 }
@@ -922,20 +956,22 @@ function MilkyWaySummary({
   core,
   astro,
   timeZone,
-  onPick
+  onPick,
+  onPickEvent
 }: {
   body: BodySky
   core: GalacticCoreState | null
   astro: AstroNight | null
   timeZone: string
   onPick: (utc: number) => void
+  onPickEvent: (utc: number, azimuth: number) => void
 }) {
   const firstWin = astro?.coreDarkWindows[0] ?? null
   return (
     <span className="horizon-summary">
       <span className="dot" style={{ background: 'var(--milky-way)' }} />
       <span className="k">Milky Way core</span>
-      <span>{events(body.day, timeZone)}</span>
+      <SkylineEventLinks day={body.day} timeZone={timeZone} className="mw" onPick={onPickEvent} />
       {core && (
         <span className="faint" title={`Milky Way arch apex ${core.archElevation.toFixed(0)}°, core tilt ${core.coreTilt.toFixed(0)}°`}>
           arch {Math.round(core.archElevation)}°

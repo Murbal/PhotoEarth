@@ -4,6 +4,7 @@ import { getEngine } from './engine/instance'
 import { saveCurrentView } from './lib/locations'
 import { GUIDES, nudgeFocal, stepFocal } from './lib/lens'
 import { captureViewfinderShot } from './lib/shots'
+import { copyCurrentViewLink } from './lib/viewLinks'
 import { astroNight, LOW_MOON_ILLUMINATION } from './lib/milkyWay'
 import { SKY_TARGETS, skyTargetReadings } from './lib/nightSky'
 import { shortcutLabel } from './lib/platform'
@@ -105,9 +106,24 @@ export function getCommands(): Command[] {
       keys: 'M',
       keywords: 'labels map names cities towns peaks',
       run: () => {
-        if (appState().settings.googleNames) appState().patchSettings((d) => void (d.placeLabels = !d.placeLabels))
-        else appState().showToast('Google place names are off in Settings')
+        const st = appState()
+        if (!st.keys.googleApiKey && !st.settings.googleNames) {
+          st.showToast('Add a Google Maps Platform API key and enable Google place names in Settings')
+        } else if (!st.keys.googleApiKey) {
+          st.showToast('Add a Google Maps Platform API key in Settings to show place names')
+        } else if (!st.settings.googleNames) {
+          st.showToast('Google place names are off in Settings')
+        } else {
+          st.patchSettings((d) => void (d.placeLabels = !d.placeLabels))
+        }
       }
+    },
+    {
+      id: 'copy-view-link',
+      title: 'Copy view link (photoearth://)',
+      group: 'View',
+      keywords: 'share url link camera lens deep copy',
+      run: () => void copyCurrentViewLink()
     },
     {
       id: 'toggle-light-pollution',

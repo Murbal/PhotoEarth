@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { MAX_EXAGGERATION, MIN_EXAGGERATION, NIGHT_SKY_BRIGHTNESS_RANGE } from '@shared/settings'
 import type { Settings } from '@shared/types'
+import { resolveQuality } from '../engine/quality'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
 import { LightPollutionOptions } from './LightPollution'
@@ -49,15 +50,42 @@ export function LayersPanel() {
   const sheet = useSheet('layers')
   const open = useAppStore((s) => s.panels.layers)
   const s = useAppStore((s) => s.settings)
+  const keys = useAppStore((st) => st.keys)
+  const tilesetReady = useAppStore((st) => st.tilesetReady)
+  const disable3dTiles = useAppStore((st) => st.disable3dTiles)
   const terrainShadows = useAppStore((st) => st.terrainShadows)
   const patch = useAppStore((st) => st.patchSettings)
   const togglePanel = useAppStore((st) => st.togglePanel)
   if (!open) return null
   const simulated = s.lighting === 'sun'
+  const hasGoogleKey = !!keys.googleApiKey
+  const placeNamesReason =
+    !hasGoogleKey && !s.googleNames
+      ? 'Add a Google Maps Platform API key and enable Google place names in Settings.'
+      : !hasGoogleKey
+        ? 'Add a Google Maps Platform API key in Settings to show place names.'
+        : !s.googleNames
+          ? 'Google place names are off in Settings.'
+          : null
+
+  const resolvedDetailDistance = resolveQuality(s.quality.preset, s.quality.overrides).detailShadowDistance
+  const detailShadowsReason = !tilesetReady
+    ? disable3dTiles
+      ? 'Photorealistic 3D Tiles are disabled in this session.'
+      : 'Requires Photorealistic 3D Tiles (wait for 3D tiles to load or add a Cesium ion token).'
+    : resolvedDetailDistance <= 0
+      ? `Off at ${s.quality.preset} quality — raise Quality or detail shadow distance in Settings.`
+      : null
+
   const arrows = [
-    ['Sun', 'showSunIndicator', !simulated],
-    ['Moon', 'showMoonIndicator', false],
-    ['Milky Way', 'showMilkyWayIndicator', false]
+    [
+      'Sun',
+      'showSunIndicator',
+      !simulated,
+      !simulated ? 'Sun direction line requires “Sunlight for the time of day”' : 'A line on the map toward the sun'
+    ],
+    ['Moon', 'showMoonIndicator', false, 'A line on the map toward the moon'],
+    ['Milky Way', 'showMilkyWayIndicator', false, 'A line on the map toward the Milky Way core']
   ] as const
 
   return (
@@ -73,11 +101,12 @@ export function LayersPanel() {
           <Toggle
             label="Place names"
             keys="M"
-            title={s.googleNames ? undefined : 'Google place names are off in Settings'}
+            title={placeNamesReason ?? undefined}
             checked={s.placeLabels}
-            disabled={!s.googleNames}
+            disabled={!!placeNamesReason}
             onChange={(d, on) => void (d.placeLabels = on)}
           />
+          {placeNamesReason && <div className="hint">{placeNamesReason}</div>}
           <Toggle label="Saved locations" checked={s.showLocationMarkers} onChange={(d, on) => void (d.showLocationMarkers = on)} />
           <Toggle label="Light pollution" keys="K" checked={s.lightPollution.enabled} onChange={(d, on) => void (d.lightPollution.enabled = on)}>
             <LightPollutionOptions />
@@ -89,7 +118,7 @@ export function LayersPanel() {
           <Toggle label="Sunlight for the time of day" checked={simulated} onChange={(d, on) => void (d.lighting = on ? 'sun' : 'flat')} />
           <Toggle
             label="Shadows"
-            title={SHADOW_NOTES[terrainShadows]}
+            title={simulated ? SHADOW_NOTES[terrainShadows] : 'Requires “Sunlight for the time of day”'}
             checked={s.shadows}
             disabled={!simulated}
             onChange={(d, on) => void (d.shadows = on)}
@@ -98,10 +127,12 @@ export function LayersPanel() {
             <>
               <Toggle
                 label="Shadows of buildings and trees"
-                title="Close to the camera, with the photorealistic 3D view"
+                title={detailShadowsReason ?? 'Close to the camera, with the photorealistic 3D view'}
                 checked={s.detailShadows}
+                disabled={!!detailShadowsReason}
                 onChange={(d, on) => void (d.detailShadows = on)}
               />
+              {detailShadowsReason && <div className="hint">{detailShadowsReason}</div>}
               {terrainShadows !== 'ready' && <div className="hint">{SHADOW_NOTES[terrainShadows]}</div>}
             </>
           )}
@@ -111,20 +142,42 @@ export function LayersPanel() {
           <h3>Night sky</h3>
           <Toggle
             label="Stars and Milky Way"
-            title="Gaia DR2 Milky Way, over 5,000 Hipparcos stars and the planets, placed for the simulated time. Visible after sunset."
+            title={
+              simulated
+                ? 'Gaia DR2 Milky Way, over 5,000 Hipparcos stars and the planets, placed for the simulated time. Visible after sunset.'
+                : 'Requires “Sunlight for the time of day”'
+            }
             checked={s.nightSky.enabled}
             disabled={!simulated}
             onChange={(d, on) => void (d.nightSky.enabled = on)}
           />
           {s.nightSky.enabled && (
             <>
-              <Toggle label="Constellations" checked={s.nightSky.constellations} onChange={(d, on) => void (d.nightSky.constellations = on)} />
-              <Toggle label="Star and planet names" checked={s.nightSky.labels} onChange={(d, on) => void (d.nightSky.labels = on)} />
+              <Toggle
+                label="Constellations"
+                title={simulated ? undefined : 'Requires “Sunlight for the time of day”'}
+                checked={s.nightSky.constellations}
+                disabled={!simulated}
+                onChange={(d, on) => void (d.nightSky.constellations = on)}
+              />
+              <Toggle
+                label="Star and planet names"
+                title={simulated ? undefined : 'Requires “Sunlight for the time of day”'}
+                checked={s.nightSky.labels}
+                disabled={!simulated}
+                onChange={(d, on) => void (d.nightSky.labels = on)}
+              />
             </>
           )}
-          <Toggle label="Moon label" checked={s.nightSky.moonLabel} onChange={(d, on) => void (d.nightSky.moonLabel = on)} />
+          <Toggle
+            label="Moon label"
+            title={simulated ? undefined : 'Requires “Sunlight for the time of day”'}
+            checked={s.nightSky.moonLabel}
+            disabled={!simulated}
+            onChange={(d, on) => void (d.nightSky.moonLabel = on)}
+          />
           {s.nightSky.enabled && (
-            <label className="slider-row">
+            <label className="slider-row" title={simulated ? undefined : 'Requires “Sunlight for the time of day”'}>
               <span>Brightness</span>
               <input
                 type="range"
@@ -132,24 +185,26 @@ export function LayersPanel() {
                 max={NIGHT_SKY_BRIGHTNESS_RANGE.max}
                 step={0.05}
                 value={s.nightSky.brightness}
+                disabled={!simulated}
                 aria-label="Night sky brightness"
                 onChange={(e) => patch((d) => void (d.nightSky.brightness = Number(e.target.value)))}
               />
               <span className="value">{s.nightSky.brightness.toFixed(2)}×</span>
             </label>
           )}
+          {!simulated && <div className="hint">Turn on “Sunlight for the time of day” to see the night sky and labels.</div>}
         </div>
 
         <div className="section">
           <h3>Direction lines</h3>
           <div className="pill-row" role="group" aria-label="Direction lines">
-            {arrows.map(([label, key, disabled]) => (
+            {arrows.map(([label, key, disabled, title]) => (
               <button
                 key={key}
                 className={`pill ${s[key] ? 'active' : ''}`}
                 aria-pressed={s[key]}
                 disabled={disabled}
-                title={`A line on the map toward the ${label === 'Milky Way' ? 'Milky Way core' : label.toLowerCase()}`}
+                title={title}
                 onClick={() => patch((d) => void (d[key] = !d[key]))}
               >
                 {label}

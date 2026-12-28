@@ -36,7 +36,8 @@ export class ProfileTool {
 
   constructor(
     private readonly widget: CesiumWidget,
-    private readonly sampler: ElevationSampler
+    private readonly sampler: ElevationSampler,
+    private readonly onPickStart?: () => void
   ) {}
 
   get drawing(): boolean {
@@ -47,9 +48,10 @@ export class ProfileTool {
     return this.vertices.length > 1
   }
 
-  start(): void {
+  start(drawing = true): void {
+    if (drawing) this.onPickStart?.()
     this.clear()
-    appState().patchProfile({ active: true })
+    appState().patchProfile({ active: drawing })
     const line = this.widget.entities.add({
       polyline: {
         positions: new CallbackProperty(
@@ -92,7 +94,7 @@ export class ProfileTool {
    * vertices, so the caller can frame them.
    */
   load(points: GeoPosition[], savedId: string | null = null): Cartesian3[] {
-    this.start()
+    this.start(false)
     for (const p of points) this.addVertex(Cartesian3.fromDegrees(p.longitude, p.latitude, p.height ?? 0))
     this.syncPoints()
     appState().patchProfile({ active: false, savedId })

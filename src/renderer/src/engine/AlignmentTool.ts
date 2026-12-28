@@ -29,6 +29,8 @@ import { toDeg } from './util'
 export interface AlignmentDeps {
   sampleGround: (longitude: number, latitude: number) => Promise<number | undefined>
   samplePath: (points: GeoPoint[]) => Promise<{ heights: Array<number | null>; source: 'terrain' | 'tiles' }>
+  /** Called before entering map pick mode so other active pick/draw tools can cancel cleanly. */
+  onPickStart?: () => void
 }
 
 const CAM_COLOR = Color.fromCssColorString('#4fd1ff')
@@ -88,6 +90,7 @@ export class AlignmentTool {
       s.patchAlignmentFilters({ startDate: start, endDate: addDays(start, days) })
     }
     const nextPick = pick !== undefined ? pick : !s.alignment.camera ? 'camera' : !s.alignment.subject ? 'subject' : null
+    if (nextPick !== null) this.deps.onPickStart?.()
     s.patchAlignment({ open: true, pickMode: nextPick })
     // In front, if it was already open behind another side panel.
     s.set({ sheetFront: 'alignment' })
@@ -115,6 +118,7 @@ export class AlignmentTool {
     this.subjectPos = null
     this.obstructionPos = null
     this.cachedSamples = []
+    this.deps.onPickStart?.()
     appState().patchAlignment({
       camera: null,
       subject: null,
@@ -130,6 +134,7 @@ export class AlignmentTool {
   }
 
   setPickMode(mode: AlignmentPickMode): void {
+    if (mode !== null) this.deps.onPickStart?.()
     appState().patchAlignment({ pickMode: mode })
   }
 
@@ -154,6 +159,7 @@ export class AlignmentTool {
       label
     }
     const hasSubject = appState().alignment.subject !== null
+    if (!hasSubject) this.deps.onPickStart?.()
     appState().patchAlignment({
       open: true,
       camera: pin,
@@ -186,6 +192,7 @@ export class AlignmentTool {
       label
     }
     const hasCamera = appState().alignment.camera !== null
+    if (!hasCamera) this.deps.onPickStart?.()
     appState().patchAlignment({
       open: true,
       subject: pin,
@@ -250,6 +257,47 @@ export class AlignmentTool {
       subject,
       eyeHeight,
       manualDirection,
+      selectedMatchId: null
+    })
+    s.set({ sheetFront: 'alignment' })
+    this.recompute(true)
+  }
+
+  /**
+   * Opens Shot alignment directly with both Camera and Subject pins populated
+   * (e.g. from a Viewshed line-of-sight inspection).
+   */
+  openFromPair(
+    camera: { longitude: number; latitude: number; groundHeight: number; label?: string },
+    subject: { longitude: number; latitude: number; groundHeight: number; label?: string },
+    eyeHeight = DEFAULT_EYE_HEIGHT
+  ): void {
+    const s = appState()
+    this.invalidatePins()
+    const camPin: AlignmentPin = {
+      longitude: camera.longitude,
+      latitude: camera.latitude,
+      groundHeight: camera.groundHeight,
+      msl: toMsl(camera.latitude, camera.longitude, camera.groundHeight),
+      label: camera.label
+    }
+    const subPin: AlignmentPin = {
+      longitude: subject.longitude,
+      latitude: subject.latitude,
+      groundHeight: subject.groundHeight,
+      msl: toMsl(subject.latitude, subject.longitude, subject.groundHeight),
+      label: subject.label
+    }
+    const start = s.sim.date
+    const days = s.alignment.filters.rangePreset === '30d' ? 30 : s.alignment.filters.rangePreset === '90d' ? 90 : s.alignment.filters.rangePreset === '2y' ? 730 : 365
+    s.patchAlignmentFilters({ startDate: start, endDate: addDays(start, days) })
+    s.patchAlignment({
+      open: true,
+      pickMode: null,
+      camera: camPin,
+      subject: subPin,
+      eyeHeight: Math.max(0, Math.min(500, eyeHeight)),
+      manualDirection: null,
       selectedMatchId: null
     })
     s.set({ sheetFront: 'alignment' })
