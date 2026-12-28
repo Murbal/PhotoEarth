@@ -6,6 +6,7 @@ const FOCUSABLE = [
   'input:not([disabled]):not([type="hidden"])',
   'select:not([disabled])',
   'textarea:not([disabled])',
+  'summary',
   '[tabindex]:not([tabindex="-1"])'
 ].join(',')
 
@@ -60,8 +61,16 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>): void {
       document.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('focusin', onFocusIn)
       const i = stack.indexOf(root)
+      const wasTop = i === stack.length - 1
       if (i >= 0) stack.splice(i, 1)
-      if (previous && previous.isConnected && stack.length === 0) previous.focus({ preventScroll: true })
+      if (!wasTop) return
+      const nextTop = stack[stack.length - 1]
+      if (nextTop) {
+        if (previous && previous.isConnected && nextTop.contains(previous)) previous.focus({ preventScroll: true })
+        else (focusables(nextTop)[0] ?? nextTop).focus({ preventScroll: true })
+      } else if (previous && previous.isConnected) {
+        previous.focus({ preventScroll: true })
+      }
     }
   }, [ref])
 }

@@ -270,7 +270,7 @@ export class Engine {
     })
 
     this.handler = new ScreenSpaceEventHandler(scene.canvas)
-    this.wireMouse()
+    this.wireMouse(creditContainer)
     scene.camera.moveStart.addEventListener(() => this.onMoveStart())
     scene.camera.moveEnd.addEventListener(() => this.onMoveEnd())
     scene.postRender.addEventListener(() => this.inspector.updateScreen())
@@ -624,7 +624,7 @@ export class Engine {
 
   // ───────────────────────────── mouse ─────────────────────────────
 
-  private wireMouse(): void {
+  private wireMouse(creditContainer: HTMLElement): void {
     const h = this.handler
     h.setInputAction((e: { position: Cartesian2 }) => this.onClick(e.position), ScreenSpaceEventType.LEFT_CLICK)
     h.setInputAction((e: { position: Cartesian2 }) => this.onDoubleClick(e.position), ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
@@ -637,7 +637,23 @@ export class Engine {
       if (this.profile.drawing) this.profile.finish()
       else if (this.viewshed.picking === 'area') void this.finishViewshedArea()
     }, ScreenSpaceEventType.RIGHT_CLICK)
-    this.scene.canvas.addEventListener('mouseleave', () => this.readouts.onMouseLeave())
+    const canvas = this.scene.canvas
+    const onCanvasLeave = (e: MouseEvent) => {
+      // Keep the cursor readout visible while moving onto the status bar to click its units/coords.
+      if (e.relatedTarget instanceof Element && e.relatedTarget.closest('.statusbar')) return
+      this.readouts.onMouseLeave()
+    }
+    canvas.addEventListener('mouseleave', onCanvasLeave)
+    this.subs.push(() => canvas.removeEventListener('mouseleave', onCanvasLeave))
+    const statusBar = creditContainer.closest('.statusbar')
+    if (statusBar) {
+      const onStatusBarLeave = (e: Event) => {
+        if ((e as MouseEvent).relatedTarget === canvas) return
+        this.readouts.onMouseLeave()
+      }
+      statusBar.addEventListener('mouseleave', onStatusBarLeave)
+      this.subs.push(() => statusBar.removeEventListener('mouseleave', onStatusBarLeave))
+    }
   }
 
   private onClick(position: Cartesian2): void {

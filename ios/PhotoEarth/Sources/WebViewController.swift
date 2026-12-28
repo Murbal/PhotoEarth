@@ -209,6 +209,9 @@ final class WebViewController: UIViewController, WKScriptMessageHandlerWithReply
             }
         case "shots.export":
             return await exportShot(file: try string("file"), suggestedName: try string("suggestedName"))
+        case "clipboard.write":
+            UIPasteboard.general.string = try string("text")
+            return true
 
         case "log":
             let text = args["message"] as? String ?? ""

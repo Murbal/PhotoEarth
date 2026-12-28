@@ -357,12 +357,14 @@ function GalleryView({
   onSplit: () => void
   onClearSelection: () => void
 }) {
+  const [confirmId, setConfirmId] = useState<string | null>(null)
   return (
     <div className="comp-gallery-wrap">
       <div className="comp-gallery-grid">
         {shots.map((shot) => {
           const selIdx = selectedIds.indexOf(shot.id)
           const selected = selIdx >= 0
+          const confirming = confirmId === shot.id
           return (
             <div key={shot.id} className={`comp-card ${selected ? 'selected' : ''}`}>
               <div className="comp-card-media" onClick={() => onInspect(shot.id)}>
@@ -389,15 +391,35 @@ function GalleryView({
                   {shotLocalTime(shot)} · {shotBearing(shot)} · {shotTilt(shot)}
                 </div>
                 <div className="row comp-card-actions">
-                  <button className="btn primary grow" title="Reconstruct this exact view in the viewfinder" onClick={() => restoreShot(shot)}>
-                    Reconstruct
-                  </button>
-                  <button className="icon-btn small" title="Export PNG with embedded exact view metadata" aria-label={`Export ${shot.name}`} onClick={() => void exportShotImage(shot.id)}>
-                    <Icon name="download" size={14} />
-                  </button>
-                  <button className="icon-btn small" title="Delete composition" aria-label={`Delete ${shot.name}`} onClick={() => void deleteShot(shot.id)}>
-                    <Icon name="trash" size={14} />
-                  </button>
+                  {confirming ? (
+                    <>
+                      <span className="small grow">Delete?</span>
+                      <button
+                        className="btn danger small"
+                        onClick={() => {
+                          setConfirmId(null)
+                          void deleteShot(shot.id)
+                        }}
+                      >
+                        Delete
+                      </button>
+                      <button className="btn ghost small" onClick={() => setConfirmId(null)}>
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="btn primary grow" title="Reconstruct this exact view in the viewfinder" onClick={() => restoreShot(shot)}>
+                        Reconstruct
+                      </button>
+                      <button className="icon-btn small" title="Export PNG with embedded exact view metadata" aria-label={`Export ${shot.name}`} onClick={() => void exportShotImage(shot.id)}>
+                        <Icon name="download" size={14} />
+                      </button>
+                      <button className="icon-btn small" title="Delete composition" aria-label={`Delete ${shot.name}`} onClick={() => setConfirmId(shot.id)}>
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -753,10 +775,12 @@ function InspectView({
   const [name, setName] = useState(shot.name)
   const [notes, setNotes] = useState(shot.notes)
   const [shownId, setShownId] = useState(shot.id)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   if (shownId !== shot.id) {
     setShownId(shot.id)
     setName(shot.name)
     setNotes(shot.notes)
+    setConfirmDelete(false)
   }
 
   const index = shots.findIndex((s) => s.id === shot.id)
@@ -905,20 +929,35 @@ function InspectView({
         </div>
 
         <div className="row" style={{ marginTop: 'auto', paddingTop: 6 }}>
-          <button className="btn ghost" title="Copy exact view details as JSON" onClick={() => void copyShotRecipe(shot)}>
-            <Icon name="copy" size={14} /> Copy JSON
-          </button>
-          <span className="spacer" />
-          <button
-            className="btn ghost danger"
-            onClick={() => {
-              const next = shots[(index + 1) % shots.length]
-              void deleteShot(shot.id)
-              if (next && next.id !== shot.id) onSelect(next.id)
-            }}
-          >
-            <Icon name="trash" size={14} /> Delete
-          </button>
+          {confirmDelete ? (
+            <>
+              <span className="small grow">Delete this composition?</span>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  setConfirmDelete(false)
+                  const next = shots[(index + 1) % shots.length]
+                  void deleteShot(shot.id)
+                  if (next && next.id !== shot.id) onSelect(next.id)
+                }}
+              >
+                Delete
+              </button>
+              <button className="btn ghost" onClick={() => setConfirmDelete(false)}>
+                Keep
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn ghost" title="Copy exact view details as JSON" onClick={() => void copyShotRecipe(shot)}>
+                <Icon name="copy" size={14} /> Copy JSON
+              </button>
+              <span className="spacer" />
+              <button className="btn ghost danger" onClick={() => setConfirmDelete(true)}>
+                <Icon name="trash" size={14} /> Delete
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

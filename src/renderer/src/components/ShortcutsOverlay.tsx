@@ -52,7 +52,7 @@ const GROUPS: Array<[string, Array<[string, string]>]> = [
       ['F', 'First-person fly mode (Esc exits)'],
       ['G', 'Eye level at the pin or cursor (again to leave)'],
       ['N', 'Face north'],
-      ['U', 'Top-down view'],
+      ['U', 'Top-down / tilted view'],
       ['R', 'Level the horizon'],
       ['M', 'Place names on / off'],
       ['K', 'Light pollution overlay on / off']

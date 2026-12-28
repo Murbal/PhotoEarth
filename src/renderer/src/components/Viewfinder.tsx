@@ -23,6 +23,7 @@ import { captureViewfinderShot } from '../lib/shots'
 import { compassPoint } from '../lib/units'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
+import { NumberField } from './NumberField'
 import { useSheet } from '../hooks/useSheets'
 
 function useViewportSize(): { width: number; height: number } {
@@ -96,57 +97,6 @@ function nativeRatioLabel(lens: LensView): string {
   const r = lens.sensor.width / lens.sensor.height
   for (const a of ASPECTS) if (a.ratio !== null && Math.abs(a.ratio - r) < 0.02) return a.id
   return `${r.toFixed(2)}:1`
-}
-
-/** A number field that only commits valid values (typing "2" on the way to "200" is fine). */
-function NumberField({
-  value,
-  min,
-  max,
-  step = 1,
-  label,
-  width,
-  onCommit
-}: {
-  value: number
-  min: number
-  max: number
-  step?: number
-  label: string
-  width: number
-  onCommit: (v: number) => void
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const commit = (text: string) => {
-    const v = Number(text.replace(',', '.'))
-    if (text.trim() !== '' && Number.isFinite(v) && v >= min && v <= max) onCommit(v)
-  }
-  return (
-    <input
-      className="input"
-      type="number"
-      inputMode="decimal"
-      min={min}
-      max={max}
-      step={step}
-      aria-label={label}
-      value={draft ?? String(Math.round(value * 10) / 10)}
-      style={{ width }}
-      onFocus={(e) => setDraft(e.target.value)}
-      onChange={(e) => {
-        setDraft(e.target.value)
-        commit(e.target.value)
-      }}
-      onBlur={() => setDraft(null)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        if (e.key === 'Escape') {
-          setDraft(null)
-          ;(e.target as HTMLInputElement).blur()
-        }
-      }}
-    />
-  )
 }
 
 /** Lens controls and the readout, in the bottom stack while viewfinder mode is on. */

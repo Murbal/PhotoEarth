@@ -50,17 +50,41 @@ function zoom(steps: number): () => void {
   return () => void engine()?.camera.zoomBy(steps > 0 ? 0.5 : 2)
 }
 
-/** Opens a panel, brings it forward when another one covers it, or closes it. */
-export function toggleSheet(sheet: Sheet): void {
-  if (bringSheetForward(sheet)) return
+/** Closes a single open panel (used by Escape and sheet toggles). */
+export function closeSheet(sheet: Sheet): void {
   const s = appState()
   switch (sheet) {
     case 'time':
     case 'layers':
+      return s.togglePanel(sheet, false)
     case 'bookmarks':
-      return s.togglePanel(sheet)
+      s.set({ activeLocation: null })
+      return s.togglePanel('bookmarks', false)
     case 'viewfinder':
-      return s.set({ viewfinder: !s.viewfinder })
+      return s.set({ viewfinder: false })
+    case 'alignment':
+      return engine()?.alignment.close()
+    case 'horizon':
+      return engine()?.horizon.close()
+    case 'viewshed':
+      return engine()?.viewshed.clear()
+    case 'profile':
+      return engine()?.profile.clear()
+  }
+}
+
+/** Opens a panel, brings it forward when another one covers it, or closes it. */
+export function toggleSheet(sheet: Sheet): void {
+  if (bringSheetForward(sheet)) return
+  const s = appState()
+  if (isSheetOpen(s, sheet)) return closeSheet(sheet)
+  switch (sheet) {
+    case 'time':
+    case 'layers':
+    case 'bookmarks':
+      return s.togglePanel(sheet, true)
+    case 'viewfinder':
+      return s.set({ viewfinder: true })
     case 'alignment':
       return engine()?.toggleAlignment()
     case 'horizon':
@@ -68,7 +92,7 @@ export function toggleSheet(sheet: Sheet): void {
     case 'viewshed':
       return engine()?.toggleViewshed()
     case 'profile':
-      return isSheetOpen(s, 'profile') ? engine()?.profile.clear() : engine()?.startProfile()
+      return engine()?.startProfile()
   }
 }
 
@@ -298,7 +322,14 @@ export function getCommands(): Command[] {
     { id: 'day-back', title: 'Date −1 day', group: 'Time & light', keys: shortcutLabel('Shift+['), run: () => engine()?.sun.nudgeDays(-1) },
     { id: 'day-forward', title: 'Date +1 day', group: 'Time & light', keys: shortcutLabel('Shift+]'), run: () => engine()?.sun.nudgeDays(1) },
     { id: 'reset-north', title: 'Reset heading to north', group: 'Navigation', keys: 'N', run: () => void engine()?.camera.resetNorth() },
-    { id: 'reset-tilt', title: 'Top-down view', group: 'Navigation', keys: 'U', run: () => void engine()?.camera.resetTilt() },
+    {
+      id: 'reset-tilt',
+      title: 'Switch between top-down and tilted view',
+      group: 'Navigation',
+      keys: 'U',
+      keywords: 'tilt pitch top down nadir oblique',
+      run: () => void engine()?.camera.toggleTilt()
+    },
     { id: 'level-horizon', title: 'Level horizon', group: 'Navigation', keys: 'R', run: () => void engine()?.camera.levelHorizon() },
     {
       id: 'my-location',
@@ -349,7 +380,7 @@ export function getCommands(): Command[] {
       keywords: 'bookmarks pins scouting spots',
       run: toggleSetting((d) => void (d.showLocationMarkers = !d.showLocationMarkers))
     },
-    { id: 'profile-start', title: 'Elevation profile: draw a path', group: 'Tools', keys: 'P', keywords: 'path chart distance', suggest: 'profile', run: () => engine()?.startProfile() },
+    { id: 'profile-start', title: 'Elevation profile: draw a path', group: 'Tools', keys: 'P', keywords: 'path chart distance', suggest: 'profile', run: () => toggleSheet('profile') },
     { id: 'profile-clear', title: 'Clear elevation profile', group: 'Tools', run: () => engine()?.profile.clear() },
     {
       id: 'horizon-panorama',

@@ -1052,17 +1052,28 @@ export class CameraController {
     return cameraTarget(this.scene)
   }
 
-  /** N: face north, orbiting around the point at the screen center. */
+  private turnHeadingInPlace(angle: number): void {
+    const cam = this.scene.camera
+    if (!Matrix4.equals(cam.transform, Matrix4.IDENTITY)) cam.lookAtTransform(Matrix4.IDENTITY)
+    this.turn(this.localUp(), angle)
+  }
+
+  /** N: face north, turning in place while standing / in viewfinder, else orbiting around the screen center. */
   resetNorth(): Promise<void> {
     this.scene.camera.cancelFlight()
-    const pivot = this.pivot()
+    const pivot = this.looksInPlace(true) ? null : this.pivot()
     let heading = this.scene.camera.heading
     if (heading > Math.PI) heading -= 2 * Math.PI
-    return this.animate(450, (e, p) => this.rotateAroundUp(pivot, heading * (e - p)))
+    return this.animate(450, (e, p) => {
+      const step = heading * (e - p)
+      if (pivot) this.rotateAroundUp(pivot, step)
+      else this.turnHeadingInPlace(step)
+    })
   }
 
   rotateHeadingBy(angle: number): void {
-    this.rotateAroundUp(this.pivot(), angle)
+    if (this.looksInPlace(true)) this.turnHeadingInPlace(angle)
+    else this.rotateAroundUp(this.pivot(), angle)
   }
 
   /** U: look straight down at the point at the screen center. */

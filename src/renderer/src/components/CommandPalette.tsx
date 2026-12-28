@@ -19,6 +19,8 @@ interface Item {
   title: string
   subtitle?: string
   hint?: string
+  /** Keep the palette open after executing (e.g. searching Google Places in-place). */
+  keepOpen?: boolean
   run: () => void | Promise<void>
 }
 
@@ -92,10 +94,8 @@ function PaletteDialog() {
   const places = answer?.places ?? NO_SUGGESTIONS
   const placesError = answer?.error ?? null
   const noPlaces = !!answer && !placesError && places.length === 0
-  /** Enter and the button search places (each search is billed, so never while typing). */
+  /** Only search Google Places on explicit selection or button click (each search is billed). */
   const canSearch = placesEligible && !searching && (!answer || !!placesError)
-  // Nothing is selected until places are found, so Enter searches rather than run a command.
-  const firstSelected = placesEligible && places.length === 0 ? -1 : 0
 
   const searchPlaces = async () => {
     inputRef.current?.focus()
@@ -107,6 +107,8 @@ function PaletteDialog() {
     setPending(null)
     setResult(res.ok ? { query: q, places: res.data, error: null } : { query: q, places: [], error: res.error.message })
   }
+  const searchPlacesRef = useRef(searchPlaces)
+  searchPlacesRef.current = searchPlaces
 
   // Debounced, so typing a link by hand doesn't request every prefix of it.
   useEffect(() => {
@@ -212,17 +214,29 @@ function PaletteDialog() {
     for (const { c } of cmds) {
       out.push({ key: `cmd-${c.id}`, group: 'Commands', icon: c.suggest ?? 'command', title: c.title, hint: c.keys, run: c.run })
     }
+    if (canSearch) {
+      out.push({
+        key: 'search-places',
+        group: 'Places',
+        icon: 'search',
+        title: placesError ? `Retry Google Places search for “${q}”` : `Search Google Places for “${q}”`,
+        subtitle: 'Search on Google Maps',
+        keepOpen: true,
+        run: () => searchPlacesRef.current()
+      })
+    }
     return out
-  }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, session])
+  }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, session, canSearch, placesError])
 
-  useEffect(() => setSelected(firstSelected), [q, places.length, firstSelected])
+  useEffect(() => setSelected(0), [q, places.length])
+  const selectedIndex = items.length === 0 ? -1 : Math.min(selected, items.length - 1)
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [selected])
+  }, [selectedIndex])
 
   const execute = (item: Item | undefined) => {
     if (!item) return
-    close()
+    if (!item.keepOpen) close()
     void item.run()
   }
 
@@ -234,7 +248,7 @@ function PaletteDialog() {
     else groups.push({ name: item.group, items: [{ item, index }] })
   })
   const optionId = (i: number) => `palette-option-${i}`
-  const active = items[selected]
+  const active = selectedIndex >= 0 ? items[selectedIndex] : undefined
   const status = resolving
     ? 'Resolving short link…'
     : searching
@@ -249,7 +263,7 @@ function PaletteDialog() {
             ? placesError
             : noPlaces
               ? 'No places found'
-            : canSearch
+            : active?.keepOpen
               ? 'Press Enter to search places'
             : items.length === 0
               ? 'No matches'
@@ -264,12 +278,12 @@ function PaletteDialog() {
             ref={inputRef}
             value={query}
             placeholder={hasGoogleKey ? 'Search places, coordinates or commands' : 'Search coordinates, saved locations or commands'}
-            enterKeyHint={canSearch ? 'search' : 'go'}
+            enterKeyHint={active?.keepOpen ? 'search' : 'go'}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') setSelected((s) => Math.min(items.length - 1, s + 1))
-              else if (e.key === 'ArrowUp') setSelected((s) => Math.max(firstSelected, s - 1))
-              else if (e.key === 'Enter') active ? execute(active) : void searchPlaces()
+              if (e.key === 'ArrowDown') setSelected((s) => Math.min(Math.max(0, items.length - 1), s + 1))
+              else if (e.key === 'ArrowUp') setSelected((s) => Math.max(0, s - 1))
+              else if (e.key === 'Enter') execute(active)
               else if (e.key === 'Escape') close()
               else return
               e.preventDefault()
@@ -280,7 +294,7 @@ function PaletteDialog() {
             aria-autocomplete="list"
             aria-expanded={items.length > 0}
             aria-controls="palette-listbox"
-            aria-activedescendant={active ? optionId(selected) : undefined}
+            aria-activedescendant={active ? optionId(selectedIndex) : undefined}
             aria-describedby="palette-status"
             spellCheck={false}
           />
@@ -332,8 +346,8 @@ function PaletteDialog() {
                     key={item.key}
                     id={optionId(index)}
                     role="option"
-                    aria-selected={index === selected}
-                    className={`palette-item ${index === selected ? 'selected' : ''}`}
+                    aria-selected={index === selectedIndex}
+                    className={`palette-item ${index === selectedIndex ? 'selected' : ''}`}
                     onMouseMove={() => setSelected(index)}
                     onClick={() => execute(item)}
                   >
@@ -354,7 +368,7 @@ function PaletteDialog() {
             <span className="kbd">↑</span> <span className="kbd">↓</span> select
           </span>
           <span>
-            <span className="kbd">Enter</span> {canSearch && !active ? 'search places' : 'go'}
+            <span className="kbd">Enter</span> {active?.keepOpen ? 'search places' : 'go'}
           </span>
           <span>
             <span className="kbd">Esc</span> close

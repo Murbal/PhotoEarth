@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { haversine } from '../lib/profile'
+import { utcToZoned } from '../lib/time'
 import { forecastPoints, twilightAzimuths, type Forecast } from '../lib/weather'
 import { appState, useAppStore, type AppState } from '../store/appStore'
 
@@ -39,7 +40,8 @@ export function useForecastFeed(): void {
       if (!at) return
       const id = ++seq
       const location = { latitude: at.latitude, longitude: at.longitude }
-      const azimuths = twilightAzimuths(s.sim.date, s.sim.timeZone, location)
+      const today = utcToZoned(Date.now(), s.sim.timeZone).date
+      const azimuths = twilightAzimuths(today, s.sim.timeZone, location)
       s.set({ weather: { ...s.weather, status: 'loading', error: null } })
       let result
       try {

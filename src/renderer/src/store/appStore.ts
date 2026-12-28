@@ -159,6 +159,7 @@ export interface HorizonState {
   peaks: HorizonPeak[]
   peakStatus: 'off' | 'loading' | 'ready' | 'unavailable'
   hoverAzimuth: number | null
+  selectedAzimuth: number | null
   error: string | null
 }
 
@@ -291,6 +292,7 @@ const emptyHorizon: HorizonState = {
   peaks: [],
   peakStatus: 'off',
   hoverAzimuth: null,
+  selectedAzimuth: null,
   error: null
 }
 

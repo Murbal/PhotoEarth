@@ -1,10 +1,10 @@
 import { useRef } from 'react'
-import type { ApiKeys, ValidationResult } from '@shared/types'
+import type { ApiKeys } from '@shared/types'
 import { useAppInfo } from '../hooks/useAppInfo'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { saveKeys } from '../lib/keys'
 import { useAppStore } from '../store/appStore'
-import { KeyFields, useKeyFields } from './KeyFields'
+import { KeyFields, useKeyFields, type KeyValidationState } from './KeyFields'
 
 export function Onboarding() {
   const open = useAppStore((s) => s.onboardingOpen)
@@ -74,8 +74,13 @@ function OnboardingDialog() {
 }
 
 /** Whether any entered key failed its check (a key left empty is skipped, not failed). */
-function keysFailed(result: ValidationResult, keys: ApiKeys): boolean {
+function keysFailed(result: KeyValidationState, keys: ApiKeys): boolean {
   const google = !!keys.googleApiKey?.trim()
   const ion = !!keys.cesiumIonToken?.trim()
-  return (google && (result.mapTiles.status !== 'ok' || result.places.status !== 'ok')) || (ion && result.ion.status !== 'ok')
+  const googleFailed =
+    google &&
+    ((result.mapTiles !== undefined && result.mapTiles.status !== 'ok') ||
+      (result.places !== undefined && result.places.status !== 'ok'))
+  const ionFailed = ion && result.ion !== undefined && result.ion.status !== 'ok'
+  return googleFailed || ionFailed
 }

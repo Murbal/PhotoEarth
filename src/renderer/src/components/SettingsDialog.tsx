@@ -7,9 +7,11 @@ import { useDialogFocus } from '../hooks/useDialogFocus'
 import { saveKeys } from '../lib/keys'
 import { appState, useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
-import { KeyFields, useKeyFields } from './KeyFields'
+import { KeyFields, useKeyFields, type KeyFieldsState } from './KeyFields'
 
 type Section = 'keys' | 'display' | 'quality' | 'navigation' | 'about'
+
+const normalizeKey = (v: string | null) => (v?.trim() ? v.trim() : null)
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -28,14 +30,16 @@ export function SettingsDialog() {
   return open ? <SettingsContent /> : null
 }
 
-function KeysSection() {
-  const initial = useAppStore((s) => s.keys)
+function KeysSection({ keyFields, dirty }: { keyFields: KeyFieldsState; dirty: boolean }) {
+  const stored = useAppStore((s) => s.keys)
   const secrets = useAppStore((s) => s.secrets)
   const showToast = useAppStore((s) => s.showToast)
   const info = useAppInfo()
   const googleNames = useAppStore((s) => s.settings.googleNames)
   const patch = useAppStore((s) => s.patchSettings)
-  const { keys, setKeys, result, validating, validate, setResult } = useKeyFields(initial)
+  const { keys, setKeys, result, validating, validate, setResult } = keyFields
+  const [confirmClear, setConfirmClear] = useState(false)
+  const hasAnyKey = !!(stored.googleApiKey || stored.cesiumIonToken || keys.googleApiKey || keys.cesiumIonToken)
   return (
     <div>
       {secrets && (
@@ -52,23 +56,48 @@ function KeysSection() {
         <input type="checkbox" checked={googleNames} onChange={(e) => patch((d) => void (d.googleNames = e.target.checked))} />
       </Field>
       <div className="row" style={{ justifyContent: 'flex-end' }}>
-        <button
-          className="btn danger"
-          onClick={() => {
-            const cleared = { googleApiKey: null, cesiumIonToken: null }
-            setKeys(cleared)
-            setResult(null)
-            void saveKeys(cleared).then(() => showToast('Keys cleared'))
-          }}
-        >
-          Clear keys
-        </button>
-        <button className="btn" disabled={validating} onClick={() => void validate()}>
-          {validating ? 'Checking…' : 'Re-validate'}
-        </button>
-        <button className="btn primary" onClick={() => void saveKeys(keys).then(() => showToast('Keys saved'))}>
-          Save keys
-        </button>
+        {confirmClear ? (
+          <>
+            <span className="small grow">Clear all saved API keys?</span>
+            <button
+              className="btn danger"
+              onClick={() => {
+                const cleared = { googleApiKey: null, cesiumIonToken: null }
+                setKeys(cleared)
+                setResult(null)
+                setConfirmClear(false)
+                void saveKeys(cleared).then(() => showToast('Keys cleared'))
+              }}
+            >
+              Clear
+            </button>
+            <button className="btn ghost" onClick={() => setConfirmClear(false)}>
+              Keep
+            </button>
+          </>
+        ) : (
+          <>
+            {dirty && <span className="small warn grow">Unsaved changes</span>}
+            <button className="btn danger" disabled={!hasAnyKey} onClick={() => setConfirmClear(true)}>
+              Clear keys
+            </button>
+            <button className="btn" disabled={validating} onClick={() => void validate()}>
+              {validating ? 'Checking…' : 'Re-validate'}
+            </button>
+            <button
+              className="btn primary"
+              disabled={!dirty}
+              onClick={() =>
+                void saveKeys(keys).then(() => {
+                  setKeys({ ...appState().keys })
+                  showToast('Keys saved')
+                })
+              }
+            >
+              Save keys
+            </button>
+          </>
+        )}
       </div>
     </div>
   )
@@ -137,9 +166,14 @@ function SettingsContent() {
     return googleApiKey && cesiumIonToken ? 'display' : 'keys'
   })
   const settings = useAppStore((s) => s.settings)
+  const storedKeys = useAppStore((s) => s.keys)
   const patch = useAppStore((s) => s.patchSettings)
   const set = useAppStore((s) => s.set)
   const info = useAppInfo()
+  const keyFields = useKeyFields(storedKeys)
+  const keysDirty =
+    normalizeKey(keyFields.keys.googleApiKey) !== normalizeKey(storedKeys.googleApiKey) ||
+    normalizeKey(keyFields.keys.cesiumIonToken) !== normalizeKey(storedKeys.cesiumIonToken)
   const close = () => set({ settingsOpen: false })
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef)
@@ -169,11 +203,12 @@ function SettingsContent() {
             ).map(([id, label]) => (
               <button key={id} className={section === id ? 'active' : ''} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
                 {label}
+                {id === 'keys' && keysDirty && <span className="warn" aria-label=" (unsaved changes)"> •</span>}
               </button>
             ))}
           </div>
           <div className="settings-content">
-            {section === 'keys' && <KeysSection />}
+            {section === 'keys' && <KeysSection keyFields={keyFields} dirty={keysDirty} />}
             {section === 'display' && (
               <>
                 <Field label="Units">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { runCommand, toggleSheet } from '../commands'
 import { getEngine } from '../engine/instance'
+import { TOUCH_SLOP } from '../engine/TouchGestures'
 import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { BOTTOM_SHEETS, useCompactLayout } from '../hooks/useSheets'
 import { haversine } from '../lib/profile'
@@ -203,7 +204,7 @@ export function ToolTabs() {
 
 function Compass() {
   const heading = useAppStore((s) => s.camera?.heading ?? 0)
-  const drag = useRef<{ angle: number; moved: boolean } | null>(null)
+  const drag = useRef<{ startX: number; startY: number; angle: number; moved: boolean } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
   const angleOf = (e: React.PointerEvent) => {
@@ -227,17 +228,22 @@ function Compass() {
       }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
-        drag.current = { angle: angleOf(e), moved: false }
+        drag.current = { startX: e.clientX, startY: e.clientY, angle: angleOf(e), moved: false }
       }}
       onPointerMove={(e) => {
         const d = drag.current
         if (!d) return
+        if (!d.moved) {
+          if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < TOUCH_SLOP) return
+          d.moved = true
+          d.angle = angleOf(e)
+          return
+        }
         const a = angleOf(e)
         let delta = a - d.angle
         if (delta > Math.PI) delta -= 2 * Math.PI
         if (delta < -Math.PI) delta += 2 * Math.PI
         if (Math.abs(delta) > 0.002) {
-          d.moved = true
           d.angle = a
           // Turning the dial clockwise turns the north marker clockwise (heading decreases).
           getEngine()?.camera.rotateHeadingBy(delta)
@@ -245,6 +251,9 @@ function Compass() {
       }}
       onPointerUp={() => {
         if (drag.current && !drag.current.moved) void getEngine()?.camera.resetNorth()
+        drag.current = null
+      }}
+      onPointerCancel={() => {
         drag.current = null
       }}
     >
