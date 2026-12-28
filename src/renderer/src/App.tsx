@@ -22,7 +22,7 @@ import { ViewshedPanel } from './components/ViewshedPanel'
 import { runCommand, toggleSheet } from './commands'
 import { getEngine } from './engine/instance'
 import { useForecastFeed } from './hooks/useForecastFeed'
-import { useShortcuts } from './hooks/useShortcuts'
+import { CLOSED_MODALS, isTypingTarget, useShortcuts } from './hooks/useShortcuts'
 import { saveCurrentView } from './lib/locations'
 import { captureViewfinderShot } from './lib/shots'
 import { openViewLink } from './lib/viewLinks'
@@ -86,27 +86,37 @@ function useMenuCommands(): void {
     () =>
       window.photoearth.onMenuCommand((command) => {
         const s = appState()
+        const blocked = s.isModalOpen() || isTypingTarget(document.activeElement)
         switch (command) {
           case 'open-settings':
-            return s.set({ settingsOpen: true })
+            if (s.onboardingOpen) return
+            return s.set({ ...CLOSED_MODALS, settingsOpen: true })
           case 'open-palette':
-            return s.set({ paletteOpen: true })
+            if (s.onboardingOpen) return
+            return s.set(s.paletteOpen ? { paletteOpen: false } : { ...CLOSED_MODALS, paletteOpen: true })
           case 'open-shortcuts':
-            return s.set({ shortcutsOpen: true })
+            if (s.onboardingOpen) return
+            return s.set({ ...CLOSED_MODALS, shortcutsOpen: true })
+          case 'open-compositions':
+            if (s.onboardingOpen) return
+            return s.set({ ...CLOSED_MODALS, compositionsOpen: true })
           case 'toggle-fps':
             return runCommand('toggle-fps')
           case 'save-bookmark':
+            if (blocked) return
             return void saveCurrentView()
           case 'toggle-bookmarks':
+            if (blocked) return
             return toggleSheet('bookmarks')
           case 'toggle-time-panel':
+            if (blocked) return
             return toggleSheet('time')
           case 'toggle-viewfinder':
+            if (blocked) return
             return runCommand('toggle-viewfinder')
           case 'capture-viewfinder':
+            if (blocked) return
             return void captureViewfinderShot()
-          case 'open-compositions':
-            return s.set({ compositionsOpen: true })
         }
       }),
     []
@@ -147,7 +157,9 @@ function useOverlayLayout(
       // Banners grow with their text, so measure them rather than assume a height.
       const topBottom = topEl && topEl.offsetHeight > 0 ? topEl.offsetTop + topEl.offsetHeight + GAP : 0
       style.setProperty('--stack-max-height', `calc(100% - ${Math.max(62, topBottom) + STACK_BOTTOM}px)`)
-      style.setProperty('--stack-height', `${stackEl.offsetHeight}px`)
+      const stackHeight = `${stackEl.offsetHeight}px`
+      style.setProperty('--stack-height', stackHeight)
+      document.documentElement.style.setProperty('--stack-height', stackHeight)
     }
     apply()
     const observer = new ResizeObserver(apply)
@@ -221,7 +233,6 @@ export function App() {
           <PartBoundary name="Time panel"><TimePanel /></PartBoundary>
         </div>
         <PartBoundary name="Frame rate"><FpsIndicator /></PartBoundary>
-        <PartBoundary name="Toast"><Toast /></PartBoundary>
         <PartBoundary name="Status bar"><StatusBar creditRef={setCreditEl} /></PartBoundary>
       </div>
       <PartBoundary name="Command palette" onCrash={() => appState().set({ paletteOpen: false })}>
@@ -242,6 +253,7 @@ export function App() {
       <PartBoundary name="Compositions" onCrash={() => appState().set({ compositionsOpen: false })}>
         <CompositionsDialog />
       </PartBoundary>
+      <PartBoundary name="Toast"><Toast /></PartBoundary>
     </>
   )
 }

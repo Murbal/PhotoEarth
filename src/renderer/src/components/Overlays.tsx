@@ -1,5 +1,8 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { getEngine } from '../engine/instance'
 import { formatLatLon } from '@shared/coords'
+import { useCompactLayout } from '../hooks/useSheets'
+import { placeInspectCard, type InspectCardBounds } from '../lib/inspectCard'
 import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { formatClock, formatDuration, formatShortDate, utcToZoned } from '../lib/time'
 import { formatElevation, formatPointForClipboard } from '../lib/units'
@@ -144,7 +147,38 @@ export function Crosshair() {
 
 export function Toast() {
   const toast = useAppStore((s) => s.toast)
-  return toast ? <div className="panel toast">{toast.message}</div> : null
+  return toast ? (
+    <div className="panel toast" role="status" aria-live="polite">
+      {toast.message}
+    </div>
+  ) : null
+}
+
+function inspectBounds(compact: boolean): InspectCardBounds {
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const root = document.querySelector<HTMLElement>('.overlay-root')
+  const r = root?.getBoundingClientRect()
+  const safeLeft = r ? Math.max(0, r.left) : 0
+  const safeTop = r ? Math.max(0, r.top) : 0
+  const safeRight = r ? Math.max(0, vw - r.right) : 0
+  const status = document.querySelector<HTMLElement>('.statusbar')
+  const statusH = status ? status.getBoundingClientRect().height : 28
+  const safeBottom = Math.max(0, statusH - 28)
+  if (compact) {
+    return {
+      left: safeLeft + 8,
+      right: vw - safeRight - 8,
+      top: safeTop + 54,
+      bottom: vh - safeBottom - 94
+    }
+  }
+  return {
+    left: safeLeft + 92,
+    right: vw - safeRight - 72,
+    top: safeTop + 12,
+    bottom: vh - statusH - 12
+  }
 }
 
 /** The clicked point: where it is, when the sun reaches it, and what to do from there. */
@@ -153,19 +187,53 @@ export function InspectCard() {
   const units = useAppStore((s) => s.settings.units)
   const format = useAppStore((s) => s.settings.coordFormat)
   const sky = useAppStore((s) => s.sky?.estimate ?? null)
+  const compact = useCompactLayout()
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 272, height: 220 })
+  const [bounds, setBounds] = useState<InspectCardBounds>(() => inspectBounds(compact))
+  const visible = !!(inspect && inspect.screen)
+
+  useLayoutEffect(() => {
+    const el = cardRef.current
+    if (!visible || !el) return
+    const measure = () => {
+      const nextW = el.offsetWidth || 272
+      const nextH = el.offsetHeight || 220
+      setSize((prev) => (prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }))
+      setBounds(inspectBounds(compact))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [visible, compact])
+
   if (!inspect || !inspect.screen) return null
+  const placement = placeInspectCard(inspect.screen, size, bounds)
   const copy = () => {
     const text = formatPointForClipboard(inspect.latitude, inspect.longitude, inspect.elevation, units, sky ? [skySummary(sky)] : [])
-    void navigator.clipboard
-      .writeText(text)
-      .then(() => appState().showToast('Copied to clipboard'))
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(text))
+      .then(
+        () => appState().showToast('Copied to clipboard'),
+        () => appState().showToast('Could not copy to clipboard')
+      )
   }
   const align = () => {
     const role = appState().alignment.camera && !appState().alignment.subject ? 'subject' : 'camera'
     getEngine()?.useActivePinForAlignment(role)
   }
+  const style = {
+    left: placement.left,
+    top: placement.top,
+    '--arrow-x': `${placement.arrowX}px`
+  } as CSSProperties
   return (
-    <div className="panel inspect-card" style={{ left: inspect.screen.x, top: inspect.screen.y }}>
+    <div ref={cardRef} className="panel inspect-card" data-below={placement.below ? '' : undefined} style={style}>
       <div className="inspect-head">
         <span className="coords">{formatLatLon(inspect.latitude, inspect.longitude, format)}</span>
         <button className="icon-btn small" title={sky ? 'Copy coordinates, elevation and sky brightness' : 'Copy coordinates and elevation'} aria-label="Copy" onClick={copy}>

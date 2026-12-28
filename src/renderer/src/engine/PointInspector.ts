@@ -71,7 +71,16 @@ export class PointInspector {
     const current = appState().inspect
     if (!this.position || !current) return
     const p = SceneTransforms.worldToWindowCoordinates(this.widget.scene, this.position, new Cartesian2())
-    const screen = p ? { x: p.x, y: p.y } : null
+    const canvas = this.widget.scene.canvas
+    const inBounds =
+      !!p &&
+      Number.isFinite(p.x) &&
+      Number.isFinite(p.y) &&
+      p.x >= 0 &&
+      p.x <= canvas.clientWidth &&
+      p.y >= 0 &&
+      p.y <= canvas.clientHeight
+    const screen = inBounds ? { x: p.x, y: p.y } : null
     const prev = current.screen
     if (
       (screen === null) !== (prev === null) ||

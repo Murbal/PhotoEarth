@@ -1,57 +1,112 @@
 import { useEffect } from 'react'
-import { runCommand } from '../commands'
+import { closeSheet, runCommand } from '../commands'
 import { getEngine } from '../engine/instance'
+import { isSheetOpen } from './useSheets'
 import { hasPrimaryModifier } from '../lib/platform'
-import { appState } from '../store/appStore'
+import { appState, type AppState } from '../store/appStore'
 
-function isTyping(target: EventTarget | null): boolean {
+export function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
   if (!el) return false
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
 }
 
+export const CLOSED_MODALS: Partial<AppState> = {
+  paletteOpen: false,
+  settingsOpen: false,
+  shortcutsOpen: false,
+  compositionsOpen: false,
+  photoViewer: null
+}
+
+/**
+ * Resolves what Escape should dismiss next, in priority order:
+ * open modal → active drawing/picking mode → frontmost open sheet → transient pins.
+ */
+export function handleEscape(): boolean {
+  const s = appState()
+  if (s.photoViewer) {
+    s.set({ photoViewer: null })
+    return true
+  }
+  if (s.compositionsOpen) {
+    s.set({ compositionsOpen: false })
+    return true
+  }
+  if (s.paletteOpen) {
+    s.set({ paletteOpen: false })
+    return true
+  }
+  if (s.shortcutsOpen) {
+    s.set({ shortcutsOpen: false })
+    return true
+  }
+  if (s.settingsOpen) {
+    s.set({ settingsOpen: false })
+    return true
+  }
+  if (s.onboardingOpen) return false
+  if (s.profile.active) {
+    getEngine()?.profile.cancelOrFinish()
+    return true
+  }
+  if (s.alignment.open && s.alignment.pickMode !== null) {
+    getEngine()?.alignment.setPickMode(null)
+    return true
+  }
+  if (s.viewshed.picking) {
+    getEngine()?.pickViewshedTarget(null)
+    return true
+  }
+  const front = s.sheetFront ?? s.sheetStack.at(-1) ?? null
+  if (front && isSheetOpen(s, front)) {
+    closeSheet(front)
+    return true
+  }
+  if (s.inspect) {
+    getEngine()?.inspector.clear()
+    return true
+  }
+  if (s.destination) {
+    getEngine()?.searchMarker.clear()
+    return true
+  }
+  return false
+}
+
 /**
  * Keyboard shortcuts: Mod+K (command palette), Mod+, (settings), ? (shortcuts), Esc (close
- * a dialog, then the active tool). The rest work while no dialog or text input has focus.
- * WASD / arrows are handled by the camera controller.
+ * a dialog, then active mode, then frontmost panel, then transient pins). The rest work while
+ * no dialog or text input has focus. WASD / arrows are handled by the camera controller.
  */
 export function useShortcuts(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
       const s = appState()
       // ⌘ on macOS, Ctrl elsewhere (Ctrl+K on a Mac is a text-editing key).
       const mod = hasPrimaryModifier(e)
       const key = e.key.toLowerCase()
       if (mod && key === 'k') {
         e.preventDefault()
-        s.set({ paletteOpen: !s.paletteOpen })
+        if (s.onboardingOpen) return
+        s.set(s.paletteOpen ? { paletteOpen: false } : { ...CLOSED_MODALS, paletteOpen: true })
         return
       }
       if (mod && key === ',') {
         e.preventDefault()
-        s.set({ settingsOpen: true })
+        if (s.onboardingOpen) return
+        s.set({ ...CLOSED_MODALS, settingsOpen: true })
         return
       }
       const modal = s.isModalOpen()
       if (e.key === 'Escape') {
-        if (s.photoViewer) s.set({ photoViewer: null })
-        else if (s.compositionsOpen) s.set({ compositionsOpen: false })
-        else if (s.paletteOpen) s.set({ paletteOpen: false })
-        else if (s.shortcutsOpen) s.set({ shortcutsOpen: false })
-        else if (s.settingsOpen) s.set({ settingsOpen: false })
-        else if (s.profile.active) getEngine()?.profile.cancelOrFinish()
-        else if (s.alignment.open && s.alignment.pickMode !== null) getEngine()?.alignment.setPickMode(null)
-        else if (s.viewshed.picking) getEngine()?.pickViewshedTarget(null)
-        else if (s.horizon.open) getEngine()?.horizon.close()
-        else if (s.alignment.open) getEngine()?.alignment.close()
-        else if (s.inspect) getEngine()?.inspector.clear()
-        else if (s.destination) getEngine()?.searchMarker.clear()
-        else if (s.viewshed.open) getEngine()?.viewshed.clear()
+        handleEscape()
         return
       }
-      if (modal || isTyping(e.target)) return
+      if (modal || isTypingTarget(e.target)) return
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '?') {
-        s.set({ shortcutsOpen: true })
+        s.set({ ...CLOSED_MODALS, shortcutsOpen: true })
         return
       }
 

@@ -83,7 +83,8 @@
  */
 
 @media (max-width: 640px), (max-height: 500px) {
-  [data-platform='ios'] .overlay-root {
+  /* Placed on :root so fixed elements outside .overlay-root (such as .toast) inherit them too. */
+  :root[data-platform='ios'] {
     --gap: 6px;
     --top-row: 42px;
     --bar-h: 54px;

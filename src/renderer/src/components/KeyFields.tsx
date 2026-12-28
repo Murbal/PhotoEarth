@@ -43,16 +43,40 @@ function Secret({ label, value, onChange, placeholder }: { label: string; value:
   )
 }
 
+export type KeyValidationState = Partial<ValidationResult>
+
 export interface KeyFieldsState {
   keys: ApiKeys
-  result: ValidationResult | null
+  setKeys: (k: ApiKeys) => void
+  result: KeyValidationState | null
+  setResult: (r: KeyValidationState | null) => void
   validating: boolean
+  validate: () => Promise<ValidationResult>
 }
 
-export function useKeyFields(initial: ApiKeys) {
-  const [keys, setKeys] = useState<ApiKeys>({ ...initial })
-  const [result, setResult] = useState<ValidationResult | null>(null)
+export function useKeyFields(initial: ApiKeys): KeyFieldsState {
+  const [keys, setRawKeys] = useState<ApiKeys>({ ...initial })
+  const [result, setResult] = useState<KeyValidationState | null>(null)
   const [validating, setValidating] = useState(false)
+  const setKeys = (next: ApiKeys) => {
+    setRawKeys((prev) => {
+      const googleChanged = prev.googleApiKey !== next.googleApiKey
+      const ionChanged = prev.cesiumIonToken !== next.cesiumIonToken
+      if (googleChanged || ionChanged) {
+        setResult((cur) => {
+          if (!cur) return null
+          const updated: KeyValidationState = { ...cur }
+          if (googleChanged) {
+            delete updated.mapTiles
+            delete updated.places
+          }
+          if (ionChanged) delete updated.ion
+          return updated.mapTiles || updated.places || updated.ion ? updated : null
+        })
+      }
+      return next
+    })
+  }
   const validate = async (): Promise<ValidationResult> => {
     setValidating(true)
     try {
@@ -74,7 +98,7 @@ export function KeyFields({
 }: {
   keys: ApiKeys
   setKeys: (k: ApiKeys) => void
-  result: ValidationResult | null
+  result: KeyValidationState | null
   referer: string
 }) {
   return (
@@ -96,10 +120,10 @@ export function KeyFields({
           <Check name="Map Tiles API" check={result?.mapTiles} />
           <Check name="Places API (New)" check={result?.places} />
         </div>
-        {result && result.mapTiles.status !== 'ok' && result.mapTiles.status !== 'missing' && (
+        {result?.mapTiles && result.mapTiles.status !== 'ok' && result.mapTiles.status !== 'missing' && (
           <div className="small muted">{result.mapTiles.message}</div>
         )}
-        {result && result.places.status !== 'ok' && result.places.status !== 'missing' && (
+        {result?.places && result.places.status !== 'ok' && result.places.status !== 'missing' && (
           <div className="small muted">{result.places.message}</div>
         )}
         <div className="small faint">
@@ -138,7 +162,7 @@ export function KeyFields({
         <div className="checks">
           <Check name="Cesium ion (3D Tiles & Terrain)" check={result?.ion} />
         </div>
-        {result && result.ion.status !== 'ok' && result.ion.status !== 'missing' && <div className="small muted">{result.ion.message}</div>}
+        {result?.ion && result.ion.status !== 'ok' && result.ion.status !== 'missing' && <div className="small muted">{result.ion.message}</div>}
         <div className="small faint">Powers Photorealistic 3D Tiles, Cesium World Terrain (elevation profile, horizon, visible area) and long-range terrain shadows. The free tier has usage limits.</div>
       </div>
     </div>

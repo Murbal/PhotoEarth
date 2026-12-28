@@ -28,8 +28,9 @@ export function StatusBar({ creditRef }: { creditRef: (el: HTMLDivElement | null
       )}
       {camera && (
         <span
-          className="item"
-          title={`Camera: ${formatAltitude(camera.heightMsl, units)} above sea level${agl === null ? '' : `, ${formatAltitude(agl, units)} above the ground`}`}
+          className="item clickable"
+          title={`Camera: ${formatAltitude(camera.heightMsl, units)} above sea level${agl === null ? '' : `, ${formatAltitude(agl, units)} above the ground`}. Click to switch units`}
+          onClick={toggleUnits}
         >
           <span className="k">Camera</span>
           {agl === null ? `${formatAltitude(camera.heightMsl, units)} above sea level` : `${formatAltitude(agl, units)} above ground`}

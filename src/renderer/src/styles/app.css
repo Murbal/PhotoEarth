@@ -778,6 +778,7 @@ input[type='checkbox']:disabled {
   display: grid;
   place-items: center;
   cursor: grab;
+  touch-action: none;
 }
 
 .compass svg {
@@ -2349,9 +2350,10 @@ input[type='checkbox']:disabled {
 
 /* ───────────── viewfinder ───────────── */
 
-/* Over the map but under every other overlay; never takes the pointer. */
+/* Over the map but under every other overlay; never takes the pointer.
+ * Fixed to the full-bleed viewport so the crop matches the canvas on iOS safe-area screens. */
 .overlay-root > .viewfinder {
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
 }
@@ -2616,13 +2618,15 @@ input[type='checkbox']:disabled {
 }
 
 .toast {
-  position: absolute;
+  position: fixed;
   /* Above the bottom stack, so a hint about the profile or time panel doesn't cover it. */
-  bottom: calc(var(--stack-height, 0px) + 52px);
+  bottom: min(calc(var(--stack-height, 0px) + 52px + var(--safe-bottom, 0px)), calc(100dvh - 64px));
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
   padding: 9px 16px;
-  z-index: 30;
+  pointer-events: none;
+  z-index: 70;
 }
 
 .chip-row {
@@ -2716,7 +2720,7 @@ input[type='checkbox']:disabled {
 /* ───────────── markers over the map ───────────── */
 
 .crosshair {
-  position: absolute;
+  position: fixed;
   left: 50%;
   top: 50%;
   width: 18px;
@@ -2748,7 +2752,7 @@ input[type='checkbox']:disabled {
 }
 
 .sun-target {
-  position: absolute;
+  position: fixed;
   left: 50%;
   top: 50%;
   width: 20px;
@@ -2771,9 +2775,9 @@ input[type='checkbox']:disabled {
 /* ───────────── inspected point ───────────── */
 
 .inspect-card {
-  position: absolute;
-  transform: translate(-50%, calc(-100% - 14px));
+  position: fixed;
   width: 272px;
+  max-width: calc(100vw - 16px);
   padding: 10px 14px 8px;
   background: var(--panel-solid);
 }
@@ -2781,7 +2785,7 @@ input[type='checkbox']:disabled {
 .inspect-card::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: var(--arrow-x, 50%);
   bottom: -6px;
   width: 10px;
   height: 10px;
@@ -2790,6 +2794,15 @@ input[type='checkbox']:disabled {
   background: var(--panel-solid);
   border-right: 1px solid var(--panel-border);
   border-bottom: 1px solid var(--panel-border);
+}
+
+.inspect-card[data-below]::after {
+  top: -6px;
+  bottom: auto;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--panel-border);
+  border-top: 1px solid var(--panel-border);
 }
 
 .inspect-head {
@@ -3115,6 +3128,8 @@ input[type='checkbox']:disabled {
 
 .onboarding {
   width: min(600px, calc(100% - 32px));
+  max-height: min(calc(100dvh - 32px), 100%);
+  overflow-y: auto;
   background: var(--panel-solid);
   padding: 24px 26px;
 }

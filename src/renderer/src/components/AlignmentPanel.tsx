@@ -13,9 +13,10 @@ import type { SkyBand } from '../lib/sun'
 import { addDays, formatClock, formatLongDate, zoneAbbreviation, zonedToUtc } from '../lib/time'
 import { lookupTimeZone } from '../lib/timezone'
 import { compassPoint, FEET_PER_METER, formatDistance, formatElevation } from '../lib/units'
-import { appState, useAppStore, type AlignmentRangePreset } from '../store/appStore'
+import { useAppStore, type AlignmentRangePreset } from '../store/appStore'
 import { Icon } from './Icon'
 import { MoonDisc } from './MoonDisc'
+import { NumberField } from './NumberField'
 import { useSheet } from '../hooks/useSheets'
 
 const RANGE_DAYS: Record<Exclude<AlignmentRangePreset, 'custom'>, number> = {
@@ -257,15 +258,15 @@ function AlignmentPanelBody() {
                 <label className="muted" htmlFor="align-eye-height">
                   Camera height
                 </label>
-                <input
+                <NumberField
                   id="align-eye-height"
                   className="input align-num"
-                  type="number"
+                  value={eyeValue}
                   min={0}
                   max={units === 'imperial' ? 1640 : 500}
                   step={0.1}
-                  value={eyeValue}
-                  onChange={(e) => setEyeFromUi(Number(e.target.value))}
+                  commitOn="blur"
+                  onCommit={setEyeFromUi}
                 />
                 <span className="muted">{eyeUnit}</span>
               </div>
@@ -300,6 +301,14 @@ function AlignmentPanelBody() {
             <div className="align-pin-actions">
               <button className="btn" disabled={!canLook} title="Stand at the camera, facing the subject" onClick={() => void engine?.lookAlongAlignment()}>
                 <Icon name="person" size={14} /> Look
+              </button>
+              <button
+                className="btn"
+                disabled={!canLook}
+                title="Stand at the camera, facing the subject in the viewfinder"
+                onClick={() => void engine?.lookAlongAlignment({ enableViewfinder: true })}
+              >
+                <Icon name="viewfinder" size={14} /> Frame
               </button>
               <button className="btn" disabled={!canFrame} title="Fit both pins on the map" onClick={() => void engine?.frameAlignment()}>
                 Show both
@@ -354,7 +363,7 @@ function AlignmentPanelBody() {
               )}
             </dl>
             {!vfActive && (
-              <button className="link-btn" onClick={() => appState().set({ viewfinder: true })}>
+              <button className="link-btn" onClick={() => void engine?.lookAlongAlignment({ enableViewfinder: true })}>
                 Frame it in the viewfinder
               </button>
             )}
@@ -414,32 +423,26 @@ function AlignmentPanelBody() {
                 <>
                   <span title="How far the sun or moon may be from the exact direction: sideways, and up or down">Within</span>
                   <span className="field-inline">
-                    <input
+                    <NumberField
                       className="input align-num"
-                      aria-label="Sideways tolerance in degrees"
-                      type="number"
+                      label="Sideways tolerance in degrees"
                       min={0.1}
                       max={15}
                       step={0.1}
                       value={filters.azimuthTolerance}
-                      onChange={(e) => {
-                        const v = Number(e.target.value)
-                        if (Number.isFinite(v) && v >= 0.1 && v <= 15) patchFilters({ azimuthTolerance: v })
-                      }}
+                      commitOn="blur"
+                      onCommit={(v) => patchFilters({ azimuthTolerance: v })}
                     />
                     <span className="muted">° sideways,</span>
-                    <input
+                    <NumberField
                       className="input align-num"
-                      aria-label="Height tolerance in degrees"
-                      type="number"
+                      label="Height tolerance in degrees"
                       min={0.1}
                       max={15}
                       step={0.1}
                       value={filters.altitudeTolerance}
-                      onChange={(e) => {
-                        const v = Number(e.target.value)
-                        if (Number.isFinite(v) && v >= 0.1 && v <= 15) patchFilters({ altitudeTolerance: v })
-                      }}
+                      commitOn="blur"
+                      onCommit={(v) => patchFilters({ altitudeTolerance: v })}
                     />
                     <span className="muted">° up</span>
                   </span>

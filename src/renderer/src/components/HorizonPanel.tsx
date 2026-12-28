@@ -33,7 +33,7 @@ import { sunDay, sunPosition } from '../lib/sun'
 import { addDays, formatClock, formatDuration, localMinutesOf, utcToZoned, zoneAbbreviation, zonedToUtc } from '../lib/time'
 import { lookupTimeZone } from '../lib/timezone'
 import { compassPoint, formatDistance, formatElevation } from '../lib/units'
-import { useAppStore, type HorizonPeak } from '../store/appStore'
+import { appState, useAppStore, type HorizonPeak } from '../store/appStore'
 import { Icon } from './Icon'
 import { useSheet } from '../hooks/useSheets'
 
@@ -118,7 +118,7 @@ function HorizonPanelBody() {
   const [view, setView] = useState<View>(() => ({ center: (observer?.latitude ?? 0) >= 0 ? 180 : 0, span: 360 }))
   const [scale, setScale] = useState<Scale>('fit')
   const [options, setOptions] = useState(false)
-  const [selected, setSelected] = useState<number | null>(null)
+  const selected = state.selectedAzimuth
   const drag = useRef<{ x: number; center: number; moved: boolean } | null>(null)
 
   useLayoutEffect(() => {
@@ -285,6 +285,10 @@ function HorizonPanelBody() {
 
   const engine = getEngine()
   const hoverAz = state.hoverAzimuth
+  const setSelected = (az: number | null) => {
+    if (engine) engine.horizon.setSelected(az)
+    else appState().patchHorizon({ selectedAzimuth: az })
+  }
   const azAt = (clientX: number) => {
     const r = svgRef.current!.getBoundingClientRect()
     return wrap360(view.center + ((clientX - r.left - PAD.left) / plotW - 0.5) * view.span)
@@ -348,6 +352,8 @@ function HorizonPanelBody() {
 
   const loading = state.status === 'loading'
   const hover = hoverAz !== null && horizon ? hoverInfo(horizon, hoverAz, sky, state.geoid) : null
+  const readoutAz = hoverAz ?? selected
+  const readout = readoutAz !== null && horizon ? hoverInfo(horizon, readoutAz, sky, state.geoid) : null
 
   return (
     <div {...sheet} className="panel tool-panel horizon-panel" role="region" aria-label="Horizon">
@@ -443,10 +449,15 @@ function HorizonPanelBody() {
             onPointerUp={(e) => {
               const d = drag.current
               drag.current = null
+              if (e.pointerType !== 'mouse') engine?.horizon.setHover(null)
               if (!d || d.moved) return
               const hit = pathHit(e.clientX, e.clientY)
               if (hit) engine?.sun.setInstant(hit.utc)
               else setSelected(azAt(e.clientX))
+            }}
+            onPointerCancel={() => {
+              drag.current = null
+              engine?.horizon.setHover(null)
             }}
             onPointerLeave={() => engine?.horizon.setHover(null)}
             onDoubleClick={() => setView((v) => ({ center: v.center, span: 360 }))}
@@ -539,7 +550,12 @@ function HorizonPanelBody() {
               })}
 
               {selected !== null && Math.abs(azDelta(selected, view.center)) <= view.span / 2 && (
-                <line x1={frame.x(selected)} x2={frame.x(selected)} y1={PAD.top} y2={HEIGHT - PAD.bottom} stroke="var(--accent)" strokeWidth="1.2" strokeDasharray="3 3" />
+                <g pointerEvents="none">
+                  <line x1={frame.x(selected)} x2={frame.x(selected)} y1={PAD.top} y2={HEIGHT - PAD.bottom} stroke="var(--accent)" strokeWidth="1.2" strokeDasharray="3 3" />
+                  {!hover && Number.isFinite(horizonAt(horizon, selected)) && (
+                    <circle cx={frame.x(selected)} cy={frame.y(horizonAt(horizon, selected))} r="3.5" fill="#ffd54f" />
+                  )}
+                </g>
               )}
               {hover && (
                 <g pointerEvents="none">
@@ -574,23 +590,23 @@ function HorizonPanelBody() {
           <span className="faint" title={timeZone}>
             {zoneAbbreviation(sky.start + 12 * 3600000, timeZone) || timeZone}
           </span>
-          {hover && (
+          {readout && (
             <span className="horizon-hover">
               <span>
-                {hover.azimuth.toFixed(1)}° {compassPoint(hover.azimuth)}
+                {readout.azimuth.toFixed(1)}° {compassPoint(readout.azimuth)}
               </span>
               <span className="k">skyline</span>
-              <span>{Number.isFinite(hover.altitude) ? `${hover.altitude >= 0 ? '+' : ''}${hover.altitude.toFixed(2)}°` : '—'}</span>
-              {hover.distance > 0 && (
+              <span>{Number.isFinite(readout.altitude) ? `${readout.altitude >= 0 ? '+' : ''}${readout.altitude.toFixed(2)}°` : '—'}</span>
+              {readout.distance > 0 && (
                 <>
-                  <span>{formatDistance(hover.distance, units)}</span>
-                  <span>{formatElevation(hover.heightMsl, units)}</span>
+                  <span>{formatDistance(readout.distance, units)}</span>
+                  <span>{formatElevation(readout.heightMsl, units)}</span>
                 </>
               )}
-              {hover.sunTime !== null && (
+              {readout.sunTime !== null && (
                 <>
                   <span className="k">sun here</span>
-                  <span>{clock(hover.sunTime, timeZone)}</span>
+                  <span>{clock(readout.sunTime, timeZone)}</span>
                 </>
               )}
             </span>

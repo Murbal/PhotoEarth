@@ -111,6 +111,7 @@ export class HorizonTool {
       peaks: [],
       peakStatus: 'off',
       hoverAzimuth: null,
+      selectedAzimuth: null,
       error: provider ? null : 'The skyline is traced on Cesium World Terrain: add a Cesium ion access token in Settings.'
     })
     if (!provider) return
@@ -178,6 +179,12 @@ export class HorizonTool {
   setHover(azimuth: number | null): void {
     if (appState().horizon.hoverAzimuth === azimuth) return
     appState().patchHorizon({ hoverAzimuth: azimuth })
+    this.widget.scene.requestRender()
+  }
+
+  setSelected(azimuth: number | null): void {
+    if (appState().horizon.selectedAzimuth === azimuth) return
+    appState().patchHorizon({ selectedAzimuth: azimuth })
     this.widget.scene.requestRender()
   }
 
@@ -266,8 +273,9 @@ export class HorizonTool {
 
   private addEntities(): void {
     const entities = this.widget.entities
-    const hovered = () => {
-      const az = appState().horizon.hoverAzimuth
+    const aimed = () => {
+      const h = appState().horizon
+      const az = h.hoverAzimuth ?? h.selectedAzimuth
       return az === null ? undefined : this.skylinePoint(az)
     }
     this.entities.push(
@@ -281,11 +289,11 @@ export class HorizonTool {
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         }
       }),
-      // The line of sight to the hovered skyline point, also drawn where terrain hides it.
+      // The line of sight to the hovered (or selected) skyline point, also drawn where terrain hides it.
       entities.add({
         polyline: {
           positions: new CallbackProperty(() => {
-            const p = hovered()
+            const p = aimed()
             return p && this.eye ? [this.eye, p] : []
           }, false),
           width: 2,
@@ -295,7 +303,7 @@ export class HorizonTool {
         }
       }),
       entities.add({
-        position: new CallbackProperty(hovered, false) as unknown as Cartesian3,
+        position: new CallbackProperty(aimed, false) as unknown as Cartesian3,
         point: {
           pixelSize: 9,
           color: RAY,

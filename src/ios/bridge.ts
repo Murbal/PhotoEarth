@@ -141,8 +141,31 @@ function sanitizeIosSettings(raw: unknown): Settings {
   return settings
 }
 
+/** WKWebView on app://photoearth has no secure-context Clipboard API: route writes to UIPasteboard. */
+function installClipboard(): void {
+  const writeText = (text: string): Promise<void> => callNative('clipboard.write', { text }).then(() => undefined)
+  const existing = navigator.clipboard
+  if (existing) {
+    try {
+      Object.defineProperty(existing, 'writeText', { value: writeText, configurable: true, writable: true })
+      return
+    } catch {
+      /* fall through to shadowing navigator.clipboard */
+    }
+  }
+  try {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: Object.assign(Object.create(existing ?? null), { writeText }),
+      configurable: true
+    })
+  } catch {
+    /* best effort */
+  }
+}
+
 /** Builds the backend in the page and exposes it as `window.photoearth`, the same API the Electron preload exposes. */
 export function installBridge(): void {
+  installClipboard()
   const boot = nativeBoot()
   const fs = new MirrorFs(boot.files, boot.entries)
   const settings = new JsonFile<Settings>(fs, 'settings.json', sanitizeIosSettings, 500)
