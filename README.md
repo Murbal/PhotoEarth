@@ -77,7 +77,7 @@ Side panels open one at a time beside the bar, and tool panels one at a time at 
 | `V` | Viewfinder: frame the view through a real sensor and focal length |
 | `Shift+V` | Visible area: highlight all terrain with line of sight to a target point or area |
 | `H` | Horizon: the skyline with the sun, moon and Milky Way paths |
-| `X` | Shot alignment: dates when the sun or moon lines up with a subject |
+| `X` | Shot alignment: dates when the sun, moon or Milky Way lines up with a subject |
 | `,` / `.`, `Shift+,` / `Shift+.` | Viewfinder: previous / next focal length preset, ∓5 % |
 | `M` | Place names on / off (once *Google place names* is on in Settings) |
 | `Space`, `[` `]`, `Shift+[` `]` | Play/pause the sun, ±15 min, ±1 day |
@@ -119,11 +119,12 @@ Choose the radius in the panel; its options hold the target height (0 m for a pe
 
 ### Shot alignment & reverse date finder
 
-`X` (or *Shot alignment* in the Tools menu or the palette, or *Align* on the inspect card or in the horizon panel) plans sun and moon alignments behind specific landmarks, peaks or buildings:
+`X` (or *Shot alignment* in the Tools menu or the palette, or *Align* on the inspect card or in the horizon panel) plans sun, moon and Milky Way shots with specific landmarks, peaks or buildings:
 
 - **Camera → Subject pins**: pick a Camera spot (with configurable eye/tripod height above ground, defaulting to 1.7 m) and a Subject point on terrain or 3D tiles, or adopt the active inspect/search pin. The 3D map draws both pins, a ground reference track, and a 3D sightline colored green when clear or dashed red with a **Blocked** marker at the worst obstructing ridge when terrain intercepts the view.
 - **Geometry & framing readouts**: true compass bearing and geodesic reverse bearing, apparent vertical elevation angle (including Earth curvature and standard terrestrial refraction `k = 0.13`), horizontal and 3D slope distance, elevation difference, line-of-sight clearance, apparent Sun/Moon linear disc width at the subject distance (including lunar apogee–perigee range), and framing coverage in the active Viewfinder lens.
 - **Reverse Sun & Moon date finder**: searches forward across 30 days, 90 days, 1 year, 2 years or a custom date range (in the observer's local time zone, across DST transitions) for exact dates and times when the Sun or Moon aligns within configurable azimuth and altitude tolerances. The filters next to the date range hold the tolerances and, for Moon shots, the minimum illumination and sky light (golden hour, blue hour, twilight, night or daylight). Clicking a result sets the time to that exact instant; the figure beside it also stands you at the Camera pin aimed at the Subject.
+- **Milky Way nights**: choose *Milky Way* in the finder for the nights when the Galactic Core stands above the Subject, by default 2–20° above it and within 5° sideways, in astronomical darkness with the moon down. The filters set the height range, the sideways tolerance and the moon: down, down or thin (the *Milky Way* tab's *Allow thin moon*), or any. Each result is a night with its usable times, the best moment (the core most directly above the Subject), and the moon. Clicking it sets the time to the best moment; the figure beside it, *Look* and *Frame* aim between the Subject and the core, keeping the Subject in the frame. With no nights, the panel says whether the core never stands there from this Camera spot, or only in twilight, daylight or moonlight in this date range. Terrain behind the Subject is taken into account once the horizon panel is open at the Camera (*Check it* opens it); buildings and trees behind it aren't.
 
 ### Saved scouting locations
 

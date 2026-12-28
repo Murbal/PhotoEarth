@@ -167,7 +167,8 @@ export type AlignmentPickMode = 'camera' | 'subject' | null
 export type AlignmentRangePreset = '30d' | '90d' | '1y' | '2y' | 'custom'
 
 export interface AlignmentFilters {
-  bodies: AlignmentBodyFilter
+  /** 'core' is the Milky Way's Galactic Core; 'both' is sun and moon. */
+  bodies: AlignmentBodyFilter | 'core'
   rangePreset: AlignmentRangePreset
   /** Inclusive local start date (YYYY-MM-DD). */
   startDate: string
@@ -178,6 +179,13 @@ export interface AlignmentFilters {
   /** Minimum Moon illumination percentage (0–100). */
   minMoonIllumination: number
   moonSkyFilter: MoonSkyFilter
+  /** Milky Way: how far sideways of the subject the core may be, degrees. */
+  coreAzimuthTolerance: number
+  /** Milky Way: how high above the subject the core may be, degrees. */
+  coreMinAbove: number
+  coreMaxAbove: number
+  /** Milky Way: also list nights with the moon up. Otherwise `settings.astro.allowLowMoon` decides. */
+  coreAnyMoon: boolean
 }
 
 export interface AlignmentState {
@@ -329,7 +337,11 @@ function defaultAlignmentFilters(startDate: string): AlignmentFilters {
     azimuthTolerance: 1.0,
     altitudeTolerance: 1.0,
     minMoonIllumination: 0,
-    moonSkyFilter: 'any'
+    moonSkyFilter: 'any',
+    coreAzimuthTolerance: 5,
+    coreMinAbove: 2,
+    coreMaxAbove: 20,
+    coreAnyMoon: false
   }
 }
 

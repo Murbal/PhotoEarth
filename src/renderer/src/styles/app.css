@@ -1385,12 +1385,18 @@ input[type='checkbox']:disabled {
 
 .align-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: 6px;
 }
 
+.align-filters .segmented {
+  flex: 1 0 100%;
+}
+
 .align-filters .segmented button {
+  flex: 1 1 auto;
   padding: 0 9px;
 }
 

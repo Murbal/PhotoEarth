@@ -465,7 +465,7 @@ function targetEquatorial(latitude: number, azimuth: number, altitude: number): 
 const wrap12 = (hours: number): number => ((((hours + 12) % 24) + 24) % 24) - 12
 
 /** Golden-section minimization of `fn` on `[a, b]` down to `tolMs` (default 1 s). */
-function minimize(fn: (t: number) => number, a: number, b: number, tolMs = 1000): number {
+export function minimize(fn: (t: number) => number, a: number, b: number, tolMs = 1000): number {
   let lo = a
   let hi = b
   let c = hi - PHI_INV * (hi - lo)
