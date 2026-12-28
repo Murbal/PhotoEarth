@@ -3,30 +3,19 @@ import type { Units } from '@shared/types'
 
 export const FEET_PER_METER = 3.280839895
 
-/**
- * Whole meters or feet: "1,234 m", "4,049 ft". `grouping: false` drops the thousands
- * separator ("1234 m") for text that is itself comma-separated, like the clipboard.
- */
-export function formatElevation(meters: number | null | undefined, units: Units, { grouping = true } = {}): string {
+/** Whole meters or feet: "1,234 m", "4,049 ft". */
+export function formatElevation(meters: number | null | undefined, units: Units): string {
   if (meters === null || meters === undefined || !Number.isFinite(meters)) return '—'
   const value = Math.round(units === 'imperial' ? meters * FEET_PER_METER : meters)
-  return `${value.toLocaleString('en-US', { useGrouping: grouping })} ${units === 'imperial' ? 'ft' : 'm'}`
+  return `${value.toLocaleString('en-US')} ${units === 'imperial' ? 'ft' : 'm'}`
 }
 
 /**
- * The inspect card's clipboard line: plain decimal coordinates, then the elevation in the
- * chosen units and any extra readouts, e.g. "46.557700, 7.958600, 13016 ft, 21.10 mag/arcsec² (…)".
+ * The inspect card's clipboard line: plain decimal coordinates, then any extra readouts,
+ * e.g. "46.557700, 7.958600, 21.10 mag/arcsec² (…)".
  */
-export function formatPointForClipboard(
-  lat: number,
-  lon: number,
-  elevation: number | null,
-  units: Units,
-  extras: readonly string[] = []
-): string {
-  const parts = [formatLatLonPlain(lat, lon)]
-  if (elevation !== null && Number.isFinite(elevation)) parts.push(formatElevation(elevation, units, { grouping: false }))
-  return [...parts, ...extras].join(', ')
+export function formatPointForClipboard(lat: number, lon: number, extras: readonly string[] = []): string {
+  return [formatLatLonPlain(lat, lon), ...extras].join(', ')
 }
 
 export function formatDistance(meters: number, units: Units): string {

@@ -14,8 +14,6 @@ describe('units', () => {
     expect(formatElevation(3967.4, 'metric')).toBe('3,967 m')
     expect(formatElevation(3967.4, 'imperial')).toBe('13,016 ft')
     expect(formatElevation(null, 'metric')).toBe('—')
-    expect(formatElevation(3967.4, 'metric', { grouping: false })).toBe('3967 m')
-    expect(formatElevation(3967.4, 'imperial', { grouping: false })).toBe('13016 ft')
   })
 
   it('formats distances', () => {
@@ -55,15 +53,14 @@ describe('units', () => {
 })
 
 describe('formatPointForClipboard', () => {
-  it('keeps plain decimal coordinates and uses the chosen units for elevation', () => {
-    expect(formatPointForClipboard(46.5577, 7.9586, 3967.4, 'metric')).toBe('46.557700, 7.958600, 3967 m')
-    expect(formatPointForClipboard(46.5577, 7.9586, 3967.4, 'imperial')).toBe('46.557700, 7.958600, 13016 ft')
+  it('writes plain decimal coordinates', () => {
+    expect(formatPointForClipboard(46.5577, 7.9586)).toBe('46.557700, 7.958600')
+    expect(formatPointForClipboard(-33.9, 18.4)).toBe('-33.900000, 18.400000')
   })
 
-  it('leaves out an unknown elevation and appends extra readouts', () => {
-    expect(formatPointForClipboard(-33.9, 18.4, null, 'imperial')).toBe('-33.900000, 18.400000')
-    expect(formatPointForClipboard(46.5577, 7.9586, 1234, 'metric', ['21.10 mag/arcsec² (estimate)'])).toBe(
-      '46.557700, 7.958600, 1234 m, 21.10 mag/arcsec² (estimate)'
+  it('appends extra readouts', () => {
+    expect(formatPointForClipboard(46.5577, 7.9586, ['21.10 mag/arcsec² (estimate)'])).toBe(
+      '46.557700, 7.958600, 21.10 mag/arcsec² (estimate)'
     )
   })
 })

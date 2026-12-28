@@ -239,7 +239,7 @@ export function InspectCard() {
   if (!inspect || !inspect.screen) return null
   const placement = placeInspectCard(inspect.screen, size, bounds)
   const copy = () => {
-    const text = formatPointForClipboard(inspect.latitude, inspect.longitude, inspect.elevation, units, sky ? [skySummary(sky)] : [])
+    const text = formatPointForClipboard(inspect.latitude, inspect.longitude, sky ? [skySummary(sky)] : [])
     void Promise.resolve()
       .then(() => navigator.clipboard.writeText(text))
       .then(
@@ -260,7 +260,7 @@ export function InspectCard() {
     <div ref={cardRef} className="panel inspect-card" data-below={placement.below ? '' : undefined} style={style}>
       <div className="inspect-head">
         <span className="coords">{formatLatLon(inspect.latitude, inspect.longitude, format)}</span>
-        <button className="icon-btn small" title={sky ? 'Copy coordinates, elevation and sky brightness' : 'Copy coordinates and elevation'} aria-label="Copy" onClick={copy}>
+        <button className="icon-btn small" title={sky ? 'Copy coordinates and sky brightness' : 'Copy coordinates'} aria-label="Copy" onClick={copy}>
           <Icon name="copy" size={14} />
         </button>
         <button className="icon-btn small" title="Remove marker (Esc)" aria-label="Remove marker" onClick={() => getEngine()?.inspector.clear()}>
