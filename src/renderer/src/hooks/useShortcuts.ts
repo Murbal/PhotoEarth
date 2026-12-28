@@ -41,7 +41,7 @@ export function useShortcuts(): void {
         else if (s.settingsOpen) s.set({ settingsOpen: false })
         else if (s.profile.active) getEngine()?.profile.cancelOrFinish()
         else if (s.alignment.open && s.alignment.pickMode !== null) getEngine()?.alignment.setPickMode(null)
-        else if (s.viewshed.picking) getEngine()?.viewshed.setPicking(false)
+        else if (s.viewshed.picking) getEngine()?.pickViewshedTarget(null)
         else if (s.horizon.open) getEngine()?.horizon.close()
         else if (s.alignment.open) getEngine()?.alignment.close()
         else if (s.inspect) getEngine()?.inspector.clear()
@@ -65,6 +65,12 @@ export function useShortcuts(): void {
         e.preventDefault()
         if (e.key === 'Enter') getEngine()?.profile.finish()
         else getEngine()?.profile.undo()
+        return
+      }
+      if (s.viewshed.picking === 'area' && (e.key === 'Enter' || e.key === 'Backspace')) {
+        e.preventDefault()
+        if (e.key === 'Enter') void getEngine()?.finishViewshedArea()
+        else getEngine()?.viewshed.undoCorner()
         return
       }
       if (e.code === 'BracketLeft' || e.code === 'BracketRight') {

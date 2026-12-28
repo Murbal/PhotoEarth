@@ -86,6 +86,7 @@ export function ViewshedPanel() {
   const ringSpacing = viewshedRingInterval(settings.radius, units)
   const pct = state.stats ? `${(state.stats.visibleFraction * 100).toFixed(0)}%` : null
   const area = state.stats ? formatArea(state.stats.visibleAreaM2, units) : null
+  const targetArea = state.target?.area ?? null
 
   return (
     <div {...sheet} className="panel tool-panel" role="region" aria-label="Visible area">
@@ -97,24 +98,35 @@ export function ViewshedPanel() {
               Tracing terrain {state.loaded}/{state.levels}…
             </span>
           ) : state.stats && state.status !== 'error' ? (
-            <span title={`Share of the terrain within ${formatDistance(settings.radius, units)} that can see the target`}>
+            <span title={`Share of the terrain within ${formatDistance(settings.radius, units)} that can see ${targetArea ? 'any part of the target area' : 'the target'}`}>
               {area} can see it ({pct})
             </span>
           ) : null}
           {state.target && (
-            <span className="muted" title={`The target, ${formatLatLon(state.target.latitude, state.target.longitude, coordFormat)}`}>
-              Target at {formatElevation(state.target.groundMsl, units)}
+            <span className="muted" title={`${targetArea ? 'The middle of the target area' : 'The target'}, ${formatLatLon(state.target.latitude, state.target.longitude, coordFormat)}`}>
+              {targetArea
+                ? `Area ${Math.round(targetArea.lowMsl * (units === 'imperial' ? FEET_PER_METER : 1)).toLocaleString('en-US')}–${formatElevation(targetArea.highMsl, units)}`
+                : `Target at ${formatElevation(state.target.groundMsl, units)}`}
             </span>
           )}
         </span>
         <button
-          className={`btn ${state.picking ? 'active' : ''}`}
-          aria-pressed={state.picking}
-          title="Click a point on the map to move the target"
-          onClick={() => engine?.viewshed.setPicking(!state.picking)}
+          className={`btn ${state.picking === 'point' ? 'active' : ''}`}
+          aria-pressed={state.picking === 'point'}
+          title="Click a peak or landmark on the map as the target"
+          onClick={() => engine?.pickViewshedTarget(state.picking === 'point' ? null : 'point')}
         >
           <Icon name="pin" size={14} />
-          {state.picking ? 'Click the map…' : 'Move target'}
+          Pick point
+        </button>
+        <button
+          className={`btn ${state.picking === 'area' ? 'active' : ''}`}
+          aria-pressed={state.picking === 'area'}
+          title="Outline an area on the map, such as a mountain face, as the target"
+          onClick={() => engine?.pickViewshedTarget(state.picking === 'area' ? null : 'area')}
+        >
+          <Icon name="area" size={14} />
+          Draw area
         </button>
         {state.target && (
           <button className="btn" title="Fly to the target" onClick={() => void engine?.flyToViewshedTarget()}>
@@ -153,7 +165,13 @@ export function ViewshedPanel() {
             </span>
           </span>
           <span className="spacer" />
-          {settings.colorMode === 'distance' ? (
+          {targetArea ? (
+            <span className="vs-legend" title="Terrain that can see the target area, tinted by how much of it is in view">
+              Sees a little
+              <span className="vs-legend-bar share" />
+              all of it
+            </span>
+          ) : settings.colorMode === 'distance' ? (
             <span className="vs-legend" title="Terrain that can see the target, tinted by its distance from it">
               0
               <span className="vs-legend-bar" />
@@ -194,10 +212,12 @@ export function ViewshedPanel() {
               style={{ width: 96 }}
             />
           </label>
-          <label className="switch">
-            <input type="checkbox" checked={settings.colorMode === 'distance'} onChange={(e) => patch((v) => void (v.colorMode = e.target.checked ? 'distance' : 'solid'))} />
-            Color by distance
-          </label>
+          {!targetArea && (
+            <label className="switch">
+              <input type="checkbox" checked={settings.colorMode === 'distance'} onChange={(e) => patch((v) => void (v.colorMode = e.target.checked ? 'distance' : 'solid'))} />
+              Color by distance
+            </label>
+          )}
           <label className="switch" title={`Rings every ${formatDistance(ringSpacing, units)}`}>
             <input type="checkbox" checked={settings.showRings} onChange={(e) => patch((v) => void (v.showRings = e.target.checked))} />
             Distance rings
@@ -216,10 +236,13 @@ export function ViewshedReadout() {
   const engine = getEngine()
   const pitchSign = check.pitchToTarget > 0 ? '+' : check.pitchToTarget < 0 ? '−' : ''
   const pitchText = `${pitchSign}${Math.abs(check.pitchToTarget).toFixed(1)}°`
+  const isArea = check.share !== null
   const clearanceText = check.outsideRadius
     ? 'Outside the radius'
     : check.visible
-      ? Number.isFinite(check.clearanceM) && check.clearanceM > 0.5
+      ? isArea
+        ? null
+        : Number.isFinite(check.clearanceM) && check.clearanceM > 0.5
         ? `Clears terrain by ${formatElevation(check.clearanceM, units)}`
         : 'Unobstructed line of sight'
       : `Blocked by ~${formatElevation(Math.max(1, -check.clearanceM), units)}`
@@ -229,7 +252,15 @@ export function ViewshedReadout() {
       <div className="row" style={{ minHeight: 0, gap: 6 }}>
         <span className={`vs-dot ${check.visible ? 'visible' : 'hidden'}`} />
         <span style={{ fontWeight: 600 }}>
-          {check.outsideRadius ? 'Too far from the target' : check.visible ? 'Can see the target' : 'Can’t see the target'}
+          {check.outsideRadius
+            ? 'Too far from the target'
+            : !check.visible
+              ? `Can’t see the target${isArea ? ' area' : ''}`
+              : check.share === null
+                ? 'Can see the target'
+                : check.share === 1
+                  ? 'Can see all of the area'
+                  : `Can see ${Math.round(check.share * 100)}% of the area`}
         </span>
         <span className="muted" style={{ marginLeft: 'auto' }}>
           {formatDistance(check.distance, units)}
@@ -238,7 +269,7 @@ export function ViewshedReadout() {
       <div className="muted" style={{ marginTop: 2 }}>
         {Math.round(check.bearingToTarget)}° {compassPoint(check.bearingToTarget)} · {pitchText}
       </div>
-      <div className="muted">{clearanceText}</div>
+      {clearanceText && <div className="muted">{clearanceText}</div>}
       <div className="row" style={{ marginTop: 6, minHeight: 0, gap: 6 }}>
         <button
           className="btn"

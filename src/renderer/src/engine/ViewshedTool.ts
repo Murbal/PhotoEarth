@@ -1,6 +1,7 @@
 import {
   ArcType,
   CallbackProperty,
+  Cartesian2,
   Cartesian3,
   Cartographic,
   Color,
@@ -15,18 +16,25 @@ import type { Units, ViewshedSettings } from '@shared/types'
 import { geoidUndulation } from '../lib/geoid'
 import { heightAt, type ShadowLevel } from '../lib/terrainShadow'
 import {
+  checkAreaVisibility,
   checkPointVisibility,
+  computeAreaViewshedProfile,
   computeViewshedProfile,
+  VIEWSHED_AREA_MAX_REACH,
   VIEWSHED_LEVEL_COUNT,
+  viewshedAreaSamples,
   viewshedCoverageStats,
   viewshedLevelHalves,
   viewshedLevelResolutions,
   viewshedRingInterval,
+  type ViewshedPoint,
   type ViewshedPointCheck,
   type ViewshedRadialProfile
 } from '../lib/viewshed'
-import { appState } from '../store/appStore'
+import { appState, type ViewshedPicking } from '../store/appStore'
+import { formatDistance } from '../lib/units'
 import { HeightField, LocalFrame } from './shadows/HeightField'
+import { AreaDrawing, outlineEntity } from './viewshed/AreaDrawing'
 import { ViewshedCompute, type ViewshedBinding } from './viewshed/ViewshedCompute'
 import { toDeg } from './util'
 
@@ -45,8 +53,9 @@ const MAX_SURFACE_ABOVE_GROUND = 400
 const TARGET_COLOR = Color.fromCssColorString('#2ee8a5')
 
 /**
- * Viewshed analysis overlay. Given a selected target point and analysis radius, loads three
- * nested Cesium World Terrain grids centered on the target via the shared `HeightField` cache,
+ * Viewshed analysis overlay. Given a target (a point, or an area such as a mountain face, traced
+ * from sample points spread over it) and analysis radius, loads three nested Cesium World
+ * Terrain grids centered on the target via the shared `HeightField` cache,
  * ray-marches line-of-sight on the GPU in Cesium's compute pass (`ViewshedCompute`), and binds
  * the resulting masks to both the 3D Tiles custom shader and the stand-in globe's material.
  */
@@ -57,6 +66,14 @@ export class ViewshedTool {
   private levels: Array<ShadowLevel | null> = [null, null, null]
   private profile: ViewshedRadialProfile | null = null
   private spot: Cartesian3 | null = null
+  /** An area target's corners as clicked; null for a point target. */
+  private area: Cartesian3[] | null = null
+  /** `area` in `frame`: left blank by the overlay. */
+  private outline: ViewshedPoint[] | null = null
+  /** The traced points on the target's ground, in `frame`: one at the origin, or an area's samples. */
+  private samples: ViewshedPoint[] = []
+  private readonly drawing: AreaDrawing
+  private wasReady = false
   private targetGroundEllipsoidal = 0
   private targetPoint: Cartesian3 | null = null
   private targetBasePoint: Cartesian3 | null = null
@@ -78,6 +95,7 @@ export class ViewshedTool {
     const scene = widget.scene
     this.compute = new ViewshedCompute(() => scene.requestRender())
     scene.primitives.add(this.compute)
+    this.drawing = new AreaDrawing(widget, TARGET_COLOR)
     this.removePreRender = scene.preRender.addEventListener(() => this.onPreRender())
     this.applyStyleUniforms()
   }
@@ -90,8 +108,13 @@ export class ViewshedTool {
     return appState().viewshed.open
   }
 
-  get picking(): boolean {
+  get picking(): ViewshedPicking {
     return appState().viewshed.picking
+  }
+
+  /** An area target's corners, or null while the target is a point. */
+  get targetArea(): Cartesian3[] | null {
+    return this.area
   }
 
   /** True while an active viewshed has at least one computed mask to drape. */
@@ -113,6 +136,7 @@ export class ViewshedTool {
     this.request++
     this.removePreRender()
     this.removeEntities()
+    this.drawing.clear()
     this.materials.clear()
     if (!this.widget.scene.isDestroyed()) this.widget.scene.primitives.remove(this.compute)
   }
@@ -122,9 +146,49 @@ export class ViewshedTool {
     this.syncMaterial(material)
   }
 
-  setPicking(picking: boolean): void {
-    if (appState().viewshed.picking === picking) return
-    appState().patchViewshed({ picking })
+  /** Waits for map clicks: a target point, or the corners of a target area. Null stops. */
+  setPicking(picking: ViewshedPicking): void {
+    if (this.picking === picking) return
+    if (picking === 'area') this.drawing.start()
+    else this.drawing.clear()
+    appState().patchViewshed({ picking, corners: 0 })
+  }
+
+  /** Adds a corner to the area being drawn; true when the click closed the outline instead. */
+  addCorner(position: Cartesian3, window: Cartesian2): boolean {
+    const result = this.drawing.add(position, window)
+    appState().patchViewshed({ corners: this.drawing.count })
+    return result === 'closed'
+  }
+
+  undoCorner(): void {
+    this.drawing.undo()
+    appState().patchViewshed({ corners: this.drawing.count })
+  }
+
+  moveCorner(position: Cartesian3 | undefined): void {
+    this.drawing.setRubber(position)
+  }
+
+  /** Ends the drawing and opens the analysis for it. With no usable outline yet, drawing goes on. */
+  async finishArea(): Promise<void> {
+    if (this.picking !== 'area') return
+    const corners = this.drawing.positions()
+    if (corners.length < 3) {
+      appState().showToast('Add at least three corners around the area.')
+      return
+    }
+    const { frame, samples } = this.layOutArea(corners)
+    if (samples.length === 0) {
+      appState().showToast('These corners are in a line. Add one to the side.')
+      return
+    }
+    const reach = Math.max(...this.cornersIn(frame, corners).map((p) => Math.hypot(p.x, p.y)))
+    if (reach > VIEWSHED_AREA_MAX_REACH) {
+      appState().showToast(`That area is too large: keep it within ${formatDistance(2 * VIEWSHED_AREA_MAX_REACH, this.units)} across. Undo a corner or start again.`)
+      return
+    }
+    await this.openArea(corners)
   }
 
   setResolution(resolution: number): void {
@@ -150,14 +214,14 @@ export class ViewshedTool {
 
     if (targetOffsetChanged) {
       this.updateTargetMarker()
-      this.compute.setTarget(this.targetHeight, settings.radius)
+      this.compute.setTargets(this.targets(), settings.radius, this.outline)
       this.recomputeStats()
     } else if (viewerOffsetChanged) {
       this.publishStatsOnly()
     }
 
     if (radiusChanged) {
-      this.compute.setTarget(this.targetHeight, settings.radius)
+      this.compute.setTargets(this.targets(), settings.radius, this.outline)
       if (appState().viewshed.status !== 'error') {
         void this.loadLevelsForCurrentSpot()
       }
@@ -166,9 +230,52 @@ export class ViewshedTool {
 
   /** Opens or moves the viewshed analysis to `position`. */
   async open(position: Cartesian3, surface?: Promise<number | undefined>): Promise<void> {
+    const c = Cartographic.fromCartesian(position)
+    this.area = null
+    this.outline = null
+    this.samples = [{ x: 0, y: 0, height: c.height }]
+    await this.openAt(c, new LocalFrame(c.longitude, c.latitude), surface)
+  }
+
+  /** Opens or moves the viewshed analysis to the area inside `corners`. */
+  async openArea(corners: Cartesian3[]): Promise<void> {
+    const { frame, samples } = this.layOutArea(corners)
+    if (samples.length === 0) return
+    this.area = corners
+    this.outline = this.cornersIn(frame, corners)
+    this.samples = samples
+    const height = samples.reduce((sum, p) => sum + p.height, 0) / samples.length
+    await this.openAt(new Cartographic(frame.longitude, frame.latitude, height), frame)
+  }
+
+  /** Spreads sample points over an area and centers a frame on them. */
+  private layOutArea(corners: Cartesian3[]): { frame: LocalFrame; samples: ViewshedPoint[] } {
+    const first = Cartographic.fromCartesian(corners[0])
+    let frame = new LocalFrame(first.longitude, first.latitude)
+    let samples = viewshedAreaSamples(this.cornersIn(frame, corners))
+    if (samples.length > 0) {
+      const x = samples.reduce((sum, p) => sum + p.x, 0) / samples.length
+      const y = samples.reduce((sum, p) => sum + p.y, 0) / samples.length
+      const center = frame.toCartographic(x, y)
+      frame = new LocalFrame(center.longitude, center.latitude)
+      samples = viewshedAreaSamples(this.cornersIn(frame, corners))
+    }
+    return { frame, samples }
+  }
+
+  private cornersIn(frame: LocalFrame, corners: Cartesian3[]): ViewshedPoint[] {
+    return corners.map((p) => {
+      const c = Cartographic.fromCartesian(p)
+      const { x, y } = frame.toLocal(c.longitude, c.latitude)
+      return { x, y, height: c.height }
+    })
+  }
+
+  private async openAt(c: Cartographic, frame: LocalFrame, surface?: Promise<number | undefined>): Promise<void> {
     const id = ++this.request
     const cancelled = () => id !== this.request
-    const c = Cartographic.fromCartesian(position)
+    this.setPicking(null)
+    this.applyStyleUniforms()
     const longitude = toDeg(c.longitude)
     const latitude = toDeg(c.latitude)
     const geoid = geoidUndulation(latitude, longitude)
@@ -188,11 +295,10 @@ export class ViewshedTool {
       this.removeEntities()
       appState().patchViewshed({
         open: true,
-        picking: false,
         status: 'error',
         loaded: 0,
         levels: VIEWSHED_LEVEL_COUNT,
-        target: { longitude, latitude, groundEllipsoidal: c.height, groundMsl: c.height - geoid, geoid },
+        target: { longitude, latitude, groundEllipsoidal: c.height, groundMsl: c.height - geoid, geoid, area: this.areaRange(geoid) },
         stats: null,
         error: 'Viewshed analysis uses Cesium World Terrain: add a Cesium ion access token in Settings.'
       })
@@ -201,19 +307,19 @@ export class ViewshedTool {
       return
     }
 
-    this.frame = new LocalFrame(c.longitude, c.latitude)
+    this.frame = frame
     this.compute.setEarthRadius(this.frame.radius)
     this.compute.setEnabled(true)
+    this.removeEntities()
     this.addEntities()
     this.updateTargetMarker()
 
     appState().patchViewshed({
       open: true,
-      picking: false,
       status: 'loading',
       loaded: 0,
       levels: VIEWSHED_LEVEL_COUNT,
-      target: { longitude, latitude, groundEllipsoidal: c.height, groundMsl: c.height - geoid, geoid },
+      target: { longitude, latitude, groundEllipsoidal: c.height, groundMsl: c.height - geoid, geoid, area: this.areaRange(geoid) },
       stats: null,
       error: null
     })
@@ -223,6 +329,10 @@ export class ViewshedTool {
 
   clear(): void {
     this.request++
+    this.setPicking(null)
+    this.area = null
+    this.outline = null
+    this.samples = []
     this.spot = null
     this.frame = null
     this.levels = [null, null, null]
@@ -252,6 +362,19 @@ export class ViewshedTool {
           ? c.height
           : terrain
         : c.height
+    if (this.area) {
+      return checkAreaVisibility(
+        this.levels,
+        local.x,
+        local.y,
+        footing,
+        this.targets(),
+        this.targetHeight,
+        this.settings.viewerOffset,
+        this.settings.radius,
+        { radius: this.frame.radius }
+      )
+    }
     return checkPointVisibility(
       this.levels,
       local.x,
@@ -268,10 +391,22 @@ export class ViewshedTool {
     return this.targetGroundEllipsoidal + this.settings.targetOffset
   }
 
+  /** The points to trace, at the target's height above ground. */
+  private targets(): ViewshedPoint[] {
+    return this.samples.map((p) => ({ ...p, height: p.height + this.settings.targetOffset }))
+  }
+
+  /** Lowest and highest traced ground of an area target, above sea level. */
+  private areaRange(geoid: number): { lowMsl: number; highMsl: number } | null {
+    if (!this.area) return null
+    const heights = this.samples.map((p) => p.height - geoid)
+    return { lowMsl: Math.min(...heights), highMsl: Math.max(...heights) }
+  }
+
   private applyStyleUniforms(): void {
     const s = this.settings
     const ringStep = s.showRings ? viewshedRingInterval(s.radius, this.units) : 0
-    this.compute.setStyle(s.viewerOffset, s.opacity, ringStep, s.colorMode === 'distance')
+    this.compute.setStyle(s.viewerOffset, s.opacity, ringStep, this.area ? 2 : s.colorMode === 'distance' ? 1 : 0)
   }
 
   private async loadLevelsForCurrentSpot(
@@ -347,26 +482,34 @@ export class ViewshedTool {
         surfaceKnown = true
         if (cancelled()) return
       }
-      const terrain = heightAt(this.levels, 0, 0)?.height ?? level.minHeight
+      if (this.area) {
+        this.samples = this.samples.map((p) => ({ ...p, height: heightAt(this.levels, p.x, p.y)?.height ?? p.height }))
+      }
+      const terrain = this.area
+        ? this.samples.reduce((sum, p) => sum + p.height, 0) / this.samples.length
+        : (heightAt(this.levels, 0, 0)?.height ?? level.minHeight)
       const footing =
         surfaceHeight !== undefined && surfaceHeight > terrain && surfaceHeight - terrain < MAX_SURFACE_ABOVE_GROUND
           ? surfaceHeight
           : terrain
       this.targetGroundEllipsoidal = footing
+      if (!this.area) this.samples = [{ x: 0, y: 0, height: footing }]
       this.spot = Cartesian3.fromRadians(c.longitude, c.latitude, footing)
       this.updateTargetMarker()
-      this.compute.setTarget(this.targetHeight, radius)
+      this.compute.setTargets(this.targets(), radius, this.outline)
       this.compute.setLevel(k, level)
-      this.recomputeStats()
+      // An area's coverage takes ~0.1 s to add up: only once, on the finest terrain.
+      if (!this.area) this.recomputeStats()
       appState().patchViewshed({
         loaded: this.levels.filter(Boolean).length,
-        target: { longitude, latitude, groundEllipsoidal: footing, groundMsl: footing - geoid, geoid }
+        target: { longitude, latitude, groundEllipsoidal: footing, groundMsl: footing - geoid, geoid, area: this.areaRange(geoid) }
       })
       this.onVisibilityChange()
       this.widget.scene.requestRender()
     }
 
     if (cancelled()) return
+    if (this.area) this.recomputeStats()
     appState().patchViewshed({ status: 'ready', loaded: this.levels.filter(Boolean).length })
     this.onVisibilityChange()
     this.widget.scene.requestRender()
@@ -374,9 +517,10 @@ export class ViewshedTool {
 
   private recomputeStats(): void {
     if (!this.frame || !this.levels.some(Boolean)) return
-    this.profile = computeViewshedProfile(this.levels, this.targetHeight, this.settings.radius, {
-      radius: this.frame.radius
-    })
+    const opts = { radius: this.frame.radius }
+    this.profile = this.area
+      ? computeAreaViewshedProfile(this.levels, this.targets(), this.settings.radius, { ...opts, outline: this.outline ?? undefined })
+      : computeViewshedProfile(this.levels, this.targetHeight, this.settings.radius, opts)
     this.publishStatsOnly()
   }
 
@@ -399,8 +543,11 @@ export class ViewshedTool {
   }
 
   private addEntities(): void {
-    if (this.entities.length > 0) return
     const entities = this.widget.entities
+    if (this.area) {
+      this.entities.push(entities.add(outlineEntity([...this.area, this.area[0]], TARGET_COLOR)))
+      return
+    }
     this.entities.push(
       entities.add({
         position: new CallbackProperty(() => this.targetPoint ?? this.targetBasePoint ?? undefined, false) as unknown as Cartesian3,
@@ -433,6 +580,12 @@ export class ViewshedTool {
   }
 
   private onPreRender(): void {
+    // An area's first mask is done some frames after its terrain has loaded.
+    const ready = this.ready
+    if (ready !== this.wasReady) {
+      this.wasReady = ready
+      this.onVisibilityChange()
+    }
     const b = this.compute.binding
     if (this.frame) Matrix4.multiply(this.frame.fixedToEnu, this.widget.scene.camera.inverseViewMatrix, b.eyeToLocal)
     b.exaggeration.x = this.widget.scene.verticalExaggeration

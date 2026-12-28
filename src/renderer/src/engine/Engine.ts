@@ -41,7 +41,7 @@ import { fitFrame, FRAME_INSET, lensView } from '../lib/lens'
 import { formatDistance } from '../lib/units'
 import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
-import { appState, useAppStore, type AppState } from '../store/appStore'
+import { appState, useAppStore, type AppState, type ViewshedPicking } from '../store/appStore'
 import { AlignmentTool } from './AlignmentTool'
 import { CameraController, EYE_LEVEL_MAX_AGL } from './CameraController'
 import { GlobeMaterial } from './GlobeMaterial'
@@ -499,7 +499,10 @@ export class Engine {
           const h = appState().horizon
           if (ready && h.open && h.status === 'error' && this.horizon.spot) void this.horizon.open(this.horizon.spot)
           const v = appState().viewshed
-          if (ready && v.open && v.status === 'error' && this.viewshed.targetSpot) void this.openViewshed(this.viewshed.targetSpot)
+          if (ready && v.open && v.status === 'error' && this.viewshed.targetSpot) {
+            if (this.viewshed.targetArea) void this.viewshed.openArea(this.viewshed.targetArea)
+            else void this.openViewshed(this.viewshed.targetSpot)
+          }
         }
       )
     )
@@ -627,6 +630,7 @@ export class Engine {
     }
     h.setInputAction(() => {
       if (this.profile.drawing) this.profile.finish()
+      else if (this.viewshed.picking === 'area') void this.finishViewshedArea()
     }, ScreenSpaceEventType.RIGHT_CLICK)
     this.scene.canvas.addEventListener('mouseleave', () => this.readouts.onMouseLeave())
   }
@@ -643,6 +647,11 @@ export class Engine {
       if (!hit) return
       if (this.alignment.pickMode === 'camera') void this.alignment.setCamera(hit)
       else void this.alignment.setSubject(hit)
+      return
+    }
+    if (this.viewshed.picking === 'area') {
+      const hit = pickSurface(this.scene, position.x, position.y)
+      if (hit && this.viewshed.addCorner(hit, position)) void this.finishViewshedArea()
       return
     }
     // Wait to see whether this is the first half of a double-click.
@@ -683,18 +692,26 @@ export class Engine {
       this.profile.finish()
       return
     }
+    if (this.viewshed.picking === 'area') {
+      void this.finishViewshedArea()
+      return
+    }
     this.camera.flyToPoint(position)
   }
 
   private onMouseMove(position: Cartesian2): void {
     this.readouts.onMouseMove(position)
-    if (!this.profile.drawing && !this.profile.hasProfile) return
+    if (!this.profile.drawing && !this.profile.hasProfile && this.viewshed.picking !== 'area') return
     this.pendingMove = Cartesian2.clone(position)
     if (this.moveRaf !== null) return
     this.moveRaf = requestAnimationFrame(() => {
       this.moveRaf = null
       const p = this.pendingMove
       if (!p) return
+      if (this.viewshed.picking === 'area' && !this.profile.drawing) {
+        this.viewshed.moveCorner(pickSurface(this.scene, p.x, p.y))
+        return
+      }
       const picked = this.profile.drawing ? pickSurface(this.scene, p.x, p.y) : undefined
       this.profile.onMouseMove(p, picked)
     })
@@ -1213,7 +1230,7 @@ export class Engine {
   }
 
   startProfile(): void {
-    this.viewshed.setPicking(false)
+    this.viewshed.setPicking(null)
     this.inspector.clear()
     this.profile.start()
     appState().set({ sheetFront: 'profile' })
@@ -1231,6 +1248,22 @@ export class Engine {
     const c = Cartographic.fromCartesian(spot)
     const tiles = tilesetReady && this.scene.verticalExaggeration === 1
     await this.viewshed.open(spot, tiles ? this.preciseGround(toDeg(c.longitude), toDeg(c.latitude)) : undefined)
+    this.refreshInspectViewshed()
+  }
+
+  /** Starts clicking a viewshed target on the map (a point or an area's corners); null stops. */
+  pickViewshedTarget(picking: ViewshedPicking): void {
+    if (picking) {
+      if (this.profile.drawing) this.profile.cancelOrFinish()
+      if (this.alignment.pickMode !== null) this.alignment.setPickMode(null)
+      if (picking === 'area') this.inspector.clear()
+    }
+    this.viewshed.setPicking(picking)
+  }
+
+  /** Opens the viewshed for the area just outlined (unless the outline isn't usable yet). */
+  async finishViewshedArea(): Promise<void> {
+    await this.viewshed.finishArea()
     this.refreshInspectViewshed()
   }
 

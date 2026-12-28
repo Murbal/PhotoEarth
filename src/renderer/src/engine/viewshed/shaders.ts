@@ -1,4 +1,4 @@
-import { DIST_STEP, REFRACTION_K, TOP_STEP } from '../../lib/terrainShadow'
+import { REFRACTION_K, TOP_STEP } from '../../lib/terrainShadow'
 import {
   VIEWSHED_BLEND_TEXELS,
   VIEWSHED_HEIGHT_CAP,
@@ -14,10 +14,13 @@ import {
 const f = (v: number): string => (Number.isInteger(v) ? `${v}.0` : String(v))
 
 /**
- * Computes the viewshed visibility top `zMin` of every cell of one level (`u_target`),
- * marching from the target at (0, 0) outward through the nested height grids.
- * Mirrors `viewshedTop()` in lib/viewshed.ts exactly.
- * Output: RGBA8 = (zMin hi, zMin lo, occluderDist hi, occluderDist lo).
+ * Computes the viewshed visibility top `zMin` of every cell of one level (`u_target`) for one
+ * target point, marching from it outward through the nested height grids. Mirrors
+ * `viewshedTop()` in lib/viewshed.ts exactly. An area target runs one pass per sample point,
+ * each merged with the ones before it (`u_previous`): the lowest `zMin`, and the share of the
+ * samples seen from the cell's own ground. The last one leaves the area itself blank: the
+ * overlay is for places to look from.
+ * Output: RGBA8 = (zMin hi, zMin lo, share hi, share lo).
  */
 export const VIEWSHED_COMPUTE_FS = /* glsl */ `
 uniform highp sampler2D u_h0;
@@ -29,10 +32,28 @@ uniform vec4 u_lv1;
 uniform vec4 u_lv2;
 // Level being computed: (minX, minY, cell, index).
 uniform vec4 u_target;
-// (0, 0, targetEllipsoidalHeight, maxRadius)
+// Target point: (x, y, ellipsoidalHeight, maxRadius)
 uniform vec4 u_observer;
 // (1 / earthRadius, maxHeight, encodingBase, nearLimit)
 uniform vec4 u_params;
+// The target points already traced, in the output's encoding.
+uniform highp sampler2D u_previous;
+// (this point's part of the target, 1 = first point (ignore u_previous), viewerOffset,
+//  corners in u_outline to leave blank inside of, 0 = none)
+uniform vec4 u_sample;
+// Corners of an area target's outline, one (x, y) per texel.
+uniform highp sampler2D u_outline;
+
+bool pe_vs_inOutline(vec2 p, int corners) {
+  bool odd = false;
+  vec2 b = texelFetch(u_outline, ivec2(corners - 1, 0), 0).rg;
+  for (int i = 0; i < corners; i++) {
+    vec2 a = texelFetch(u_outline, ivec2(i, 0), 0).rg;
+    if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) odd = !odd;
+    b = a;
+  }
+  return odd;
+}
 
 bool pe_vs_inside(vec4 lv, vec2 p) {
   if (lv.w < 0.5) return false;
@@ -60,7 +81,8 @@ float pe_vs_fetch(highp sampler2D t, vec4 lv, vec2 p) {
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 P = u_target.xy + (vec2(ij) + 0.5) * u_target.z;
-  float dist = length(P);
+  vec2 O = u_observer.xy;
+  float dist = length(P - O);
   float zT = u_observer.z;
   float radius = u_observer.w;
   float invR = u_params.x;
@@ -69,20 +91,18 @@ void main() {
   float nearLimit = u_params.w;
 
   float zMin = -1.0e30;
-  float bestOccD = 0.0;
 
-  if (dist > nearLimit && dist <= radius + 2.0 * u_target.z) {
-    vec2 dir = P / dist;
+  if (dist > nearLimit && length(P) <= radius + 2.0 * u_target.z) {
+    vec2 dir = (P - O) / dist;
     float c = (1.0 - ${f(REFRACTION_K)}) * 0.5 * invR;
     float sEnd = dist - 0.5 * u_target.z;
     float sStar = maxH < zT ? sqrt((zT - maxH) / c) : 0.0;
     float maxCap = maxH + ${f(VIEWSHED_HEIGHT_CAP)};
     float bestSlope = -1.0e30;
-    float bestS = 0.0;
     float s = nearLimit;
     for (int i = 0; i < ${VIEWSHED_MAX_STEPS}; i++) {
       if (s >= sEnd) break;
-      vec2 Q = dir * s;
+      vec2 Q = O + dir * s;
       float h;
       float cell;
       if (pe_vs_inside(u_lv0, Q)) { h = pe_vs_fetch(u_h0, u_lv0, Q); cell = u_lv0.z; }
@@ -90,24 +110,31 @@ void main() {
       else if (pe_vs_inside(u_lv2, Q)) { h = pe_vs_fetch(u_h2, u_lv2, Q); cell = u_lv2.z; }
       else break;
       float slope = (h - zT) / s - s * c;
-      if (slope > bestSlope) {
-        bestSlope = slope;
-        bestS = s;
-      }
+      bestSlope = max(bestSlope, slope);
       if (s > sStar && (maxH - zT) / s - s * c < bestSlope) break;
       if (zT + dist * bestSlope + dist * dist * c > maxCap) break;
       s += max(cell * ${f(VIEWSHED_STEP_CELL)}, s * ${f(VIEWSHED_STEP_GROWTH)});
     }
-    if (bestSlope > -1.0e29) {
-      zMin = min(maxCap, zT + dist * bestSlope + dist * dist * c);
-      bestOccD = max(0.0, dist - bestS);
-    }
+    if (bestSlope > -1.0e29) zMin = min(maxCap, zT + dist * bestSlope + dist * dist * c);
   }
+  float ground = u_target.w < 0.5 ? texelFetch(u_h0, ij, 0).r : u_target.w < 1.5 ? texelFetch(u_h1, ij, 0).r : texelFetch(u_h2, ij, 0).r;
+  float soft = ${f(VIEWSHED_SOFT_MIN)} + ${f(VIEWSHED_SOFT_PER_CELL)} * u_target.z;
+  float bias = ${f(VIEWSHED_RECEIVER_BIAS)} + ${f(VIEWSHED_RECEIVER_BIAS_PER_CELL)} * u_target.z;
+  float seen = smoothstep(zMin - soft, zMin + soft, ground + u_sample.z + bias);
   float t = clamp(floor((zMin - base) / ${f(TOP_STEP)} + 0.5), 0.0, 65535.0);
-  float dd = clamp(floor(bestOccD / ${f(DIST_STEP)} + 0.5), 0.0, 65535.0);
+  float share = floor(seen * u_sample.x * 65535.0 + 0.5);
+  if (u_sample.y < 0.5) {
+    vec4 p = floor(texelFetch(u_previous, ij, 0) * 255.0 + 0.5);
+    t = min(t, p.r * 256.0 + p.g);
+    share = min(65535.0, share + p.b * 256.0 + p.a);
+  }
+  if (u_sample.w > 0.5 && pe_vs_inOutline(P, int(u_sample.w))) {
+    t = 65535.0;
+    share = 0.0;
+  }
   float th = floor(t / 256.0);
-  float dh = floor(dd / 256.0);
-  out_FragColor = vec4(th, t - th * 256.0, dh, dd - dh * 256.0) / 255.0;
+  float sh = floor(share / 256.0);
+  out_FragColor = vec4(th, t - th * 256.0, sh, share - sh * 256.0) / 255.0;
 }
 `
 
@@ -116,22 +143,23 @@ void main() {
  * Expects these uniforms declared by the host:
  *   u_vsMask0..2 (sampler2D), u_vsRect0..2 (vec4: minX, minY, cell, n),
  *   u_vsEyeToLocal (mat4), u_vsParams (vec4: base height, enabled, viewerOffset, 1 / radius),
- *   u_vsStyle (vec4: analysis radius, opacity, ringStep, colorMode),
+ *   u_vsStyle (vec4: analysis radius, opacity, ringStep, colorMode: 0 solid, 1 distance, 2 share),
  *   u_vsExaggeration (vec2: factor, relative height).
  */
 export const VIEWSHED_RECEIVER_GLSL = /* glsl */ `
 vec2 pe_vs_decode(sampler2D t, ivec2 p) {
   vec4 c = floor(texelFetch(t, p, 0) * 255.0 + 0.5);
-  return vec2(u_vsParams.x + (c.r * 256.0 + c.g) * ${f(TOP_STEP)}, (c.b * 256.0 + c.a) * ${f(DIST_STEP)});
+  return vec2(u_vsParams.x + (c.r * 256.0 + c.g) * ${f(TOP_STEP)}, (c.b * 256.0 + c.a) / 65535.0);
 }
 
-// Visibility (0..1) from one level; edge = distance to border in texels (< 0: outside).
-float pe_vs_levelVisibility(sampler2D t, vec4 r, vec2 xy, float hViewer, out float edge) {
+// From one level: visibility (0..1), and visibility times the share of the target in view, so
+// both blend linearly. edge = distance to border in texels (< 0: outside).
+vec2 pe_vs_levelVisibility(sampler2D t, vec4 r, vec2 xy, float hViewer, out float edge) {
   vec2 g = (xy - r.xy) / r.z - 0.5;
   edge = min(min(g.x, g.y), min(r.w - 1.0 - g.x, r.w - 1.0 - g.y));
   if (r.w < 0.5 || edge < 0.0) {
     edge = -1.0;
-    return 0.0;
+    return vec2(0.0);
   }
   vec2 i0 = floor(g);
   vec2 w = g - i0;
@@ -143,27 +171,27 @@ float pe_vs_levelVisibility(sampler2D t, vec4 r, vec2 xy, float hViewer, out flo
   vec2 s10 = pe_vs_decode(t, min(a + ivec2(1, 0), hi));
   vec2 s01 = pe_vs_decode(t, min(a + ivec2(0, 1), hi));
   vec2 s11 = pe_vs_decode(t, min(a + ivec2(1, 1), hi));
-  float v00 = smoothstep(s00.x - soft, s00.x + soft, h);
-  float v10 = smoothstep(s10.x - soft, s10.x + soft, h);
-  float v01 = smoothstep(s01.x - soft, s01.x + soft, h);
-  float v11 = smoothstep(s11.x - soft, s11.x + soft, h);
+  vec2 v00 = vec2(1.0, s00.y) * smoothstep(s00.x - soft, s00.x + soft, h);
+  vec2 v10 = vec2(1.0, s10.y) * smoothstep(s10.x - soft, s10.x + soft, h);
+  vec2 v01 = vec2(1.0, s01.y) * smoothstep(s01.x - soft, s01.x + soft, h);
+  vec2 v11 = vec2(1.0, s11.y) * smoothstep(s11.x - soft, s11.x + soft, h);
   return mix(mix(v00, v10, w.x), mix(v01, v11, w.x), w.y);
 }
 
-float pe_vs_visibility(vec2 xy, float hViewer) {
+vec2 pe_vs_visibility(vec2 xy, float hViewer) {
   float e0;
-  float v0 = pe_vs_levelVisibility(u_vsMask0, u_vsRect0, xy, hViewer, e0);
+  vec2 v0 = pe_vs_levelVisibility(u_vsMask0, u_vsRect0, xy, hViewer, e0);
   float w0 = clamp(e0 / ${f(VIEWSHED_BLEND_TEXELS)}, 0.0, 1.0);
   if (w0 >= 1.0) return v0;
   float e1;
-  float v1 = pe_vs_levelVisibility(u_vsMask1, u_vsRect1, xy, hViewer, e1);
+  vec2 v1 = pe_vs_levelVisibility(u_vsMask1, u_vsRect1, xy, hViewer, e1);
   float w1 = clamp(e1 / ${f(VIEWSHED_BLEND_TEXELS)}, 0.0, 1.0);
-  float rest = v1;
+  vec2 rest = v1;
   if (w1 < 1.0) {
     float e2;
-    float v2 = pe_vs_levelVisibility(u_vsMask2, u_vsRect2, xy, hViewer, e2);
+    vec2 v2 = pe_vs_levelVisibility(u_vsMask2, u_vsRect2, xy, hViewer, e2);
     float w2 = clamp(e2 / ${f(VIEWSHED_BLEND_TEXELS)}, 0.0, 1.0);
-    rest = mix(mix(0.0, v2, w2), v1, w1);
+    rest = mix(v2 * w2, v1, w1);
   }
   return mix(rest, v0, w0);
 }
@@ -192,14 +220,17 @@ vec4 pe_viewshedOverlay(vec3 positionEC) {
   if (dist > radius + fwDist * 3.0 * px) return vec4(0.0);
 
   float h = (hRender - u_vsExaggeration.y) / max(u_vsExaggeration.x, 0.001) + u_vsExaggeration.y;
-  float vis = dist <= radius ? pe_vs_visibility(xy, h + u_vsParams.z) : 0.0;
+  vec2 seen = dist <= radius ? pe_vs_visibility(xy, h + u_vsParams.z) : vec2(0.0);
+  float vis = seen.x;
   float inside = 1.0 - smoothstep(radius - fwDist * px, radius + fwDist * px, dist);
   vis *= inside;
 
   vec3 color = vec3(0.0);
   float alpha = 0.0;
   if (vis > 0.001 && u_vsStyle.y > 0.0) {
-    color = pe_vs_color(clamp(dist / max(radius, 1.0), 0.0, 1.0), u_vsStyle.w);
+    // An area target is tinted by how much of it is in view: the ramp's near end is all of it.
+    float frac = u_vsStyle.w > 1.5 ? 1.0 - seen.y / seen.x : dist / max(radius, 1.0);
+    color = pe_vs_color(clamp(frac, 0.0, 1.0), u_vsStyle.w);
     alpha = vis * u_vsStyle.y;
   }
 

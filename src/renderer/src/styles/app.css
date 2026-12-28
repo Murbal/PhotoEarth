@@ -515,6 +515,12 @@ input[type='checkbox']:disabled {
   text-decoration: underline;
 }
 
+.link-btn:disabled {
+  color: var(--text-faint);
+  text-decoration: none;
+  cursor: default;
+}
+
 .time-link {
   padding: 0;
   border: 0;
@@ -2311,6 +2317,10 @@ input[type='checkbox']:disabled {
   height: 8px;
   border-radius: 4px;
   background: linear-gradient(90deg, #1ae0b8 0%, #61e05c 45%, #f5b83d 100%);
+}
+
+.vs-legend-bar.share {
+  transform: scaleX(-1);
 }
 
 .vs-swatch {

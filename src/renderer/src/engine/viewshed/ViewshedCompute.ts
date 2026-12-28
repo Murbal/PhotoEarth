@@ -26,7 +26,7 @@ import {
   MAX_RESOLUTION,
   type ShadowLevel
 } from '../../lib/terrainShadow'
-import { VIEWSHED_LEVEL_COUNT, viewshedNearLimit } from '../../lib/viewshed'
+import { VIEWSHED_LEVEL_COUNT, viewshedNearLimit, type ViewshedPoint } from '../../lib/viewshed'
 import { COMPUTE_VS } from '../shadows/shaders'
 import { VIEWSHED_COMPUTE_FS } from './shaders'
 
@@ -37,7 +37,7 @@ export interface ViewshedBinding {
   rects: Cartesian4[]
   /** (encoding base height, enabled, viewerOffset, 1 / earthRadius) */
   params: Cartesian4
-  /** (analysis radius, opacity, ringStep (0 = off), colorMode (0 = solid, 1 = distance)) */
+  /** (analysis radius, opacity, ringStep (0 = off), colorMode (0 = solid, 1 = distance, 2 = share of an area target)) */
   style: Cartesian4
   /** Eye coordinates -> viewshed local frame, refreshed every frame from the camera. */
   eyeToLocal: Matrix4
@@ -49,7 +49,7 @@ interface LevelState {
   level: ShadowLevel | null
   heights: Texture | undefined
   uploadPending: boolean
-  /** True when the computed mask matches the current heights, targetHeight, and maxRadius. */
+  /** True when the computed mask matches the current heights, targets, and maxRadius. */
   maskCurrent: boolean
   /** True when the mask reflects this level's current data (otherwise rect stays inactive). */
   maskForData: boolean
@@ -61,8 +61,12 @@ const INACTIVE = (): Cartesian4 => new Cartesian4(0, 0, 1, 0)
 
 /**
  * Runs the viewshed ray-march inside Cesium's compute pass, computing per-cell minimum visible
- * height (`zMin`) directly on the GPU with zero CPU readbacks. Only runs when heights, target
- * height, or analysis radius change — completely idle in `requestRenderMode` otherwise.
+ * height (`zMin`) directly on the GPU with zero CPU readbacks. Only runs when heights, targets,
+ * or analysis radius change — completely idle in `requestRenderMode` otherwise.
+ *
+ * Each frame traces one target point for one level. An area target has several: they accumulate
+ * in a pair of scratch textures, and only the last one writes the level's mask, so the overlay
+ * never shows a half-traced area.
  */
 export class ViewshedCompute {
   readonly binding: ViewshedBinding = {
@@ -87,7 +91,15 @@ export class ViewshedCompute {
   }))
   private enabled = false
   private earthRadius = 6371000
-  private targetHeight = 0
+  private targets: readonly ViewshedPoint[] = [{ x: 0, y: 0, height: 0 }]
+  /** Corners of an area target, whose inside stays blank; null for a point. */
+  private outline: readonly ViewshedPoint[] | null = null
+  private outlineTexture: Texture | undefined
+  /** The level being traced and the next target point for it. */
+  private job: { level: number; next: number } | null = null
+  /** Holds the points traced so far for `job`, read and written alternately. Area targets only. */
+  private scratch: Array<{ texture: Texture; framebuffer: Framebuffer }> = []
+  private previous: Texture | undefined
   private maxRadius = 15000
   private base = 0
   private maxHeight = 0
@@ -96,6 +108,7 @@ export class ViewshedCompute {
   private readonly target = new Cartesian4()
   private readonly observer = new Cartesian4()
   private readonly computeParams = new Cartesian4()
+  private readonly sample = new Cartesian4()
   private readonly computeCommands: Array<{ pass: number; execute: () => void }> = []
 
   constructor(private readonly requestRender: () => void) {}
@@ -117,19 +130,32 @@ export class ViewshedCompute {
     this.invalidate()
   }
 
-  setTarget(targetHeight: number, maxRadius: number): void {
-    const changed = targetHeight !== this.targetHeight || maxRadius !== this.maxRadius
-    this.targetHeight = targetHeight
+  /** The points to trace (heights include the target's offset): one, or samples of the area in `outline`. */
+  setTargets(targets: readonly ViewshedPoint[], maxRadius: number, outline: readonly ViewshedPoint[] | null): void {
+    if (outline !== this.outline) {
+      this.outline = outline
+      this.outlineTexture?.destroy()
+      this.outlineTexture = undefined
+      this.invalidate()
+    }
+    const changed =
+      maxRadius !== this.maxRadius ||
+      targets.length !== this.targets.length ||
+      targets.some((t, i) => t.x !== this.targets[i].x || t.y !== this.targets[i].y || t.height !== this.targets[i].height)
+    this.targets = targets
     this.maxRadius = maxRadius
     this.binding.style.x = maxRadius
     if (changed) this.invalidate()
   }
 
-  setStyle(viewerOffset: number, opacity: number, ringStep: number, distanceTint: boolean): void {
+  setStyle(viewerOffset: number, opacity: number, ringStep: number, colorMode: 0 | 1 | 2): void {
+    const viewerChanged = viewerOffset !== this.binding.params.z
     this.binding.params.z = viewerOffset
     this.binding.style.y = opacity
     this.binding.style.z = ringStep
-    this.binding.style.w = distanceTint ? 1 : 0
+    this.binding.style.w = colorMode
+    // The share of an area in view is counted for the viewer's height; zMin doesn't depend on it.
+    if (viewerChanged && this.targets.length > 1) this.invalidate()
     this.requestRender()
   }
 
@@ -167,6 +193,7 @@ export class ViewshedCompute {
 
   private invalidate(): void {
     for (const s of this.levels) s.maskCurrent = false
+    this.job = null
     this.requestRender()
   }
 
@@ -186,6 +213,7 @@ export class ViewshedCompute {
   }
 
   private pickLevel(): number {
+    if (this.job) return this.job.level
     // Levels without a mask for their current data go first (coarse-to-fine arrival order).
     for (let i = VIEWSHED_LEVEL_COUNT - 1; i >= 0; i--) {
       const s = this.levels[i]
@@ -198,23 +226,43 @@ export class ViewshedCompute {
     return -1
   }
 
+  private createMask(context: CesiumContext): { texture: Texture; framebuffer: Framebuffer } {
+    const texture = new Texture({
+      context,
+      width: MAX_RESOLUTION,
+      height: MAX_RESOLUTION,
+      pixelFormat: PixelFormat.RGBA,
+      pixelDatatype: PixelDatatype.UNSIGNED_BYTE,
+      sampler: new Sampler({
+        minificationFilter: TextureMinificationFilter.NEAREST,
+        magnificationFilter: TextureMagnificationFilter.NEAREST
+      })
+    })
+    return { texture, framebuffer: new Framebuffer({ context, colorTextures: [texture], destroyAttachments: false }) }
+  }
+
+  private createOutline(context: CesiumContext, outline: readonly ViewshedPoint[]): Texture {
+    return new Texture({
+      context,
+      width: outline.length,
+      height: 1,
+      pixelFormat: PixelFormat.RG,
+      pixelDatatype: PixelDatatype.FLOAT,
+      source: { arrayBufferView: new Float32Array(outline.flatMap((p) => [p.x, p.y])), width: outline.length, height: 1 },
+      flipY: false,
+      sampler: new Sampler({
+        minificationFilter: TextureMinificationFilter.NEAREST,
+        magnificationFilter: TextureMagnificationFilter.NEAREST
+      })
+    })
+  }
+
   private initialize(context: CesiumContext): void {
     this.context = context
-    const nearest = new Sampler({
-      minificationFilter: TextureMinificationFilter.NEAREST,
-      magnificationFilter: TextureMagnificationFilter.NEAREST
-    })
     for (let i = 0; i < VIEWSHED_LEVEL_COUNT; i++) {
-      const mask = new Texture({
-        context,
-        width: MAX_RESOLUTION,
-        height: MAX_RESOLUTION,
-        pixelFormat: PixelFormat.RGBA,
-        pixelDatatype: PixelDatatype.UNSIGNED_BYTE,
-        sampler: nearest
-      })
-      this.binding.masks[i] = mask
-      this.levels[i].framebuffer = new Framebuffer({ context, colorTextures: [mask], destroyAttachments: false })
+      const { texture, framebuffer } = this.createMask(context)
+      this.binding.masks[i] = texture
+      this.levels[i].framebuffer = framebuffer
     }
     this.program = ShaderProgram.fromCache({
       context,
@@ -266,7 +314,6 @@ export class ViewshedCompute {
         vertexArray: context.getViewportQuadVertexArray(),
         primitiveType: PrimitiveType.TRIANGLES,
         shaderProgram: this.program,
-        framebuffer: s.framebuffer,
         owner: this,
         uniformMap: {
           u_h0: () => this.levels[0].heights ?? fallback,
@@ -277,7 +324,10 @@ export class ViewshedCompute {
           u_lv2: () => this.lv[2],
           u_target: () => this.target,
           u_observer: () => this.observer,
-          u_params: () => this.computeParams
+          u_params: () => this.computeParams,
+          u_previous: () => this.previous ?? fallback,
+          u_sample: () => this.sample,
+          u_outline: () => this.outlineTexture ?? fallback
         }
       })
     }
@@ -286,9 +336,18 @@ export class ViewshedCompute {
     const cell = levelCell(l)
     const minX = levelMinX(l)
     const minY = levelMinY(l)
-    const targetHeight = this.targetHeight
     const maxRadius = this.maxRadius
-    const nearLimit = viewshedNearLimit(this.levels.map((x) => x.level))
+    const count = this.targets.length
+    const step = this.job?.next ?? 0
+    const target = this.targets[step]
+    const last = step === count - 1
+    if (count > 1 && this.scratch.length === 0) this.scratch = [this.createMask(context), this.createMask(context)]
+    const previous = step > 0 ? this.scratch[(step - 1) % 2].texture : undefined
+    const framebuffer = last ? s.framebuffer : this.scratch[step % 2].framebuffer
+    const viewerOffset = this.binding.params.z
+    const corners = last && this.outline ? this.outline.length : 0
+    if (corners > 0) this.outlineTexture ??= this.createOutline(context, this.outline!)
+    const nearLimit = viewshedNearLimit(this.levels.map((x) => x.level), target.x, target.y)
     const params = [1 / this.earthRadius, this.maxHeight, this.base, nearLimit] as const
 
     this.computeCommands[index] = {
@@ -296,15 +355,22 @@ export class ViewshedCompute {
       execute: () => {
         for (let i = 0; i < VIEWSHED_LEVEL_COUNT; i++) this.heightsRect(i, this.lv[i])
         Cartesian4.fromElements(minX, minY, cell, index, this.target)
-        Cartesian4.fromElements(0, 0, targetHeight, maxRadius, this.observer)
+        Cartesian4.fromElements(target.x, target.y, target.height, maxRadius, this.observer)
         Cartesian4.fromElements(params[0], params[1], params[2], params[3], this.computeParams)
+        Cartesian4.fromElements(1 / count, step === 0 ? 1 : 0, viewerOffset, corners, this.sample)
+        this.previous = previous
+        command.framebuffer = framebuffer
         command.execute(context)
       }
     }
     frameState.commandList.push(this.computeCommands[index])
+    this.job = last ? null : { level: index, next: step + 1 }
+    if (!last) return
     s.maskCurrent = true
     s.maskForData = true
     Cartesian4.fromElements(minX, minY, cell, l.n, this.binding.rects[index])
+    // One more frame, for the globe to pick up a first mask.
+    this.requestRender()
   }
 
   isDestroyed(): boolean {
@@ -316,6 +382,11 @@ export class ViewshedCompute {
     for (const s of this.levels) {
       s.heights?.destroy()
       if (s.framebuffer && !s.framebuffer.isDestroyed()) s.framebuffer.destroy()
+    }
+    this.outlineTexture?.destroy()
+    for (const x of this.scratch) {
+      x.framebuffer.destroy()
+      x.texture.destroy()
     }
     for (const m of this.binding.masks) if (m && !m.isDestroyed()) m.destroy()
     if (this.program && !this.program.isDestroyed()) this.program.destroy()

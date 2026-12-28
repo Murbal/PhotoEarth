@@ -3,7 +3,7 @@ import { formatLatLon } from '@shared/coords'
 import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { formatClock, formatDuration, formatShortDate, utcToZoned } from '../lib/time'
 import { formatElevation, formatPointForClipboard } from '../lib/units'
-import { appState, useAppStore, type SpotSunInfo } from '../store/appStore'
+import { appState, useAppStore, type SpotSunInfo, type ViewshedPicking } from '../store/appStore'
 import { Icon } from './Icon'
 import { SkyReadout, skySummary } from './LightPollution'
 import { ViewshedReadout } from './ViewshedPanel'
@@ -19,6 +19,7 @@ export function StatusChips() {
   const horizonOpen = useAppStore((s) => s.horizon.open)
   const alignPick = useAppStore((s) => (s.alignment.open ? s.alignment.pickMode : null))
   const viewshedPicking = useAppStore((s) => s.viewshed.picking)
+  const viewshedCorners = useAppStore((s) => s.viewshed.corners)
   return (
     <div className="chip-row">
       {exaggeration !== 1 && (
@@ -62,13 +63,22 @@ export function StatusChips() {
       )}
       {viewshedPicking && !profileDrawing && !alignPick && (
         <span className="panel chip" role="status">
-          <Icon name="viewshed" size={14} /> Visible area: {isTouchOnly ? 'tap' : 'click'} a peak or landmark{isTouchOnly ? '' : ' · Esc cancels'}
+          <Icon name="viewshed" size={14} /> Visible area: {viewshedHint(viewshedPicking, viewshedCorners)}
+          {viewshedPicking === 'area' && viewshedCorners > 0 && (
+            <>
+              <button className="link-btn" title="Remove the last corner (Backspace)" onClick={() => getEngine()?.viewshed.undoCorner()}>
+                Undo
+              </button>
+              <button className="link-btn" disabled={viewshedCorners < 3} title="Use this area (Enter)" onClick={() => void getEngine()?.finishViewshedArea()}>
+                Done
+              </button>
+            </>
+          )}
           <button
             className="icon-btn small"
-           
             aria-label="Cancel"
             title="Cancel (Esc)"
-            onClick={() => getEngine()?.viewshed.setPicking(false)}
+            onClick={() => getEngine()?.pickViewshedTarget(null)}
           >
             <Icon name="close" size={12} />
           </button>
@@ -77,6 +87,14 @@ export function StatusChips() {
       <DestinationChip />
     </div>
   )
+}
+
+function viewshedHint(picking: ViewshedPicking, corners: number): string {
+  const click = isTouchOnly ? 'tap' : 'click'
+  if (picking === 'point') return `${click} a peak or landmark${isTouchOnly ? '' : ' · Esc cancels'}`
+  if (corners === 0) return `${click} the corners of a mountain face or other area${isTouchOnly ? '' : ' · Esc cancels'}`
+  if (corners < 3) return `${click} the next corner`
+  return `${click} more corners, or ${isTouchOnly ? 'double-tap' : 'double-click'} to finish`
 }
 
 /** Names where the last search landed, matching the pin on the map. */

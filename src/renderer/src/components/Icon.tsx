@@ -135,6 +135,17 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="17.5" cy="5.5" r="2" />
     </>
   ),
+  /** An outline with corners: an area drawn on the map. */
+  area: (
+    <>
+      <path d="M5 9 13 4.5 19.5 11 16 19 7 18z" />
+      <circle cx="5" cy="9" r="1.6" fill="currentColor" />
+      <circle cx="13" cy="4.5" r="1.6" fill="currentColor" />
+      <circle cx="19.5" cy="11" r="1.6" fill="currentColor" />
+      <circle cx="16" cy="19" r="1.6" fill="currentColor" />
+      <circle cx="7" cy="18" r="1.6" fill="currentColor" />
+    </>
+  ),
   /** Sightlines fanning out from a target beacon: viewshed analysis overlay. */
   viewshed: (
     <>

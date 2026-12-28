@@ -206,12 +206,19 @@ export interface ViewshedTarget {
   groundMsl: number
   /** Geoid undulation at the target, meters. */
   geoid: number
+  /** For an area target (the rest is then its center): its lowest and highest ground, meters. */
+  area: { lowMsl: number; highMsl: number } | null
 }
+
+/** What map clicks set for the viewshed: a target point, the corners of an area, or nothing. */
+export type ViewshedPicking = 'point' | 'area' | null
 
 export interface ViewshedState {
   open: boolean
-  /** Waiting for a map click to set or move the viewshed target. */
-  picking: boolean
+  /** Waiting for map clicks to set or move the viewshed target. */
+  picking: ViewshedPicking
+  /** Corners clicked so far while picking an area. */
+  corners: number
   status: 'idle' | 'loading' | 'ready' | 'error'
   /** Terrain grids loaded so far, out of `levels`. */
   loaded: number
@@ -289,7 +296,8 @@ const emptyHorizon: HorizonState = {
 
 const emptyViewshed: ViewshedState = {
   open: false,
-  picking: false,
+  picking: null,
+  corners: 0,
   status: 'idle',
   loaded: 0,
   levels: 0,

@@ -75,7 +75,7 @@ Side panels open one at a time beside the bar, and tool panels one at a time at 
 | `Ctrl+B` | Save the view as a scouting location |
 | `T` / `L` / `P` | Time / layers / elevation profile |
 | `V` | Viewfinder: frame the view through a real sensor and focal length |
-| `Shift+V` | Visible area: highlight all terrain with line of sight to a target |
+| `Shift+V` | Visible area: highlight all terrain with line of sight to a target point or area |
 | `H` | Horizon: the skyline with the sun, moon and Milky Way paths |
 | `X` | Shot alignment: dates when the sun or moon lines up with a subject |
 | `,` / `.`, `Shift+,` / `Shift+.` | Viewfinder: previous / next focal length preset, ∓5 % |
@@ -110,6 +110,8 @@ Scroll to zoom, drag to turn, or jump to the sunrise or sunset close-up; *True p
 ### Visible area
 
 `Shift+V` (or *Visible area* in the Tools menu, on the inspect card or in the palette) answers "where can I stand to see that mountain peak or landmark?". Using three nested grids of Cesium World Terrain heights centered on the target (5 / 15 / 30 / 50 km radius, sharing the terrain-shadow tile cache), a GPU compute pass ray-marches line of sight with Earth curvature and terrestrial refraction (`k = 0.13`) and drapes the visible terrain onto the Photorealistic 3D Tiles (or the terrain globe standing in for them) alongside terrain shadows.
+
+The target can also be an area, for a mountain face that a single point doesn't stand for: *Draw area*, click the corners around it, and double-click to finish (`Enter` also finishes, `Backspace` removes the last corner, up to about 5 km across). Up to 24 points spread evenly over the face are traced one by one, and the terrain that sees any of them is tinted by how much of the area is in view. The area itself stays uncolored.
 
 Choose the radius in the panel; its options hold the target height (0 m for a peak, more for a tower or drone, up to 500 m), the viewer height, opacity, coloring by distance and distance rings. The panel shows how much of the terrain can see the target. Clicking any point while exploring inspects it as usual, reports whether it has unobstructed line of sight to the target (with distance, bearing, elevation angle and clearance), and lets you drop straight to eye level or open the viewfinder aimed back at the target. Needs a Cesium ion token.
 

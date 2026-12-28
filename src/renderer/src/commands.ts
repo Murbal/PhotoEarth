@@ -395,7 +395,14 @@ export function getCommands(): Command[] {
       title: 'Visible area: pick target on map',
       group: 'Tools',
       keywords: 'viewshed visibility line of sight los target move',
-      run: () => engine()?.viewshed.setPicking(true)
+      run: () => engine()?.pickViewshedTarget('point')
+    },
+    {
+      id: 'viewshed-pick-area',
+      title: 'Visible area: draw target area on map',
+      group: 'Tools',
+      keywords: 'viewshed visibility line of sight los target mountain face wall slope polygon outline',
+      run: () => engine()?.pickViewshedTarget('area')
     },
     {
       id: 'viewshed-clear',
