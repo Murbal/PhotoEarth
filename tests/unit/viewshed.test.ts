@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { defaultSettings, defaultViewshed, sanitizeSettings, VIEWSHED_OFFSET_RANGE, VIEWSHED_RADIUS_RANGE } from '@shared/settings'
 import { EARTH_RADIUS, heightRange, levelCell, REFRACTION_K, type ShadowLevel } from '@renderer/lib/terrainShadow'
 import {
+  checkAreaVisibility,
   checkPointVisibility,
+  computeAreaViewshedProfile,
   computeViewshedProfile,
   curvatureDrop,
   decodeViewshed,
   encodeViewshed,
   formatArea,
+  insideOutline,
+  VIEWSHED_AREA_SAMPLES,
+  viewshedAreaSamples,
   viewshedCoverageStats,
   viewshedLevelHalves,
   viewshedLevelResolutions,
@@ -129,12 +134,12 @@ describe('viewshed geometry, curvature, refraction and occlusion', () => {
 
   it('round-trips the 16-bit RGBA8 viewshed encoding', () => {
     const base = -500
-    const [r, g, b, a] = encodeViewshed(2842.63, 14320, base)
+    const [r, g, b, a] = encodeViewshed(2842.63, 0.375, base)
     const d = decodeViewshed(r, g, b, a, base)
     expect(Math.abs(d.zMin - 2842.63)).toBeLessThanOrEqual(0.125)
-    expect(Math.abs(d.occluderDistance - 14320)).toBeLessThanOrEqual(1)
+    expect(d.share).toBeCloseTo(0.375, 4)
     expect(decodeViewshed(...encodeViewshed(Number.NEGATIVE_INFINITY, 0, base), base).zMin).toBe(base)
-    expect(decodeViewshed(...encodeViewshed(1e9, 1e9, base), base).zMin).toBe(base + 65535 * 0.25)
+    expect(decodeViewshed(...encodeViewshed(1e9, 1, base), base).zMin).toBe(base + 65535 * 0.25)
   })
 
   it('computes accurate visible coverage stats and responds to viewer offset', () => {
@@ -191,6 +196,107 @@ describe('viewshed geometry, curvature, refraction and occlusion', () => {
   })
 })
 
+describe('area targets', () => {
+  it('spreads samples evenly over a level area', () => {
+    const square = [
+      { x: 0, y: 0, height: 500 },
+      { x: 1000, y: 0, height: 500 },
+      { x: 1000, y: 1000, height: 500 },
+      { x: 0, y: 1000, height: 500 }
+    ]
+    const points = viewshedAreaSamples(square)
+    expect(points.length).toBeGreaterThanOrEqual(16)
+    expect(points.length).toBeLessThanOrEqual(VIEWSHED_AREA_SAMPLES)
+    for (const p of points) {
+      expect(p.x).toBeGreaterThan(0)
+      expect(p.x).toBeLessThan(1000)
+      expect(p.height).toBeCloseTo(500, 6)
+    }
+    expect(points.reduce((s, p) => s + p.x, 0) / points.length).toBeCloseTo(500, 6)
+    expect(points.reduce((s, p) => s + p.y, 0) / points.length).toBeCloseTo(500, 6)
+  })
+
+  it('covers the height of a vertical face, which has no width on the map', () => {
+    const wall = [
+      { x: 0, y: 0, height: 1000 },
+      { x: 800, y: 0, height: 1000 },
+      { x: 800, y: 0, height: 1800 },
+      { x: 0, y: 0, height: 1800 }
+    ]
+    const heights = viewshedAreaSamples(wall).map((p) => p.height)
+    expect(heights.length).toBeGreaterThanOrEqual(16)
+    expect(Math.min(...heights)).toBeLessThan(1150)
+    expect(Math.max(...heights)).toBeGreaterThan(1650)
+  })
+
+  it('keeps samples inside a concave outline, handles slivers and rejects corners in a line', () => {
+    const at = (x: number, y: number) => ({ x, y, height: 0 })
+    const l = viewshedAreaSamples([at(0, 0), at(900, 0), at(900, 300), at(300, 300), at(300, 900), at(0, 900)])
+    expect(l.length).toBeGreaterThan(10)
+    expect(l.every((p) => p.x < 300 || p.y < 300)).toBe(true)
+    expect(viewshedAreaSamples([at(0, 0), at(2000, 2000), at(1995, 2005)]).length).toBeGreaterThan(0)
+    expect(viewshedAreaSamples([at(0, 0), at(500, 500), at(1000, 1000)])).toEqual([])
+    expect(viewshedAreaSamples([at(0, 0), at(500, 500)])).toEqual([])
+  })
+
+  it('tells the inside of a concave outline from the outside', () => {
+    const l = [{ x: 0, y: 0 }, { x: 900, y: 0 }, { x: 900, y: 300 }, { x: 300, y: 300 }, { x: 300, y: 900 }, { x: 0, y: 900 }]
+    expect(insideOutline(l, 150, 700)).toBe(true)
+    expect(insideOutline(l, 700, 150)).toBe(true)
+    expect(insideOutline(l, 600, 600)).toBe(false)
+    expect(insideOutline(l, -10, 150)).toBe(false)
+  })
+
+  // A slope rising to the north above y = 0, seen from the south over a wall at y = -1000.
+  const terrain = (_x: number, y: number) => (y >= 0 ? Math.min(1000, y) : Math.abs(y + 1000) <= 60 ? 250 : 0)
+  const levels = [level(6000, 400, terrain)]
+  const samples = [100, 300, 500, 700, 900].map((y) => ({ x: 0, y, height: y + 2 }))
+
+  it('traces from a target point away from the origin', () => {
+    const cell = levelCell(levels[0])
+    const opts = { maxRadius: 5000, maxHeight: 1000 }
+    // The same terrain and viewer, shifted: the origin option must give the same line of sight.
+    const shifted = [level(6000, 400, (x, y) => terrain(x, y + 300))]
+    const a = viewshedTop(levels, 0, -3000, 302, cell, { ...opts, origin: { x: 0, y: 300 } })
+    const b = viewshedTop(shifted, 0, -3300, 302, cell, opts)
+    expect(Math.abs(a.zMin - b.zMin)).toBeLessThan(5)
+  })
+
+  it('reports how much of the area a point sees', () => {
+    // From 3 km south at 1.7 m the 250 m wall hides the lower slope and leaves the top in view.
+    const partial = checkAreaVisibility(levels, 0, -3000, 0, samples, 502, 1.7, 5000)
+    expect(partial.visible).toBe(true)
+    expect(partial.share).toBeGreaterThan(0)
+    expect(partial.share).toBeLessThan(1)
+    expect(partial.bearingToTarget).toBeCloseTo(0, 3)
+    // In front of the wall all of it is in view; behind the crest none.
+    expect(checkAreaVisibility(levels, 0, -500, 0, samples, 502, 1.7, 5000).share).toBe(1)
+    const behind = checkAreaVisibility([level(6000, 400, (_x, y) => (y > 1200 ? 0 : terrain(0, y)))], 0, 3000, 0, samples, 502, 1.7, 5000)
+    expect(behind).toMatchObject({ visible: false, share: 0 })
+    expect(behind.clearanceM).toBeLessThan(0)
+    expect(checkAreaVisibility(levels, 0, -5500, 0, samples, 502, 1.7, 5000)).toMatchObject({ visible: false, share: 0, outsideRadius: true })
+  })
+
+  it('counts terrain that sees any part of the area', () => {
+    const fraction = (targets: typeof samples) => viewshedCoverageStats(computeAreaViewshedProfile(levels, targets, 5000), 1.7).visibleFraction
+    const low = fraction([samples[0]])
+    const all = fraction(samples)
+    expect(all).toBeGreaterThan(low)
+    expect(all).toBeLessThanOrEqual(1)
+    // The area itself isn't a place to look from: a 1 km square leaves out what it covers.
+    const at = (x: number, y: number) => ({ x, y, height: 0 })
+    const outline = [at(-500, 0), at(500, 0), at(500, 1000), at(-500, 1000)]
+    const without = viewshedCoverageStats(computeAreaViewshedProfile(levels, samples, 5000, { outline }), 1.7)
+    const cut = all - without.visibleFraction
+    expect(cut).toBeGreaterThan(0)
+    expect(cut * without.totalAreaM2).toBeLessThan(1.15e6)
+    // One sample at the origin is a point target, up to the coarser rays.
+    const point = [{ x: 0, y: 0, height: 60 }]
+    const direct = viewshedCoverageStats(computeViewshedProfile(levels, 60, 5000), 1.7).visibleFraction
+    expect(Math.abs(fraction(point) - direct)).toBeLessThan(0.03)
+  })
+})
+
 describe('viewshed settings and store behavior', () => {
   it('sanitizes viewshed settings and clamps out-of-range values', () => {
     expect(sanitizeSettings({}).viewshed).toEqual(defaultViewshed())
@@ -220,21 +326,22 @@ describe('viewshed settings and store behavior', () => {
     expect(useAppStore.getState().viewshed.open).toBe(false)
     useAppStore.getState().patchViewshed({
       open: true,
-      picking: true,
+      picking: 'area',
+      corners: 2,
       status: 'ready',
       loaded: 3,
       levels: 3,
       stats: { visibleAreaM2: 10_000_000, totalAreaM2: 50_000_000, visibleFraction: 0.2 }
     })
     useAppStore.getState().set({
-      inspectViewshed: { visible: true, distance: 1200, bearingToTarget: 45, pitchToTarget: 5, clearanceM: 20, outsideRadius: false }
+      inspectViewshed: { visible: true, distance: 1200, bearingToTarget: 45, pitchToTarget: 5, clearanceM: 20, outsideRadius: false, share: null }
     })
     expect(useAppStore.getState().viewshed.open).toBe(true)
-    expect(useAppStore.getState().viewshed.picking).toBe(true)
+    expect(useAppStore.getState().viewshed.picking).toBe('area')
     expect(useAppStore.getState().inspectViewshed?.visible).toBe(true)
 
     useAppStore.getState().resetViewshed()
-    expect(useAppStore.getState().viewshed).toMatchObject({ open: false, picking: false, status: 'idle', target: null, stats: null })
+    expect(useAppStore.getState().viewshed).toMatchObject({ open: false, picking: null, corners: 0, status: 'idle', target: null, stats: null })
     expect(useAppStore.getState().inspectViewshed).toBeNull()
   })
 })
