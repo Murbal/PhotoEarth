@@ -200,7 +200,8 @@ export class Engine {
       () => {
         this.applyGlobeOverlays()
         this.refreshInspectViewshed()
-      }
+      },
+      () => this.cancelOtherPickModes('viewshed')
     )
     this.lightPollution = new LightPollution(
       scene,
@@ -248,7 +249,11 @@ export class Engine {
     this.milkyWay = new MilkyWayController(this.widget)
     this.nightSky = new NightSky(scene)
     this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed)
-    this.profile = new ProfileTool(this.widget, (points) => this.sampleProfile(points))
+    this.profile = new ProfileTool(
+      this.widget,
+      (points) => this.sampleProfile(points),
+      () => this.cancelOtherPickModes('profile')
+    )
     this.horizon = new HorizonTool(this.widget, {
       provider: () => this.terrain.provider,
       nearby: (req) => window.photoearth.places.nearby(req),
@@ -257,7 +262,8 @@ export class Engine {
     })
     this.alignment = new AlignmentTool(this.widget, {
       sampleGround: (lon, lat) => this.preciseGround(lon, lat),
-      samplePath: (points) => this.sampleProfile(points)
+      samplePath: (points) => this.sampleProfile(points),
+      onPickStart: () => this.cancelOtherPickModes('alignment')
     })
     this.inspector = new PointInspector(this.widget, (lon, lat) => this.preciseGround(lon, lat))
     this.spotSun = new SpotSun(() => this.terrain?.provider ?? null)
@@ -1114,6 +1120,14 @@ export class Engine {
     await this.searchMarker.refine(marker)
   }
 
+  /** Flies back to the current search destination pin without replacing it. */
+  async flyToDestination(): Promise<void> {
+    const d = appState().destination
+    if (!d) return
+    const groundHeight = await this.groundHeight(d.longitude, d.latitude)
+    await this.camera.flyToLocation(d.latitude, d.longitude, { range: 4000, groundHeight })
+  }
+
   /** Flies to where this device is, keeping the heading, and pins it. */
   async goToDeviceLocation(): Promise<void> {
     const { locating, set, showToast } = appState()
@@ -1250,8 +1264,15 @@ export class Engine {
     void this.alignment.setCameraFromCoords(toDeg(c.longitude), toDeg(c.latitude), surfaceHeight(this.scene, toDeg(c.longitude), toDeg(c.latitude)) ?? c.height)
   }
 
+  /** Enforces mutual exclusion across map pick/draw modes so only one is active at a time. */
+  private cancelOtherPickModes(except: 'profile' | 'alignment' | 'viewshed'): void {
+    if (except !== 'profile' && this.profile?.drawing) this.profile.cancelOrFinish()
+    if (except !== 'alignment' && this.alignment?.pickMode !== null) this.alignment.setPickMode(null)
+    if (except !== 'viewshed' && this.viewshed?.picking !== null) this.viewshed.setPicking(null)
+  }
+
   startProfile(): void {
-    this.viewshed.setPicking(null)
+    this.cancelOtherPickModes('profile')
     this.inspector.clear()
     this.profile.start()
     appState().set({ sheetFront: 'profile' })
@@ -1275,11 +1296,34 @@ export class Engine {
   /** Starts clicking a viewshed target on the map (a point or an area's corners); null stops. */
   pickViewshedTarget(picking: ViewshedPicking): void {
     if (picking) {
-      if (this.profile.drawing) this.profile.cancelOrFinish()
-      if (this.alignment.pickMode !== null) this.alignment.setPickMode(null)
+      this.cancelOtherPickModes('viewshed')
       if (picking === 'area') this.inspector.clear()
     }
     this.viewshed.setPicking(picking)
+  }
+
+  /** Opens Shot alignment with Camera = inspected vantage and Subject = active viewshed target. */
+  async alignFromViewshed(): Promise<void> {
+    const spot = this.inspector.point
+    const target = appState().viewshed.target
+    if (!spot || !target) return
+    const { viewshed: vs } = appState().settings
+    const c = Cartographic.fromCartesian(spot)
+    if (!c) return
+    const camLon = toDeg(c.longitude)
+    const camLat = toDeg(c.latitude)
+    const ground = (await this.preciseGround(camLon, camLat).catch(() => undefined)) ?? c.height
+    this.cancelOtherPickModes('alignment')
+    this.alignment.openFromPair(
+      { longitude: camLon, latitude: camLat, groundHeight: ground, label: 'Inspected vantage' },
+      {
+        longitude: target.longitude,
+        latitude: target.latitude,
+        groundHeight: target.groundEllipsoidal + vs.targetOffset,
+        label: target.area ? 'Viewshed area' : 'Viewshed target'
+      },
+      vs.viewerOffset
+    )
   }
 
   /** Opens the viewshed for the area just outlined (unless the outline isn't usable yet). */

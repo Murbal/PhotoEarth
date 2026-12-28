@@ -270,7 +270,7 @@ export function ViewshedReadout() {
         {Math.round(check.bearingToTarget)}° {compassPoint(check.bearingToTarget)} · {pitchText}
       </div>
       {clearanceText && <div className="muted">{clearanceText}</div>}
-      <div className="row" style={{ marginTop: 6, minHeight: 0, gap: 6 }}>
+      <div className="row" style={{ marginTop: 6, minHeight: 0, gap: 6, flexWrap: 'wrap' }}>
         <button
           className="btn"
           title="Stand here at eye level looking at the target"
@@ -284,6 +284,13 @@ export function ViewshedReadout() {
           onClick={() => void engine?.lookAtViewshedTarget(true)}
         >
           <Icon name="viewfinder" size={13} /> Frame
+        </button>
+        <button
+          className="btn"
+          title="Open Shot alignment with this spot as Camera and the viewshed target as Subject"
+          onClick={() => void engine?.alignFromViewshed()}
+        >
+          <Icon name="alignment" size={13} /> Plan alignment
         </button>
       </div>
     </div>

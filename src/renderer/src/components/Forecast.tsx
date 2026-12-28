@@ -3,7 +3,8 @@ import type { Units, WeatherSeries } from '@shared/types'
 import { haversine } from '../lib/profile'
 import { astroNight, LOW_MOON_ILLUMINATION, type AstroNight } from '../lib/milkyWay'
 import { addDays, formatClock, formatDuration, formatShortDate, localMinutesOf, parseDate, utcToZoned, zonedToUtc } from '../lib/time'
-import { compassPoint, formatDistance, formatSpeed } from '../lib/units'
+import { compassPoint, formatDistance, formatPrecipitation, formatSpeed, formatTemperature } from '../lib/units'
+import { retryForecast } from '../hooks/useForecastFeed'
 import {
   fogRisk,
   forecastDays,
@@ -32,9 +33,9 @@ export function useViewForecast(): WeatherState & { usable: Forecast | null } {
 }
 
 const LANES = [
-  { key: 'cloudHigh', title: 'High cloud (above ~6 km): the canvas for sunset colour' },
-  { key: 'cloudMid', title: 'Mid cloud (~2–6 km)' },
-  { key: 'cloudLow', title: 'Low cloud and fog (below ~2 km): hides the sky above it' }
+  { key: 'cloudHigh', tag: 'H', title: 'High cloud (above ~6 km): the canvas for sunset colour' },
+  { key: 'cloudMid', tag: 'M', title: 'Mid cloud (~2–6 km)' },
+  { key: 'cloudLow', tag: 'L', title: 'Low cloud and fog (below ~2 km): hides the sky above it' }
 ] as const
 
 function laneGradient(s: WeatherSeries, key: (typeof LANES)[number]['key'], hours: Array<{ minutes: number; index: number }>): string {
@@ -64,8 +65,13 @@ export function CloudLanes({ forecast, date, timeZone }: { forecast: Forecast; d
   return (
     <div className="cloud-lanes" aria-label="Cloud cover through the day: high, mid and low">
       {lanes.map((l) => (
-        <div key={l.key} className="cloud-lane" title={l.title}>
-          <div className="cloud-fill" style={{ background: l.background }} />
+        <div key={l.key} className="cloud-lane-row" title={l.title}>
+          <span className="cloud-lane-tag" aria-hidden="true">
+            {l.tag}
+          </span>
+          <div className="cloud-lane">
+            <div className="cloud-fill" style={{ background: l.background }} />
+          </div>
         </div>
       ))}
     </div>
@@ -126,7 +132,8 @@ function DayChip({
   forecast,
   timeZone,
   units,
-  onPick
+  onPick,
+  onSelectDate
 }: {
   day: DayOutlook
   astro: AstroNight | null
@@ -135,6 +142,7 @@ function DayChip({
   timeZone: string
   units: Units
   onPick: (utc: number) => void
+  onSelectDate: (date: string) => void
 }) {
   const strongWind = day.maxGust !== null && day.maxGust >= STRONG_GUST
   const notes = [day.morningFog.level === 'likely' ? 'fog' : day.morningFog.level === 'possible' ? 'fog?' : '', strongWind ? 'wind' : ''].filter(Boolean)
@@ -158,9 +166,15 @@ function DayChip({
   const windTitle = day.maxGust !== null ? `Gusts up to ${formatSpeed(day.maxGust, units)} in daylight` : ''
   return (
     <div className={`forecast-day${selected ? ' selected' : ''}`} title={[fogTitle, windTitle].filter(Boolean).join('\n') || undefined}>
-      <div className="forecast-day-label">
+      <button
+        type="button"
+        className="forecast-day-label"
+        aria-pressed={selected}
+        title={`Switch to ${formatShortDate(day.date)} (keeps current time of day)`}
+        onClick={() => onSelectDate(day.date)}
+      >
         {weekday(day.date)} <span className="muted">{parseDate(day.date).day}</span>
-      </div>
+      </button>
       <div className="forecast-day-glow">
         {twilight('Sunrise', day.sunrise, forecast.sunriseAzimuth)}
         {twilight('Sunset', day.sunset, forecast.sunsetAzimuth)}
@@ -262,9 +276,16 @@ export function ForecastSection({
     return (
       <div className="forecast-off" role="status">
         {status === 'error' ? <span className="warn">Forecast unavailable{error ? `: ${error}` : ''}</span> : <span className="muted">Loading forecast…</span>}
-        <button className="btn ghost" onClick={turnOff}>
-          Turn off
-        </button>
+        <div className="row">
+          {status === 'error' && (
+            <button type="button" className="btn" onClick={() => retryForecast()}>
+              Retry
+            </button>
+          )}
+          <button className="btn ghost" onClick={turnOff}>
+            Turn off
+          </button>
+        </div>
       </div>
     )
   }
@@ -272,10 +293,13 @@ export function ForecastSection({
   const utc = zonedToUtc(date, minutes, timeZone)
   const hour = forecastHour(forecast.observer, utc)
   const today = days.find((d) => d.date === date)
+  const todayDate = days[0]?.date ?? utcToZoned(Date.now(), timeZone).date
   const nightDate = minutes < 360 ? addDays(date, -1) : date
   const todayAstro = astroByDate.get(nightDate) ?? null
   const fog = hour ? fogRisk(hour) : null
   const wind = hour ? windLevel(hour.windSpeed, hour.windGusts) : null
+  const dewSpread = hour && hour.temperature !== null && hour.dewPoint !== null ? hour.temperature - hour.dewPoint : null
+  const dewRisk = dewSpread !== null && dewSpread <= 2
   const lastDate = days.length > 0 ? days[days.length - 1].date : null
 
   return (
@@ -291,6 +315,7 @@ export function ForecastSection({
               timeZone={timeZone}
               units={units}
               onPick={onPick}
+              onSelectDate={(nextDate) => appState().patchSim({ date: nextDate })}
             />
           </div>
         ))}
@@ -316,6 +341,28 @@ export function ForecastSection({
           {hour && (
             <div className="forecast-hour">
               <span className="muted">At {formatClock(utcToZoned(hour.utc, timeZone).minutes)}</span>
+              {hour.temperature !== null && (
+                <span
+                  title={
+                    dewRisk
+                      ? `Temperature ${formatTemperature(hour.temperature, units)}, dew point ${formatTemperature(hour.dewPoint, units)} (${dewSpread.toFixed(1)} °C spread): high risk of lens condensation / fogging`
+                      : hour.dewPoint !== null
+                        ? `Temperature ${formatTemperature(hour.temperature, units)}, dew point ${formatTemperature(hour.dewPoint, units)}`
+                        : undefined
+                  }
+                >
+                  <span className="muted">Temp</span> {formatTemperature(hour.temperature, units)}
+                  {hour.dewPoint !== null && (
+                    <>
+                      {' '}
+                      <span className={dewRisk ? 'warn' : 'muted'}>
+                        (dew {formatTemperature(hour.dewPoint, units)}
+                        {dewRisk ? ' · condensation' : ''})
+                      </span>
+                    </>
+                  )}
+                </span>
+              )}
               <span title="Cloud cover: high (above ~6 km), mid (~2–6 km), low (below ~2 km), as in the bands under the time slider">
                 <span className="muted">Cloud</span> {pct(hour.cloudHigh)} high, {pct(hour.cloudMid)} mid, {pct(hour.cloudLow)} low
               </span>
@@ -333,6 +380,7 @@ export function ForecastSection({
               </span>
               <span>
                 <span className="muted">Rain</span> {pct(hour.precipitationProbability)}
+                {hour.precipitation !== null && hour.precipitation > 0 && ` (${formatPrecipitation(hour.precipitation, units)})`}
               </span>
               <span title={fog && fog.level !== 'low' ? fog.reason : 'Estimated from visibility, humidity, dew point and wind'}>
                 <span className="muted">Fog</span>{' '}
@@ -344,7 +392,10 @@ export function ForecastSection({
       ) : (
         <div className="muted">
           No forecast for {formatShortDate(date)}
-          {lastDate ? `: it covers today to ${formatShortDate(lastDate)}.` : '.'}
+          {lastDate ? `: it covers today to ${formatShortDate(lastDate)}.` : '.'}{' '}
+          <button type="button" className="link-btn" onClick={() => appState().patchSim({ date: todayDate })}>
+            Jump to today
+          </button>
         </div>
       )}
       <div className="forecast-foot">
@@ -358,9 +409,14 @@ export function ForecastSection({
         </span>
         {status === 'loading' && <span>Updating…</span>}
         {status === 'error' && (
-          <span className="warn" title={error ?? undefined}>
-            Update failed
-          </span>
+          <>
+            <span className="warn" title={error ?? undefined}>
+              Update failed
+            </span>
+            <button type="button" className="link-btn" onClick={() => retryForecast()}>
+              Retry
+            </button>
+          </>
         )}
         <span className="spacer" />
         <button className="link-btn" onClick={turnOff}>

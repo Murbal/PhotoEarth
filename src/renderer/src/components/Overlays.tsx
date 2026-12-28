@@ -33,13 +33,26 @@ export function StatusChips() {
           </button>
         </span>
       )}
-      {lighting === 'flat' && <span className="panel chip">Flat lighting</span>}
+      {lighting === 'flat' && (
+        <span className="panel chip">
+          Flat lighting
+          <button className="link-btn" onClick={() => patchSettings((d) => void (d.lighting = 'sun'))}>
+            Sun lighting
+          </button>
+        </span>
+      )}
       {eyeLevel && !flyMode && (
-        <span className="panel chip">Eye level: drag to look around, {isTouchOnly ? 'pinch to leave' : 'WASD to walk'}</span>
+        <span className="panel chip">
+          Eye level: drag to look around, {isTouchOnly ? 'pinch to leave' : 'WASD to walk'}
+          <button className="link-btn" title="Exit eye level (G)" onClick={() => void getEngine()?.toggleEyeLevel()}>
+            Leave
+          </button>
+        </span>
       )}
       {flyMode && <span className="panel chip">Fly mode: WASD to move · Q/E down/up · mouse to look · Esc to leave</span>}
       {profileDrawing && (
         <span className="panel chip" role="status">
+          <Icon name="profile" size={14} />
           {isTouchOnly
             ? profilePoints === 0
               ? 'Elevation profile: tap the map to set the start point'
@@ -47,16 +60,41 @@ export function StatusChips() {
                 ? 'Start point set: tap a second point'
                 : 'Tap to add points · double-tap to finish'
             : profilePoints === 0
-              ? 'Elevation profile: click the map to set the start point · Esc cancel'
+              ? 'Elevation profile: click the map to set the start point'
               : profilePoints === 1
-                ? 'Start point set: click a second point · Backspace undo · Esc cancel'
-                : 'Click to add points · Enter or double-click to finish · Backspace undo'}
+                ? 'Start point set: click a second point'
+                : 'Click to add points · Enter or double-click to finish'}
+          {profilePoints > 0 && (
+            <>
+              <button className="link-btn" title="Remove the last point (Backspace)" onClick={() => getEngine()?.profile.undo()}>
+                Undo
+              </button>
+              <button className="link-btn" disabled={profilePoints < 2} title="Finish drawing the path (Enter)" onClick={() => getEngine()?.profile.finish()}>
+                Done
+              </button>
+            </>
+          )}
+          <button
+            className="icon-btn small"
+            aria-label="Cancel"
+            title="Cancel (Esc)"
+            onClick={() => getEngine()?.profile.clear()}
+          >
+            <Icon name="close" size={12} />
+          </button>
         </span>
       )}
       {alignPick && !profileDrawing && (
         <span className="panel chip" role="status">
           <Icon name="alignment" size={14} /> Shot alignment: {isTouchOnly ? 'tap' : 'click'} the map to place the {alignPick}
-          {isTouchOnly ? '' : ' · Esc cancel'}
+          <button
+            className="icon-btn small"
+            aria-label="Cancel"
+            title="Cancel (Esc)"
+            onClick={() => getEngine()?.alignment.setPickMode(null)}
+          >
+            <Icon name="close" size={12} />
+          </button>
         </span>
       )}
       {horizonOpen && !profileDrawing && !alignPick && !viewshedPicking && (
@@ -109,10 +147,17 @@ function DestinationChip() {
   const showCoords = coords !== destination.name
   return (
     <span className="panel chip destination" role="status" aria-label={`Search result: ${destination.name}${destination.detail ? `, ${destination.detail}` : ''}`}>
-      <Icon name="pin" size={14} style={{ color: '#ff5d5d', flex: 'none' }} />
-      <span className="name">{destination.name}</span>
-      {destination.detail && <span className="detail">{destination.detail}</span>}
-      {showCoords && <span className="faint">{coords}</span>}
+      <button
+        type="button"
+        className="chip-body"
+        title="Click to re-center"
+        onClick={() => void getEngine()?.flyToDestination()}
+      >
+        <Icon name="pin" size={14} style={{ color: '#ff5d5d', flex: 'none' }} />
+        <span className="name">{destination.name}</span>
+        {destination.detail && <span className="detail">{destination.detail}</span>}
+        {showCoords && <span className="faint">{coords}</span>}
+      </button>
       <button className="icon-btn small" aria-label="Remove search pin" title="Remove search pin (Esc)" onClick={() => getEngine()?.searchMarker.clear()}>
         <Icon name="close" size={12} />
       </button>

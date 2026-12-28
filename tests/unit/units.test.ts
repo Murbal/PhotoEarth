@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { compassPoint, formatDistance, formatElevation, formatPointForClipboard, niceScale } from '@renderer/lib/units'
+import {
+  compassPoint,
+  formatDistance,
+  formatElevation,
+  formatPointForClipboard,
+  formatPrecipitation,
+  formatTemperature,
+  niceScale
+} from '@renderer/lib/units'
 
 describe('units', () => {
   it('formats elevations', () => {
@@ -29,6 +37,20 @@ describe('units', () => {
     expect(compassPoint(359)).toBe('N')
     expect(compassPoint(135)).toBe('SE')
     expect(compassPoint(250)).toBe('WSW')
+  })
+
+  it('formats temperatures and precipitation', () => {
+    expect(formatTemperature(20.4, 'metric')).toBe('20°C')
+    expect(formatTemperature(-3.6, 'metric')).toBe('−4°C')
+    expect(formatTemperature(0, 'imperial')).toBe('32°F')
+    expect(formatTemperature(-20, 'imperial')).toBe('−4°F')
+    expect(formatTemperature(null, 'metric')).toBe('—')
+
+    expect(formatPrecipitation(0.4, 'metric')).toBe('0.4 mm')
+    expect(formatPrecipitation(12.6, 'metric')).toBe('13 mm')
+    expect(formatPrecipitation(1.0, 'imperial')).toBe('0.04 in')
+    expect(formatPrecipitation(5.08, 'imperial')).toBe('0.2 in')
+    expect(formatPrecipitation(null, 'imperial')).toBe('—')
   })
 })
 

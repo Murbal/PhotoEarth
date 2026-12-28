@@ -90,7 +90,8 @@ export class ViewshedTool {
   constructor(
     private readonly widget: CesiumWidget,
     private getProvider: () => TerrainProvider | null,
-    private readonly onVisibilityChange: () => void
+    private readonly onVisibilityChange: () => void,
+    private readonly onPickStart?: () => void
   ) {
     const scene = widget.scene
     this.compute = new ViewshedCompute(() => scene.requestRender())
@@ -149,6 +150,7 @@ export class ViewshedTool {
   /** Waits for map clicks: a target point, or the corners of a target area. Null stops. */
   setPicking(picking: ViewshedPicking): void {
     if (this.picking === picking) return
+    if (picking !== null) this.onPickStart?.()
     if (picking === 'area') this.drawing.start()
     else this.drawing.clear()
     appState().patchViewshed({ picking, corners: 0 })

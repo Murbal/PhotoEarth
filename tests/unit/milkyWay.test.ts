@@ -12,6 +12,7 @@ import {
   GALACTIC_CENTER_DIST_LY,
   GALACTIC_CENTER_RA_HOURS,
   galacticCoreDay,
+  galacticCoreEventsInWindow,
   galacticCorePosition,
   galacticCoreState,
   intersectSpans,
@@ -379,6 +380,20 @@ describe('Astro Dark-Window intersections', () => {
     // Full moon peak night: moonlit.
     const fullPeak = astroNight('2026-06-29', 'America/Los_Angeles', 37.7456, -119.5936, { minCoreAltitude: 5 }).nightCorePeak!
     expect(coreVisibilityStatus(fullPeak.utc, 37.7456, -119.5936, { minCoreAltitude: 5 }).kind).toBe('moonlit')
+  })
+
+  it('aligns Galactic Core rise, transit and set with the nightStart..nightEnd window', () => {
+    // Yosemite on May 14: core rises late evening on May 14, transits and sets post-midnight on May 15.
+    const night = astroNight('2026-05-14', 'America/Los_Angeles', 37.7456, -119.5936)
+    const events = galacticCoreEventsInWindow(night.nightStart, night.nightEnd, 37.7456, -119.5936)
+    expect(events.polar).toBeNull()
+    expect(events.rise).not.toBeNull()
+    expect(events.transit).not.toBeNull()
+    expect(events.set).not.toBeNull()
+    expect(events.rise!).toBeGreaterThanOrEqual(night.nightStart)
+    expect(events.transit!).toBeGreaterThan(events.rise!)
+    expect(events.set!).toBeGreaterThan(events.transit!)
+    expect(events.set!).toBeLessThan(night.nightEnd)
   })
 
   it('computes 16-day astro outlook quickly enough for the forecast strip', () => {

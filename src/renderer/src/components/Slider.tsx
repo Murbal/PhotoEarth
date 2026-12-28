@@ -63,8 +63,22 @@ export function TrackSlider({ min, max, value, step, onChange, background, marke
     >
       <div className="fill" style={{ background }} />
       {markers.map((m, i) => (
-        <div key={i} className={`marker ${m.className ?? ''}`} style={{ left: pct(m.value) }} title={m.title}>
-          {m.label && <span>{m.label}</span>}
+        <div key={i} className={`marker ${m.className ?? ''}`} style={{ left: pct(m.value) }}>
+          {m.label && (
+            <button
+              type="button"
+              className="marker-label"
+              title={m.title ? `${m.title} · Click to jump` : undefined}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                onChange(Math.min(max, Math.max(min, Math.round(m.value / step) * step)))
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              {m.label}
+            </button>
+          )}
         </div>
       ))}
       <div className="thumb" style={{ left: pct(value) }} />

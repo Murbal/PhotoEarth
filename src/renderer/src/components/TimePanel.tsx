@@ -3,7 +3,7 @@ import { getEngine } from '../engine/instance'
 import { PLAYBACK_SPEEDS } from '../engine/SunController'
 import { sunlitBands } from '../lib/horizon'
 import { lightAt, markerMinutes, type BandSegment, type SkyBand } from '../lib/sun'
-import { addDays, formatClock, formatDuration, formatLongDate, formatOffset, parseClock } from '../lib/time'
+import { addDays, formatClock, formatDuration, formatLongDate, formatOffset, formatTimeZoneLabel, parseClock } from '../lib/time'
 import { useAppStore, type PlaybackSpeedId, type TimeTab } from '../store/appStore'
 import { CloudLanes, ForecastSection, useViewForecast } from './Forecast'
 import { Icon } from './Icon'
@@ -141,33 +141,47 @@ export function TimePanel() {
   const bands = sun?.bands ?? NO_BANDS
   const dayBackground = useMemo(() => dayGradient(bands), [bands])
 
-  // With a marker whose terrain sun times are known, the slider shows direct sun on it.
+  // With a marker whose terrain sun times are known, show direct sun on it alongside the sky light bar.
   const spot = spotSun?.status === 'ready' && spotSun.date === sim.date && spotSun.timeZone === sim.timeZone ? spotSun : null
   const spotSlider = useMemo(() => {
     if (!spot) return null
-    const bands = sunlitBands(spot.spans, spot.date, spot.timeZone)
+    const spotBands = sunlitBands(spot.spans, spot.date, spot.timeZone)
     const markers: SliderMarker[] = []
     const rise = markerMinutes(spot.firstLight, spot.date, spot.timeZone)
     const down = markerMinutes(spot.lastLight, spot.date, spot.timeZone)
-    if (rise !== null) markers.push({ value: rise, label: `↑ ${formatClock(rise)}`, title: 'First light on the marker', className: 'spot' })
-    if (down !== null) markers.push({ value: down, label: `↓ ${formatClock(down)}`, title: 'Last light on the marker', className: 'spot' })
+    if (rise !== null) markers.push({ value: rise, label: `↑ ${formatClock(rise)}`, title: 'First light on the pin', className: 'spot' })
+    if (down !== null) markers.push({ value: down, label: `↓ ${formatClock(down)}`, title: 'Last light on the pin', className: 'spot' })
     const summary =
-      bands.length === 0
+      spotBands.length === 0
         ? 'No direct sun at the pin on this date'
-        : rise === null && down === null && bands.length === 1
+        : rise === null && down === null && spotBands.length === 1
           ? 'Direct sun at the pin all day'
-          : `Direct sun at the pin: ${formatDuration(spot.sunlitMs)}${bands.length > 1 ? ` in ${bands.length} periods` : ''}`
-    return { background: sunlitGradient(bands), markers, summary }
+          : `Direct sun at the pin: ${formatDuration(spot.sunlitMs)}${spotBands.length > 1 ? ` in ${spotBands.length} periods` : ''}`
+    const shortSummary =
+      spotBands.length === 0
+        ? 'Pin: in shade all day'
+        : rise === null && down === null && spotBands.length === 1
+          ? 'Pin: sun all day'
+          : `Pin: ${formatDuration(spot.sunlitMs)} sun${spotBands.length > 1 ? ` (${spotBands.length}×)` : ''}`
+    return { background: sunlitGradient(spotBands), markers, summary, shortSummary }
   }, [spot])
 
   if (!open) return null
   const engine = getEngine()
   const light = lightAt(bands, sim.minutes)
+  const offsetText = formatOffset(sun?.offsetMinutes ?? 0)
+  const zoneBadge = sun?.zoneName || offsetText
+  const placeZoneLabel = formatTimeZoneLabel(sim.timeZone, sun?.offsetMinutes ?? 0)
 
   return (
     <div {...sheet} className="panel time-panel" role="region" aria-label="Time and light">
       <div className="time-head">
-        <ClockField minutes={sim.minutes} onCommit={(minutes) => patchSim({ minutes })} />
+        <div className="time-clock-group">
+          <ClockField minutes={sim.minutes} onCommit={(minutes) => patchSim({ minutes })} />
+          <span className="badge time-zone-badge" title={`${sim.timeZone} (${offsetText})`}>
+            {zoneBadge}
+          </span>
+        </div>
         <div className="time-date">
           <button className="icon-btn small" title="Previous day" aria-label="Previous day" onClick={() => patchSim({ date: addDays(sim.date, -1) })}>
             <Icon name="chevronLeft" size={14} />
@@ -177,22 +191,25 @@ export function TimePanel() {
             <Icon name="chevronRight" size={14} />
           </button>
         </div>
-        {spotSlider && inspect ? (
-          <div
-            className="time-light"
-            title={`The slider shows when the sun reaches the pin over the real terrain (light: sun, dark: shade), at ${shortLatLon(inspect.latitude, inspect.longitude)}. Remove the pin to see the sky at the center of the view again.`}
-          >
-            <span className="spot-key" aria-hidden="true" />
-            {spotSlider.summary}
+        {(light || (spotSlider && inspect)) && (
+          <div className="time-light">
+            {light && (
+              <span className="time-light-phase">
+                <span className="light-key" style={{ background: lightColor(light.band) }} aria-hidden="true" />
+                <span>{light.name}</span>
+                {light.until !== null && <span className="muted">until {formatClock(light.until)}</span>}
+              </span>
+            )}
+            {spotSlider && inspect && (
+              <span
+                className="time-light-spot"
+                title={`${spotSlider.summary} at ${shortLatLon(inspect.latitude, inspect.longitude)} (light: direct sun, dark: terrain shade).`}
+              >
+                <span className="spot-key" aria-hidden="true" />
+                <span>{spotSlider.shortSummary}</span>
+              </span>
+            )}
           </div>
-        ) : (
-          light && (
-            <div className="time-light">
-              <span className="light-key" style={{ background: lightColor(light.band) }} aria-hidden="true" />
-              {light.name}
-              {light.until !== null && <span className="muted">until {formatClock(light.until)}</span>}
-            </div>
-          )
         )}
         <div className="time-play">
           <button className="btn ghost" onClick={() => engine?.sun.setNow()} title="Back to the current time">
@@ -234,9 +251,32 @@ export function TimePanel() {
           value={Math.min(1439, sim.minutes)}
           valueText={formatClock(sim.minutes)}
           onChange={(minutes) => patchSim({ minutes })}
-          background={spotSlider?.background ?? dayBackground}
-          markers={spotSlider?.markers ?? dayMarkers}
+          background={dayBackground}
+          markers={dayMarkers}
         />
+        {spotSlider && inspect && (
+          <div
+            className="spot-sun-lane"
+            role="group"
+            aria-label={spotSlider.summary}
+            title={`${spotSlider.summary} at ${shortLatLon(inspect.latitude, inspect.longitude)} (light: direct sun, dark: terrain shade)`}
+          >
+            <span className="spot-lane-dot" aria-hidden="true" />
+            <div className="spot-sun-track" style={{ background: spotSlider.background }}>
+              {spotSlider.markers.map((m, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className="spot-sun-tick"
+                  style={{ left: `${(Math.min(1439, Math.max(0, m.value)) / 1439) * 100}%` }}
+                  title={`${m.title}: ${formatClock(m.value)} · Click to jump`}
+                  aria-label={`${m.title}: ${formatClock(m.value)}`}
+                  onClick={() => patchSim({ minutes: Math.min(1439, Math.max(0, Math.round(m.value))) })}
+                />
+              ))}
+            </div>
+          </div>
+        )}
         {tab === 'weather' && forecast && <CloudLanes forecast={forecast} date={sim.date} timeZone={sim.timeZone} />}
         <div className="slider-ticks">
           {['00', '03', '06', '09', '12', '15', '18', '21', '24'].map((t) => (
@@ -255,9 +295,9 @@ export function TimePanel() {
         </div>
         <span
           className="time-place"
-          title={`Everything here is calculated for the ground at the center of the view (the ring on the map while a tab is open)${target ? `: ${shortLatLon(target.latitude, target.longitude)}` : ''}. Pan the map to move it.`}
+          title={`Everything here is calculated for the ground at the center of the view (the ring on the map while a tab is open)${target ? `: ${shortLatLon(target.latitude, target.longitude)}` : ''}. Time zone: ${sim.timeZone} (${offsetText}). Pan the map to move it.`}
         >
-          Center of the view · {sim.timeZone.split('/').pop()?.replaceAll('_', ' ')} {formatOffset(sun?.offsetMinutes ?? 0)}
+          Center of the view · {placeZoneLabel}
         </span>
       </div>
 

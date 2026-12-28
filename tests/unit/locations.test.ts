@@ -88,13 +88,29 @@ describe('tags', () => {
 })
 
 describe('filter', () => {
-  const b = { status: 'visited' as const, tags: ['lake', 'sunrise'] }
+  const b = {
+    status: 'visited' as const,
+    tags: ['lake', 'sunrise'],
+    name: 'Bachalpsee Overlook',
+    notes: 'Park at First gondola',
+    bestTime: 'Late October'
+  }
   it('matches status and every selected tag', () => {
     expect(matchesFilter(b, { status: 'all', tags: [] })).toBe(true)
     expect(matchesFilter(b, { status: 'visited', tags: ['lake'] })).toBe(true)
     expect(matchesFilter(b, { status: 'to-visit', tags: [] })).toBe(false)
     expect(matchesFilter(b, { status: 'all', tags: ['lake', 'sunrise'] })).toBe(true)
     expect(matchesFilter(b, { status: 'all', tags: ['lake', 'forest'] })).toBe(false)
+  })
+
+  it('matches text queries across name, notes, bestTime and tags', () => {
+    expect(matchesFilter(b, { status: 'all', tags: [], query: 'bachalpsee' })).toBe(true)
+    expect(matchesFilter(b, { status: 'all', tags: [], query: 'GONDOLA' })).toBe(true)
+    expect(matchesFilter(b, { status: 'all', tags: [], query: 'october' })).toBe(true)
+    expect(matchesFilter(b, { status: 'all', tags: [], query: 'sunr' })).toBe(true)
+    expect(matchesFilter(b, { status: 'all', tags: [], query: '   ' })).toBe(true)
+    expect(matchesFilter(b, { status: 'all', tags: [], query: 'glacier' })).toBe(false)
+    expect(matchesFilter(b, { status: 'to-visit', tags: [], query: 'bachalpsee' })).toBe(false)
   })
 })
 

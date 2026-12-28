@@ -91,3 +91,22 @@ export function formatSpeed(metersPerSecond: number | null, units: Units): strin
   if (metersPerSecond === null || !Number.isFinite(metersPerSecond)) return '—'
   return units === 'imperial' ? `${Math.round(metersPerSecond * 2.236936)} mph` : `${Math.round(metersPerSecond * 3.6)} km/h`
 }
+
+/** Temperature from °C: whole °C (metric) or °F (imperial). */
+export function formatTemperature(celsius: number | null, units: Units): string {
+  if (celsius === null || !Number.isFinite(celsius)) return '—'
+  const raw = units === 'imperial' ? (celsius * 9) / 5 + 32 : celsius
+  const value = Math.round(raw)
+  const sign = value < 0 ? '−' : ''
+  return `${sign}${Math.abs(value)}°${units === 'imperial' ? 'F' : 'C'}`
+}
+
+/** Precipitation amount from mm: mm (metric) or in (imperial). */
+export function formatPrecipitation(mm: number | null, units: Units): string {
+  if (mm === null || !Number.isFinite(mm)) return '—'
+  if (units === 'imperial') {
+    const inches = mm / 25.4
+    return `${inches < 0.1 ? inches.toFixed(2) : inches.toFixed(1)} in`
+  }
+  return `${mm < 10 ? mm.toFixed(1) : Math.round(mm)} mm`
+}

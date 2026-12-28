@@ -187,6 +187,19 @@ export function formatOffset(offsetMin: number): string {
   return `UTC${sign}${h}${m ? `:${String(m).padStart(2, '0')}` : ''}`
 }
 
+/**
+ * Human-friendly label for an IANA time zone and its UTC offset:
+ * "Zurich UTC+2", "London UTC", "UTC" (never "UTC UTC"), and for POSIX-inverted
+ * `Etc/GMT±N` nautical zones just the unambiguous offset (e.g. "UTC−5", never "GMT+5 UTC−5").
+ */
+export function formatTimeZoneLabel(timeZone: string, offsetMin: number): string {
+  const offset = formatOffset(offsetMin)
+  if (/^(?:Etc\/)?(?:UTC|GMT)$/i.test(timeZone) || /^Etc\/GMT[+-]\d+$/i.test(timeZone)) return offset
+  const place = timeZone.split('/').pop()?.replaceAll('_', ' ') ?? ''
+  if (!place || place.toUpperCase() === offset.toUpperCase()) return offset
+  return `${place} ${offset}`
+}
+
 const zoneNameFormatters = new Map<string, Intl.DateTimeFormat | null>()
 
 /** Time-zone abbreviation such as "CEST", falling back to the offset. */

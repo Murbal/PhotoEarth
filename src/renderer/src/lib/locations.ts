@@ -57,6 +57,7 @@ export async function deleteLocation(id: string): Promise<void> {
   s.set({
     bookmarks: s.bookmarks.filter((b) => b.id !== id),
     profiles: s.profiles.filter((p) => p.locationId !== id),
+    shots: s.shots.map((shot) => (shot.locationId === id ? { ...shot, locationId: null } : shot)),
     activeLocation: s.activeLocation === id ? null : s.activeLocation
   })
   if (s.photoViewer?.locationId === id) s.set({ photoViewer: null })
