@@ -54,6 +54,7 @@ import { PointInspector } from './PointInspector'
 import { ProfileTool } from './ProfileTool'
 import { resolveQuality } from './quality'
 import { Readouts } from './Readouts'
+import { RenderLoop } from './RenderLoop'
 import { SearchMarker } from './SearchMarker'
 import { MilkyWayController } from './MilkyWayController'
 import { MoonController } from './MoonController'
@@ -96,6 +97,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
 export class Engine {
   readonly widget: CesiumWidget
   readonly scene: Scene
+  readonly renderLoop: RenderLoop
   readonly tiles: TilesetManager
   readonly terrain: TerrainManager
   readonly imagery: GoogleImagery
@@ -139,9 +141,10 @@ export class Engine {
       baseLayer: false,
       terrainProvider: new EllipsoidTerrainProvider(),
       scene3DOnly: true,
-      // Render only when something changes; animation forces continuous frames.
+      // Render only when something changes; RenderLoop parks rAF while idle.
       requestRenderMode: true,
       maximumRenderTimeChange: Number.POSITIVE_INFINITY,
+      useDefaultRenderLoop: false,
       creditContainer,
       msaaSamples: 4,
       shadows: false,
@@ -149,6 +152,7 @@ export class Engine {
       contextOptions: { webgl: { alpha: false, powerPreference: 'high-performance' } }
     })
     const scene = (this.scene = this.widget.scene)
+    this.renderLoop = new RenderLoop(this.widget)
     scene.rethrowRenderErrors = false
     scene.renderError.addEventListener((_s: Scene, error: unknown) => {
       console.error('[photoearth] render error', error)
@@ -323,6 +327,7 @@ export class Engine {
     this.preloader.destroy()
     this.markers.destroy()
     this.alignment.destroy()
+    this.renderLoop.destroy()
     this.widget.destroy()
   }
 

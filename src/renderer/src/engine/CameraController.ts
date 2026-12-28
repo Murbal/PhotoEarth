@@ -662,6 +662,7 @@ export class CameraController {
     Cartesian3.add(move, Cartesian3.multiplyByScalar(forward, -dy * perPixel, new Cartesian3()), move)
     Cartesian3.add(cam.position, move, cam.position)
     this.enforceClearance(false)
+    this.scene.requestRender()
   }
 
   /** Pinch: zoom toward the grabbed point (or along the ray to the cursor over the sky). */
@@ -682,6 +683,7 @@ export class CameraController {
     if (factor > 1 && height > this.scene.screenSpaceCameraController.maximumZoomDistance) return
     Cartesian3.clone(position, cam.position)
     this.enforceClearance(false)
+    this.scene.requestRender()
   }
 
   /** Alt/⌥ + scroll: sideways turns the heading, up/down tilts, both around the grabbed point. */
@@ -834,6 +836,7 @@ export class CameraController {
    */
   private turn(axis: Cartesian3, angle: number): void {
     this.scene.camera.look(axis, -angle)
+    this.scene.requestRender()
   }
 
   /**
@@ -957,6 +960,7 @@ export class CameraController {
     if (pitch) this.pitchBy(pitch * lookRate)
 
     this.tickGround = this.enforceClearance(f !== 0 || r !== 0)
+    this.scene.requestRender()
     return active
   }
 
@@ -1016,6 +1020,7 @@ export class CameraController {
     Matrix3.multiplyByVector(m, cam.direction, cam.direction)
     Matrix3.multiplyByVector(m, cam.up, cam.up)
     Matrix3.multiplyByVector(m, cam.right, cam.right)
+    this.scene.requestRender()
   }
 
   private rotateAroundUp(pivot: Cartesian3, angle: number): void {
@@ -1035,6 +1040,7 @@ export class CameraController {
         const eased = EasingFunction.QUADRATIC_IN_OUT(t)
         frame(eased, prev)
         prev = eased
+        this.scene.requestRender()
         if (t < 1) requestAnimationFrame(step)
         else resolve()
       }
