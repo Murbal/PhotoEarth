@@ -3,6 +3,7 @@ import { MAX_EXAGGERATION, MIN_EXAGGERATION, NIGHT_SKY_BRIGHTNESS_RANGE } from '
 import type { Settings } from '@shared/types'
 import { resolveQuality } from '../engine/quality'
 import { useAppStore } from '../store/appStore'
+import { AirSourceOptions, FogOptions, HazeOptions, setFog } from './AirOptions'
 import { Icon } from './Icon'
 import { LightPollutionOptions } from './LightPollution'
 import { useSheet } from '../hooks/useSheets'
@@ -15,6 +16,7 @@ function Toggle({
   checked,
   disabled,
   onChange,
+  onToggle,
   children
 }: {
   label: string
@@ -22,7 +24,9 @@ function Toggle({
   title?: string
   checked: boolean
   disabled?: boolean
-  onChange: (draft: Settings, on: boolean) => void
+  onChange?: (draft: Settings, on: boolean) => void
+  /** Instead of `onChange`, for a switch that does more than change a setting. */
+  onToggle?: (on: boolean) => void
   children?: ReactNode
 }) {
   const patch = useAppStore((s) => s.patchSettings)
@@ -31,7 +35,7 @@ function Toggle({
       <label className="switch toggle-row" title={title}>
         <span className="grow">{label}</span>
         {keys && <span className="kbd">{keys}</span>}
-        <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => patch((d) => onChange(d, e.target.checked))} />
+        <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => (onToggle ? onToggle(e.target.checked) : patch((d) => onChange?.(d, e.target.checked)))} />
       </label>
       {checked && children && <div className="toggle-options">{children}</div>}
     </>
@@ -76,6 +80,8 @@ export function LayersPanel() {
     : resolvedDetailDistance <= 0
       ? `Off at ${s.quality.preset} quality — raise Quality or detail shadow distance in Settings.`
       : null
+
+  const airReason = s.lightPollution.enabled ? 'Hidden while light pollution shows' : null
 
   const arrows = [
     [
@@ -167,6 +173,29 @@ export function LayersPanel() {
               {terrainShadows !== 'ready' && <div className="hint">{SHADOW_NOTES[terrainShadows]}</div>}
             </>
           )}
+        </div>
+
+        <div className="section">
+          <h3>Air</h3>
+          <Toggle
+            label="Fog and low cloud"
+            title={airReason ?? 'As forecast for the time set, or at a height you choose: see which ridges stand out of it'}
+            checked={s.air.fog}
+            disabled={!!airReason}
+            onToggle={setFog}
+          >
+            <FogOptions />
+          </Toggle>
+          <Toggle
+            label="Haze"
+            title={airReason ?? 'Distant ridges fade into the light, layer by layer'}
+            checked={s.air.haze}
+            disabled={!!airReason}
+            onChange={(d, on) => void (d.air.haze = on)}
+          >
+            <HazeOptions />
+          </Toggle>
+          {!airReason && (s.air.fog || s.air.haze) && <AirSourceOptions />}
         </div>
 
         <div className="section">

@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { NO_FILTER, type LocationFilter } from '@shared/locations'
 import { defaultSettings } from '@shared/settings'
-import type { ApiKeys, Bookmark, SavedProfile, SavedShot, SecretsStatus, Settings } from '@shared/types'
+import type { ApiKeys, Bookmark, SavedProfile, SavedShot, SecretsStatus, Settings, WeatherSeries } from '@shared/types'
+import type { HeightRange } from '../lib/air'
 import type { BodyDay } from '../lib/celestial'
 import {
   DEFAULT_EYE_HEIGHT,
@@ -329,6 +330,14 @@ export interface WeatherState {
   error: string | null
 }
 
+/** The forecast that fog, low cloud and haze follow (engine/AirForecast). */
+export interface AirForecastState {
+  status: 'idle' | 'loading' | 'ready' | 'error'
+  /** Hourly, with pressure levels, for the lowest ground around the view. */
+  series: WeatherSeries | null
+  error: string | null
+}
+
 /** Estimated night sky brightness at the inspected point, while the overlay is on. */
 export interface SkyInfo {
   /** `outside`: beyond the data (65° S – 75° N). */
@@ -487,6 +496,7 @@ export interface AppState {
   inspectViewshed: ViewshedPointCheck | null
   spotSun: SpotSunInfo | null
   weather: WeatherState
+  airForecast: AirForecastState
   sky: SkyInfo | null
   destination: Destination | null
   /** Waiting for the system to say where this device is. */
@@ -509,6 +519,8 @@ export interface AppState {
   activeLocation: string | null
   /** The location last flown to or saved: captures made there belong to it. */
   visitedLocation: string | null
+  /** Lowest and highest ground around the view (meters above sea level), for the fog height; null until sampled. */
+  terrainRange: HeightRange | null
   terrainReady: boolean
   tilesetReady: boolean
   /** Dev-only toggle (PHOTOEARTH_NO_3D_TILES=1): skip loading Photorealistic 3D Tiles. */
@@ -589,6 +601,7 @@ export const useAppStore = create<AppState>()(
     inspectViewshed: null,
     spotSun: null,
     weather: { status: 'idle', forecast: null, error: null },
+    airForecast: { status: 'idle', series: null, error: null },
     sky: null,
     destination: null,
     locating: false,
@@ -603,6 +616,7 @@ export const useAppStore = create<AppState>()(
     locationFilter: NO_FILTER,
     activeLocation: null,
     visitedLocation: null,
+    terrainRange: null,
     terrainReady: false,
     tilesetReady: false,
     disable3dTiles: false,
