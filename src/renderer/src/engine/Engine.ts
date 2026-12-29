@@ -38,7 +38,7 @@ import type {
 } from '@shared/types'
 import type { ViewLink } from '@shared/viewLink'
 import { zonedToUtc } from '../lib/time'
-import { HIKING_TRAILS_CREDIT_TEXT, type TrailView } from '../lib/hikingTrails'
+import type { TrailView } from '../lib/hikingTrails'
 import { lookupTimeZone } from '../lib/timezone'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
 import { loadGeoid, toMsl } from '../lib/geoid'
@@ -1154,10 +1154,9 @@ export class Engine {
     if (!ctx) return null
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh)
     const air = this.airNow()
+    // Nothing to click in a picture, so also what the app keeps under "Data sources".
     const credits = readCredits(this.widget.creditDisplay.container)
     if (appState().settings.air.source === 'forecast' && !this.lightPollution.shown && (air.layer || air.haze !== null)) credits.push('Weather data by Open-Meteo.com')
-    // Nothing to click in a picture: what the app keeps under "Data sources" must be on it.
-    if (this.hikingTrails.shown) credits.push(HIKING_TRAILS_CREDIT_TEXT)
     drawCredits(ctx, credits, sw, sh, scaleX)
 
     const s = appState()

@@ -17,9 +17,6 @@ export const HIKING_TRAILS: { id: string; imagery: LightPollutionSource['imagery
   }
 }
 
-/** The same credit for exported pictures. */
-export const HIKING_TRAILS_CREDIT_TEXT = 'Hiking trails: Waymarked Trails (CC BY-SA) © OpenStreetMap'
-
 /** Tiles across and down each level around the camera, and the one around the view center. */
 export const TRAIL_TILES_ACROSS = 5
 export const TRAIL_FOCUS_TILES_ACROSS = 7

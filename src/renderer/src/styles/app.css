@@ -2766,8 +2766,15 @@ input[type='checkbox']:disabled {
   flex: none;
 }
 
-/* Too long for the bar: the logos stay (and ion's note on its plans), the rest is under "Data sources". */
-.credits[data-collapsed] .cesium-credit-textContainer > *:not(:has(img, a[href*='cesium.com/pricing'])) {
+/* Cesium ion's note on its plans credits nothing: only under "Data sources", without its separator here. */
+.credits .cesium-credit-textContainer > :has(a[href*='cesium.com/pricing']),
+.credits .cesium-credit-textContainer > :has(a[href*='cesium.com/pricing']) + .cesium-credit-delimiter,
+.credits .cesium-credit-delimiter:has(+ :last-child a[href*='cesium.com/pricing']) {
+  display: none !important;
+}
+
+/* Too long for the bar: the logos stay, the rest is under "Data sources". */
+.credits[data-collapsed] .cesium-credit-textContainer > *:not(:has(img)) {
   /* Cesium sets display on the elements themselves. */
   display: none !important;
 }

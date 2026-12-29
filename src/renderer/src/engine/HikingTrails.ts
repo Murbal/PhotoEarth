@@ -117,11 +117,6 @@ export class HikingTrails {
     this.levels.forEach((level) => level.release())
   }
 
-  /** The trails are part of the view, so a picture of it must credit them. */
-  get shown(): boolean {
-    return this.layer !== null || this.binding.params.x > 0
-  }
-
   /** Applies settings; `globeVisible`: the globe stands in for the 3D Tiles (else they are the view). */
   configure(settings: HikingTrailsSettings, globeVisible: boolean): void {
     this.settings = settings

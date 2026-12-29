@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { offScreenCredits } from '../lib/credits'
 import { HIKING_TRAILS } from '../lib/hikingTrails'
 import { useAppStore } from '../store/appStore'
 
@@ -102,7 +103,7 @@ function DataSources({
           (el) => !el.classList.contains('cesium-credit-delimiter')
         )
       )
-      copy(otherList.current, others ? [...others.children].flatMap((li) => [...li.children]) : [])
+      copy(otherList.current, offScreenCredits())
     }
     fill()
     ref.current?.focus()
