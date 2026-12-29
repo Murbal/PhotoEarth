@@ -69,6 +69,7 @@ const GROUPS: Array<[string, Array<[string, string]>]> = [
       ['P', 'Elevation profile'],
       ['H', 'Horizon: skyline with sun and moon paths'],
       [shortcutLabel('Shift+V'), 'Visible area: where a point can be seen from'],
+      [shortcutLabel('Shift+H'), 'Home Range: where public transport can take you'],
       ['X', 'Shot alignment: dates the sun or moon lines up'],
       ['V', 'Viewfinder: see the view through your lens'],
       ['C', 'Viewfinder: capture the frame'],

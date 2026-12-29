@@ -58,6 +58,10 @@ export function handleEscape(): boolean {
     getEngine()?.pickViewshedTarget(null)
     return true
   }
+  if (s.homeRange.picking) {
+    getEngine()?.homeRange.setPicking(false)
+    return true
+  }
   const front = s.sheetFront ?? s.sheetStack.at(-1) ?? null
   if (front && isSheetOpen(s, front)) {
     closeSheet(front)
@@ -152,6 +156,11 @@ export function useShortcuts(): void {
       if (e.shiftKey && key === 'v' && !s.flyMode) {
         e.preventDefault()
         runCommand('viewshed-toggle')
+        return
+      }
+      if (e.shiftKey && key === 'h' && !s.flyMode) {
+        e.preventDefault()
+        runCommand('home-range-toggle')
         return
       }
       if (e.shiftKey && key === 'c' && !s.flyMode) {

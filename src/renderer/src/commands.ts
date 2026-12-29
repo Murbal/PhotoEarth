@@ -69,6 +69,8 @@ export function closeSheet(sheet: Sheet): void {
       return engine()?.horizon.close()
     case 'viewshed':
       return engine()?.viewshed.clear()
+    case 'homeRange':
+      return engine()?.homeRange.close()
     case 'profile':
       return engine()?.profile.clear()
   }
@@ -92,6 +94,8 @@ export function toggleSheet(sheet: Sheet): void {
       return engine()?.toggleHorizon()
     case 'viewshed':
       return engine()?.toggleViewshed()
+    case 'homeRange':
+      return void engine()?.homeRange.open()
     case 'profile':
       return engine()?.startProfile()
   }
@@ -427,6 +431,22 @@ export function getCommands(): Command[] {
       group: 'Tools',
       keywords: 'skyline mountains summits labels',
       run: toggleSetting((d) => void (d.horizon.peakNames = !d.horizon.peakNames))
+    },
+    {
+      id: 'home-range-toggle',
+      title: 'Home Range: where public transport can take you',
+      suggest: 'home',
+      group: 'Tools',
+      keys: shortcutLabel('Shift+H'),
+      keywords: 'transit train bus tram reach isochrone travel time commute gtfs timetable day trip',
+      run: () => toggleSheet('homeRange')
+    },
+    {
+      id: 'home-range-set-home',
+      title: 'Home Range: pick home on map',
+      group: 'Tools',
+      keywords: 'transit public transport address start move',
+      run: () => void engine()?.pickHome()
     },
     {
       id: 'viewshed-toggle',

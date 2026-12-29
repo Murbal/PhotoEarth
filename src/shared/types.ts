@@ -126,6 +126,28 @@ export interface NightSkySettings {
   brightness: number
 }
 
+/** Home Range: which way the journeys go. */
+export type HomeRangeMode = 'out' | 'back' | 'both'
+
+/** Home Range: how far public transport reaches from home. Clock times are minutes of the day, in the home's time zone. */
+export interface HomeRangeSettings {
+  home: { longitude: number; latitude: number } | null
+  mode: HomeRangeMode
+  /** Longest journey each way, minutes. */
+  maxMinutes: number
+  /** Leave home at. */
+  leave: number
+  /** Be home by. */
+  homeBy: number
+  /** How much later one may leave, or how much earlier be home, minutes. */
+  flexible: number
+  /** Longest walk at either end, minutes. */
+  walkMinutes: number
+  opacity: number
+  /** Names of the stops in range on the map. */
+  stopNames: boolean
+}
+
 export type ViewshedColorMode = 'distance' | 'solid'
 
 /** Viewshed analysis overlay: line-of-sight visibility from a selected target point. */
@@ -182,6 +204,7 @@ export interface Settings {
   viewfinder: ViewfinderSettings
   horizon: HorizonSettings
   viewshed: ViewshedSettings
+  homeRange: HomeRangeSettings
   bookmarkIncludeTime: boolean
   /** Markers for the saved locations on the map. */
   showLocationMarkers: boolean

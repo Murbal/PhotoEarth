@@ -18,6 +18,7 @@ import { StatusBar } from './components/StatusBar'
 import { TimePanel } from './components/TimePanel'
 import { TopBar } from './components/TopBar'
 import { ViewfinderFrame, ViewfinderPanel } from './components/Viewfinder'
+import { HomeRangePanel } from './components/HomeRangePanel'
 import { ViewshedPanel } from './components/ViewshedPanel'
 import { runCommand, toggleSheet } from './commands'
 import { getEngine } from './engine/instance'
@@ -225,6 +226,7 @@ export function App() {
           <PartBoundary name="Elevation profile"><ProfilePanel /></PartBoundary>
           <PartBoundary name="Horizon"><HorizonPanel /></PartBoundary>
           <PartBoundary name="Visible area"><ViewshedPanel /></PartBoundary>
+          <PartBoundary name="Home Range"><HomeRangePanel /></PartBoundary>
           <PartBoundary name="Viewfinder"><ViewfinderPanel /></PartBoundary>
           <PartBoundary name="Time panel"><TimePanel /></PartBoundary>
         </div>

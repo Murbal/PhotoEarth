@@ -2493,6 +2493,55 @@ input[type='checkbox']:disabled {
   width: 62px;
 }
 
+.hr-clock {
+  width: 62px;
+  text-align: center;
+}
+
+.hr-step {
+  flex: 1 1 320px;
+  line-height: 1.45;
+}
+
+.hr-saved {
+  gap: 6px 8px;
+}
+
+.hr-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hr-timetables {
+  flex: 1 0 100%;
+}
+
+.hr-timetables .muted {
+  min-width: 210px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.hr-timetables .hr-name {
+  max-width: none;
+}
+
+.hr-readout {
+  display: flex;
+  align-items: flex-start;
+  line-height: 1.4;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.hr-readout .icon,
+.hr-readout > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .vs-legend {
   display: inline-flex;
   align-items: center;
