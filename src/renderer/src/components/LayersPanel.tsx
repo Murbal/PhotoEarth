@@ -117,6 +117,37 @@ export function LayersPanel() {
           <h3>Light</h3>
           <Toggle label="Sunlight for the time of day" checked={simulated} onChange={(d, on) => void (d.lighting = on ? 'sun' : 'flat')} />
           <Toggle
+            label="Light on slopes"
+            title={
+              !simulated
+                ? 'Requires “Sunlight for the time of day”'
+                : s.lightPollution.enabled
+                  ? 'Hidden while light pollution shows'
+                  : 'Slopes facing the sun glow and those turned away darken, with a warmer color for a low sun'
+            }
+            checked={s.lightPreview !== 'off'}
+            disabled={!simulated || s.lightPollution.enabled}
+            onChange={(d, on) => void (d.lightPreview = on ? 'photo' : 'off')}
+          >
+            <div className="pill-row" role="group" aria-label="Light on slopes">
+              {(['photo', 'clay'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  className={`pill ${s.lightPreview === mode ? 'active' : ''}`}
+                  aria-pressed={s.lightPreview === mode}
+                  title={mode === 'clay' ? 'Plain gray surfaces: shows only the shape of the light' : 'On the photorealistic surface'}
+                  onClick={() => patch((d) => void (d.lightPreview = mode))}
+                >
+                  {mode === 'clay' ? 'Plain clay' : 'On the photo'}
+                </button>
+              ))}
+            </div>
+            <div className="hint">
+              A preview, not a forecast of colors.
+              {s.lightPreview === 'photo' && tilesetReady && ' The photos already contain the light they were taken in; clay leaves that out.'}
+            </div>
+          </Toggle>
+          <Toggle
             label="Shadows"
             title={simulated ? SHADOW_NOTES[terrainShadows] : 'Requires “Sunlight for the time of day”'}
             checked={s.shadows}

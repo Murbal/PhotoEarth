@@ -1,15 +1,15 @@
 // Panels that share a place on screen show one at a time: the side panel (saved locations,
-// layers, shot alignment) and the tool panel above the time bar (horizon, visible area, home range,
+// layers, shot alignment) and the tool panel above the time bar (horizon, visible area, face light, home range,
 // elevation profile, viewfinder). The one opened last is in front; the others stay open (the
 // horizon keeps its observer) and come back when the front one closes, or when their tab,
 // button or shortcut is used.
 import { useEffect } from 'react'
 import { appState, useAppStore, type AppState, type Sheet } from '../store/appStore'
 
-const SHEETS: Sheet[] = ['time', 'layers', 'bookmarks', 'alignment', 'horizon', 'viewshed', 'homeRange', 'profile', 'viewfinder']
+const SHEETS: Sheet[] = ['time', 'layers', 'bookmarks', 'alignment', 'horizon', 'viewshed', 'faceLight', 'homeRange', 'profile', 'viewfinder']
 
 /** The tools that take turns in the panel above the time bar. */
-export const BOTTOM_SHEETS: Sheet[] = ['horizon', 'viewshed', 'homeRange', 'profile', 'viewfinder']
+export const BOTTOM_SHEETS: Sheet[] = ['horizon', 'viewshed', 'faceLight', 'homeRange', 'profile', 'viewfinder']
 const SIDE_SHEETS: Sheet[] = ['bookmarks', 'layers', 'alignment']
 
 export function isSheetOpen(s: AppState, sheet: Sheet): boolean {
@@ -24,6 +24,8 @@ export function isSheetOpen(s: AppState, sheet: Sheet): boolean {
       return s.horizon.open
     case 'viewshed':
       return s.viewshed.open
+    case 'faceLight':
+      return s.faceLight.open
     case 'homeRange':
       return s.homeRange.open
     case 'profile':

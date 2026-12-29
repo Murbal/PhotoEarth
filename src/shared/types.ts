@@ -190,6 +190,8 @@ export interface Settings {
   shadows: boolean
   /** Shadow-map detail (buildings, trees) on top of heightmap terrain shadows. */
   detailShadows: boolean
+  /** Shades slopes by their angle to the sun, on the photo or on plain clay. */
+  lightPreview: LightPreviewMode
   showSunIndicator: boolean
   /** Moon direction line on the map, like the sun's. */
   showMoonIndicator: boolean
@@ -210,6 +212,8 @@ export interface Settings {
   showLocationMarkers: boolean
   onboardingComplete: boolean
 }
+
+export type LightPreviewMode = 'off' | 'photo' | 'clay'
 
 export interface BookmarkTime {
   /** ISO 8601 UTC instant. */
@@ -351,6 +355,7 @@ export interface ShotSceneState {
   lighting: LightingMode
   shadows: boolean
   detailShadows: boolean
+  lightPreview: LightPreviewMode
   verticalExaggeration: number
   imagery: ImageryType
   placeLabels: boolean

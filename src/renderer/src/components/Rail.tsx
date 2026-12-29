@@ -66,14 +66,15 @@ interface Tool {
   icon: IconName
   title: string
   text: string
-  keys: string
+  keys?: string
   sheet?: Sheet
 }
 
 const TOOLS: Tool[] = [
   { sheet: 'horizon', icon: 'panorama', title: 'Horizon', text: 'The skyline, with the sun, moon and Milky Way crossing it', keys: 'H' },
-  { sheet: 'alignment', icon: 'alignment', title: 'Shot alignment', text: 'Dates when the sun or moon lines up with your subject', keys: 'X' },
+  { sheet: 'alignment', icon: 'alignment', title: 'Shot alignment', text: 'When, and from where, the sun or moon lines up with your subject', keys: 'X' },
   { sheet: 'viewshed', icon: 'viewshed', title: 'Visible area', text: 'Everywhere a peak, landmark or mountain face can be seen from', keys: shortcutLabel('Shift+V') },
+  { sheet: 'faceLight', icon: 'faceLight', title: 'Face light', text: 'When the sun hits a mountain face or wall, and at what angle' },
   { sheet: 'homeRange', icon: 'home', title: 'Home Range', text: 'Where trains and buses can take you from home, and back', keys: shortcutLabel('Shift+H') },
   { sheet: 'profile', icon: 'profile', title: 'Elevation profile', text: 'Heights along a path you draw', keys: 'P' },
   // Pointer lock needs a mouse or trackpad.
@@ -127,7 +128,7 @@ function ToolsMenu({ onClose }: { onClose: () => void }) {
             </span>
             <span className="tools-hint">{t.text}</span>
           </span>
-          <span className="kbd">{t.keys}</span>
+          {t.keys && <span className="kbd">{t.keys}</span>}
         </button>
       ))}
     </div>
@@ -150,7 +151,7 @@ export function ToolRail() {
         <RailItem
           icon="tools"
           label="Tools"
-          hint="Horizon, alignment, visible area, home range, elevation"
+          hint="Horizon, alignment, visible area, face light, home range, elevation"
           active={toolOpen || menu}
           aria-haspopup="menu"
           aria-expanded={menu}
@@ -169,7 +170,7 @@ export function ToolRail() {
   )
 }
 
-const TAB_LABELS: Partial<Record<Sheet, string>> = { horizon: 'Horizon', viewshed: 'Visible area', homeRange: 'Home Range', profile: 'Elevation profile', viewfinder: 'Viewfinder' }
+const TAB_LABELS: Partial<Record<Sheet, string>> = { horizon: 'Horizon', viewshed: 'Visible area', faceLight: 'Face light', homeRange: 'Home Range', profile: 'Elevation profile', viewfinder: 'Viewfinder' }
 
 /** With several tools open, tabs above the tool panel: one shows at a time. */
 export function ToolTabs() {

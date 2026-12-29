@@ -69,6 +69,8 @@ export function closeSheet(sheet: Sheet): void {
       return engine()?.horizon.close()
     case 'viewshed':
       return engine()?.viewshed.clear()
+    case 'faceLight':
+      return engine()?.faceLight.close()
     case 'homeRange':
       return engine()?.homeRange.close()
     case 'profile':
@@ -94,6 +96,8 @@ export function toggleSheet(sheet: Sheet): void {
       return engine()?.toggleHorizon()
     case 'viewshed':
       return engine()?.toggleViewshed()
+    case 'faceLight':
+      return engine()?.faceLight.start()
     case 'homeRange':
       return void engine()?.homeRange.open()
     case 'profile':
@@ -491,6 +495,48 @@ export function getCommands(): Command[] {
       group: 'Tools',
       keywords: 'viewshed palette gradient green',
       run: toggleSetting((d) => void (d.viewshed.colorMode = d.viewshed.colorMode === 'distance' ? 'solid' : 'distance'))
+    },
+    {
+      id: 'face-light',
+      title: 'Face light: when the sun hits a mountain face or wall',
+      suggest: 'faceLight',
+      group: 'Tools',
+      keywords: 'sun direct raking side grazing low light cliff wall facade slope aspect year season heatmap texture',
+      run: () => toggleSheet('faceLight')
+    },
+    {
+      id: 'face-light-draw',
+      title: 'Face light: draw a face on map',
+      group: 'Tools',
+      keywords: 'sun raking outline cliff wall facade',
+      run: () => engine()?.drawFace()
+    },
+    {
+      id: 'toggle-light-preview',
+      title: 'Light on slopes on / off',
+      group: 'Layers',
+      keywords: 'light preview relight directional warm golden hour shading slopes',
+      run: toggleSetting((d) => {
+        d.lightPreview = d.lightPreview === 'off' ? 'photo' : 'off'
+        if (d.lightPreview !== 'off') d.lighting = 'sun'
+      })
+    },
+    {
+      id: 'light-preview-clay',
+      title: 'Light on slopes: plain clay on / off',
+      group: 'Layers',
+      keywords: 'light preview grey gray form shape shading',
+      run: toggleSetting((d) => {
+        d.lightPreview = d.lightPreview === 'clay' ? 'photo' : 'clay'
+        d.lighting = 'sun'
+      })
+    },
+    {
+      id: 'alignment-stand',
+      title: 'Where to stand: put the sun or moon behind a subject',
+      group: 'Tools',
+      keywords: 'align alignment camera spot position moonrise sunset behind tower peak find',
+      run: () => engine()?.openStandFinder()
     },
     {
       id: 'toggle-alignment',

@@ -23,6 +23,8 @@ export function StatusChips() {
   const alignPick = useAppStore((s) => (s.alignment.open ? s.alignment.pickMode : null))
   const viewshedPicking = useAppStore((s) => s.viewshed.picking)
   const pickingHome = useAppStore((s) => s.homeRange.picking)
+  const pickingFace = useAppStore((s) => s.faceLight.picking)
+  const faceCorners = useAppStore((s) => s.faceLight.corners)
   const viewshedCorners = useAppStore((s) => s.viewshed.corners)
   return (
     <div className="chip-row">
@@ -106,7 +108,7 @@ export function StatusChips() {
           </button>
         </span>
       )}
-      {horizonOpen && !profileDrawing && !alignPick && !viewshedPicking && !pickingHome && (
+      {horizonOpen && !profileDrawing && !alignPick && !viewshedPicking && !pickingHome && !pickingFace && (
         <span className="panel chip" role="status">
           {isTouchOnly ? 'Horizon: tap the map to move the observer' : 'Horizon: click the map to move the observer'}
         </span>
@@ -130,6 +132,24 @@ export function StatusChips() {
             title="Cancel (Esc)"
             onClick={() => getEngine()?.pickViewshedTarget(null)}
           >
+            <Icon name="close" size={12} />
+          </button>
+        </span>
+      )}
+      {pickingFace && !profileDrawing && (
+        <span className="panel chip" role="status">
+          <Icon name="faceLight" size={14} /> Face light: {viewshedHint('area', faceCorners)}
+          {faceCorners > 0 && (
+            <>
+              <button className="link-btn" title="Remove the last corner (Backspace)" onClick={() => getEngine()?.faceLight.undoCorner()}>
+                Undo
+              </button>
+              <button className="link-btn" disabled={faceCorners < 3} title="Use this face (Enter)" onClick={() => void getEngine()?.faceLight.finishArea()}>
+                Done
+              </button>
+            </>
+          )}
+          <button className="icon-btn small" aria-label="Cancel" title="Cancel (Esc)" onClick={() => getEngine()?.faceLight.setPicking(false)}>
             <Icon name="close" size={12} />
           </button>
         </span>

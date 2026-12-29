@@ -6,6 +6,7 @@ import type {
   HomeRangeSettings,
   ImageryType,
   LightPollutionSourceId,
+  LightPreviewMode,
   NightSkySettings,
   QualityOverrides,
   QualityPreset,
@@ -40,6 +41,7 @@ export const LIGHT_POLLUTION_SOURCES: readonly LightPollutionSourceId[] = [
 ]
 /** Hosts of the light pollution tiles, allowed by the CSP (src/main/security.ts). */
 export const LIGHT_POLLUTION_ORIGINS: readonly string[] = ['https://djlorenz.github.io', 'https://gibs.earthdata.nasa.gov']
+export const LIGHT_PREVIEW_MODES: readonly LightPreviewMode[] = ['off', 'photo', 'clay']
 export const IMAGERY_TYPES: readonly ImageryType[] = ['roadmap', 'terrain']
 export const SENSOR_IDS: readonly SensorId[] = ['ff', 'apsc', 'apsc-canon', 'm43', '1in', 'mf44', 'phone', 'custom']
 export const FRAME_ASPECTS: readonly FrameAspect[] = ['native', '3:2', '4:3', '1:1', '4:5', '5:4', '16:9', '65:24']
@@ -126,6 +128,7 @@ export function defaultSettings(): Settings {
     lighting: 'sun',
     shadows: true,
     detailShadows: true,
+    lightPreview: 'off',
     showSunIndicator: false,
     showMoonIndicator: false,
     showMilkyWayIndicator: false,
@@ -284,6 +287,7 @@ export function sanitizeSettings(raw: Json): Settings {
     lighting: oneOf(r.lighting, ['sun', 'flat'], d.lighting),
     shadows: bool(r.shadows, d.shadows),
     detailShadows: bool(r.detailShadows, d.detailShadows),
+    lightPreview: oneOf(r.lightPreview, LIGHT_PREVIEW_MODES, d.lightPreview),
     showSunIndicator: bool(r.showSunIndicator, d.showSunIndicator),
     showMoonIndicator: bool(r.showMoonIndicator, d.showMoonIndicator),
     showMilkyWayIndicator: bool(r.showMilkyWayIndicator, d.showMilkyWayIndicator),

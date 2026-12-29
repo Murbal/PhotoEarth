@@ -2560,6 +2560,14 @@ input[type='checkbox']:disabled {
   transform: scaleX(-1);
 }
 
+.vs-legend-bar.face {
+  background: linear-gradient(90deg, #5c461a, #ffc94d);
+}
+
+[data-theme='light'] .vs-legend-bar.face {
+  background: linear-gradient(90deg, #f0d69a, #965c00);
+}
+
 .vs-swatch {
   display: inline-block;
   width: 10px;
@@ -4056,4 +4064,108 @@ input[type='checkbox']:disabled {
     border-top: 1px solid var(--panel-border);
     overflow: visible;
   }
+}
+
+/* ───────────── where to stand ───────────── */
+
+.stand-results {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+/* ───────────── face light ───────────── */
+
+.face-chart {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  margin-right: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.face-hours,
+.face-months {
+  position: relative;
+}
+
+.face-hours span {
+  position: absolute;
+  transform: translateY(-50%);
+}
+
+.face-hours span:first-child {
+  transform: none;
+}
+
+.face-hours span:last-child {
+  transform: translateY(-100%);
+}
+
+.face-plot {
+  position: relative;
+  height: 150px;
+  cursor: crosshair;
+}
+
+.face-plot canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--panel-hover);
+  image-rendering: pixelated;
+}
+
+.face-now {
+  position: absolute;
+  background: var(--text);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.face-now.v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.face-now.h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.face-months {
+  grid-column: 2;
+  height: 16px;
+}
+
+.face-months span {
+  position: absolute;
+  top: 2px;
+}
+
+.face-tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-solid);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.face-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.face-times .link-btn + .link-btn {
+  margin-left: 12px;
 }

@@ -198,7 +198,8 @@ export class AlignmentTool {
       subject: pin,
       manualDirection: null,
       selectedMatchId: null,
-      pickMode: hasCamera ? null : 'camera'
+      // "Where to stand" finds the camera spot itself.
+      pickMode: hasCamera || appState().alignment.stand.on ? null : 'camera'
     })
     this.recompute(true)
 

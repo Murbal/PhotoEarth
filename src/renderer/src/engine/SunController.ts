@@ -1,4 +1,5 @@
 import {
+  Color,
   DynamicAtmosphereLightingType,
   JulianDate,
   ShadowMap,
@@ -7,7 +8,8 @@ import {
   type Cartesian3,
   type CesiumWidget
 } from 'cesium'
-import type { LightingMode } from '@shared/types'
+import type { LightingMode, LightPreviewMode } from '@shared/types'
+import { previewLight, sunlightTint } from '../lib/lightPreview'
 import { dayBands, sunDay, sunPosition, type BandSegment, type SunDay } from '../lib/sun'
 import { addDays, addMinutes, isValidTimeZone, offsetMinutes, utcToZoned, zoneAbbreviation, zonedToUtc } from '../lib/time'
 import { lookupTimeZone } from '../lib/timezone'
@@ -50,6 +52,7 @@ export class SunController {
   private lighting: LightingMode = 'sun'
   private shadowsWanted = true
   private detailWanted = true
+  private preview: LightPreviewMode = 'off'
   /** Heightmap terrain shadows are shading the view (the shadow map then only adds detail). */
   private terrainShadows = false
   /** A data overlay is on the globe: don't darken it by night. */
@@ -114,7 +117,8 @@ export class SunController {
     this.updateIndicator()
   }
 
-  configure(lighting: LightingMode, shadows: boolean, detailShadows: boolean): void {
+  configure(lighting: LightingMode, shadows: boolean, detailShadows: boolean, preview: LightPreviewMode): void {
+    this.preview = preview
     this.lighting = lighting
     this.shadowsWanted = shadows
     this.detailWanted = detailShadows
@@ -231,6 +235,11 @@ export class SunController {
       : DynamicAtmosphereLightingType.NONE
     // Night / twilight dimming for the (unlit) photorealistic mesh.
     this.tiles.setDaylight(simulated && !this.unlit ? 0.08 + 0.92 * smoothstep(-7, 2, this.altitude) : 1)
+    const preview = globeLit && this.preview !== 'off'
+    this.tiles.setLightPreview(preview ? previewLight(this.altitude) : null, preview && this.preview === 'clay')
+    // The stand-in globe is shaded by Cesium: there the preview adds the sun's color.
+    const [r, g, b] = preview ? sunlightTint(this.altitude) : [1, 1, 1]
+    this.sunLight.color = new Color(r, g, b)
     const wanted = simulated && this.shadowsWanted
     let enabled: boolean
     let distance: number
