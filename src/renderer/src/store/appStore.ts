@@ -20,6 +20,8 @@ import type { Horizon, SkylinePeak } from '../lib/panorama'
 import type { ProfileSample, ProfileStats, GeoPoint } from '../lib/profile'
 import type { BandSegment } from '../lib/sun'
 import { addDays } from '../lib/time'
+import type { FaceFilters, FaceGrid } from '../lib/faceLight'
+import type { StandSpot } from '../lib/standFinder'
 import type { TimetableInfo } from '../lib/homeRange/gtfs'
 import type { ReachGrid } from '../lib/homeRange/raster'
 import type { ReachStop } from '../lib/homeRange/stops'
@@ -121,7 +123,7 @@ export type Panel = 'time' | 'layers' | 'bookmarks'
 export type TimeTab = 'sun' | 'night' | 'weather' | 'season'
 
 /** Every tool panel. Panels that share a place on screen show one at a time (see useSheets). */
-export type Sheet = Panel | 'alignment' | 'horizon' | 'viewshed' | 'homeRange' | 'profile' | 'viewfinder'
+export type Sheet = Panel | 'alignment' | 'horizon' | 'viewshed' | 'faceLight' | 'homeRange' | 'profile' | 'viewfinder'
 
 export interface ProfileState {
   active: boolean
@@ -191,6 +193,19 @@ export interface AlignmentFilters {
   coreAnyMoon: boolean
 }
 
+/** "Where to stand": camera spots that put the sun or moon behind the subject on the simulated date. */
+export interface StandState {
+  on: boolean
+  body: 'sun' | 'moon'
+  /** Nearest spots to consider, meters. The farther away, the larger the disc against the subject. */
+  minDistance: number
+  status: 'idle' | 'loading' | 'ready' | 'error'
+  spots: StandSpot[]
+  /** The subject's zone, which the spots' times are shown in. */
+  timeZone: string
+  error: string | null
+}
+
 export interface AlignmentState {
   open: boolean
   pickMode: AlignmentPickMode
@@ -206,7 +221,7 @@ export interface AlignmentState {
   losSource: 'terrain' | 'tiles' | null
   filters: AlignmentFilters
   selectedMatchId: string | null
-  /** Whether clicking an alignment result also frames the shot from the Camera pin. */
+  stand: StandState
 }
 
 export interface ViewshedTarget {
@@ -237,6 +252,31 @@ export interface ViewshedState {
   levels: number
   target: ViewshedTarget | null
   stats: ViewshedStats | null
+  error: string | null
+}
+
+export interface FaceLightState {
+  open: boolean
+  /** Waiting for map clicks on the corners of a face. */
+  picking: boolean
+  corners: number
+  status: 'idle' | 'loading' | 'ready' | 'error'
+  /** 0–1 while loading. */
+  progress: number
+  face: {
+    latitude: number
+    longitude: number
+    /** Degrees: 0 flat, 90 a wall. */
+    slope: number
+    /** Compass direction it faces. */
+    aspect: number
+    /** The slope is the drawn outline's, because the terrain model has no such wall. */
+    fromOutline: boolean
+  } | null
+  grid: FaceGrid | null
+  filters: FaceFilters
+  /** Compass direction from the face to the viewer; null looks at it straight on. */
+  viewBearing: number | null
   error: string | null
 }
 
@@ -334,6 +374,19 @@ const emptyViewshed: ViewshedState = {
   error: null
 }
 
+const emptyFaceLight: FaceLightState = {
+  open: false,
+  picking: false,
+  corners: 0,
+  status: 'idle',
+  progress: 0,
+  face: null,
+  grid: null,
+  filters: { low: false, raking: false, side: false },
+  viewBearing: null,
+  error: null
+}
+
 const emptyHomeRange: HomeRangeState = {
   open: false,
   picking: false,
@@ -387,7 +440,8 @@ function emptyAlignment(startDate: string): AlignmentState {
     losLoading: false,
     losSource: null,
     filters: defaultAlignmentFilters(startDate),
-    selectedMatchId: null
+    selectedMatchId: null,
+    stand: { on: false, body: 'moon', minDistance: 0, status: 'idle', spots: [], timeZone: 'UTC', error: null }
   }
 }
 
@@ -426,6 +480,7 @@ export interface AppState {
   horizon: HorizonState
   alignment: AlignmentState
   viewshed: ViewshedState
+  faceLight: FaceLightState
   homeRange: HomeRangeState
   inspect: InspectInfo | null
   /** Line-of-sight status from the inspected point to the active viewshed target. */
@@ -474,8 +529,11 @@ export interface AppState {
   patchAlignment: (patch: Partial<AlignmentState>) => void
   patchAlignmentFilters: (patch: Partial<AlignmentFilters>) => void
   resetAlignment: () => void
+  patchStand: (patch: Partial<StandState>) => void
   patchViewshed: (patch: Partial<ViewshedState>) => void
   resetViewshed: () => void
+  patchFaceLight: (patch: Partial<FaceLightState>) => void
+  resetFaceLight: () => void
   patchHomeRange: (patch: Partial<HomeRangeState>) => void
   resetHomeRange: () => void
 }
@@ -523,6 +581,7 @@ export const useAppStore = create<AppState>()(
     horizon: emptyHorizon,
     alignment: emptyAlignment(todayIn().date),
     viewshed: emptyViewshed,
+    faceLight: emptyFaceLight,
     homeRange: emptyHomeRange,
     inspect: null,
     inspectViewshed: null,
@@ -590,8 +649,11 @@ export const useAppStore = create<AppState>()(
           eyeHeight: s.alignment.eyeHeight
         }
       })),
+    patchStand: (patch) => set((s) => ({ alignment: { ...s.alignment, stand: { ...s.alignment.stand, ...patch } } })),
     patchViewshed: (patch) => set((s) => ({ viewshed: { ...s.viewshed, ...patch } })),
     resetViewshed: () => set({ viewshed: emptyViewshed, inspectViewshed: null }),
+    patchFaceLight: (patch) => set((s) => ({ faceLight: { ...s.faceLight, ...patch } })),
+    resetFaceLight: () => set((s) => ({ faceLight: { ...emptyFaceLight, filters: s.faceLight.filters } })),
     patchHomeRange: (patch) => set((s) => ({ homeRange: { ...s.homeRange, ...patch } })),
     resetHomeRange: () => set({ homeRange: emptyHomeRange })
   }))

@@ -2,12 +2,15 @@ import {
   CallbackProperty,
   Cartesian2,
   Cartesian3,
+  Cartographic,
   ClassificationType,
   Color,
   SceneTransforms,
   type CesiumWidget,
   type Entity
 } from 'cesium'
+import { viewshedAreaSamples, type ViewshedPoint } from '../../lib/viewshed'
+import { LocalFrame } from '../shadows/HeightField'
 
 /** A click this close to the first corner closes the outline, pixels. */
 const CLOSE_PX = 12
@@ -26,6 +29,30 @@ export function outlineEntity(positions: Cartesian3[] | CallbackProperty, color:
       classificationType: ClassificationType.BOTH
     }
   }
+}
+
+/** Points on the map as meters east and north in a frame, with their ellipsoidal heights. */
+export function cornersIn(frame: LocalFrame, corners: Cartesian3[]): ViewshedPoint[] {
+  return corners.map((p) => {
+    const c = Cartographic.fromCartesian(p)
+    const { x, y } = frame.toLocal(c.longitude, c.latitude)
+    return { x, y, height: c.height }
+  })
+}
+
+/** Spreads sample points over an area and centers a frame on them. */
+export function layOutArea(corners: Cartesian3[]): { frame: LocalFrame; samples: ViewshedPoint[] } {
+  const first = Cartographic.fromCartesian(corners[0])
+  let frame = new LocalFrame(first.longitude, first.latitude)
+  let samples = viewshedAreaSamples(cornersIn(frame, corners))
+  if (samples.length > 0) {
+    const x = samples.reduce((sum, p) => sum + p.x, 0) / samples.length
+    const y = samples.reduce((sum, p) => sum + p.y, 0) / samples.length
+    const center = frame.toCartographic(x, y)
+    frame = new LocalFrame(center.longitude, center.latitude)
+    samples = viewshedAreaSamples(cornersIn(frame, corners))
+  }
+  return { frame, samples }
 }
 
 /** The outline of an area target while its corners are being clicked. */

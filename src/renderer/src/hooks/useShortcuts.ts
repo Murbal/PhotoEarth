@@ -58,6 +58,10 @@ export function handleEscape(): boolean {
     getEngine()?.pickViewshedTarget(null)
     return true
   }
+  if (s.faceLight.picking) {
+    getEngine()?.faceLight.setPicking(false)
+    return true
+  }
   if (s.homeRange.picking) {
     getEngine()?.homeRange.setPicking(false)
     return true
@@ -130,6 +134,12 @@ export function useShortcuts(): void {
         e.preventDefault()
         if (e.key === 'Enter') void getEngine()?.finishViewshedArea()
         else getEngine()?.viewshed.undoCorner()
+        return
+      }
+      if (s.faceLight.picking && (e.key === 'Enter' || e.key === 'Backspace')) {
+        e.preventDefault()
+        if (e.key === 'Enter') void getEngine()?.faceLight.finishArea()
+        else getEngine()?.faceLight.undoCorner()
         return
       }
       if (e.code === 'BracketLeft' || e.code === 'BracketRight') {

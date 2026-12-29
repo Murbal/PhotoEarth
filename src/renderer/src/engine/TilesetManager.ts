@@ -1,4 +1,5 @@
 import {
+  Cartesian2,
   Cartesian3,
   Cesium3DTileset,
   CustomShader,
@@ -12,6 +13,7 @@ import {
 } from 'cesium'
 import { classifyIonError } from '@shared/apiErrors'
 import type { ApiCheck } from '@shared/types'
+import { SKY_LIGHT, type PreviewLight } from '../lib/lightPreview'
 import { RECEIVER_GLSL } from './shadows/shaders'
 import type { ShadowBinding } from './shadows/ShadowCompute'
 import { ContentGate } from './ContentGate'
@@ -23,7 +25,7 @@ import { VIEWSHED_RECEIVER_UNIFORMS } from './ViewshedTool'
 import { httpStatusOf, responseTextOf } from './util'
 
 /** Shadowed surfaces keep this much of their color: a cool skylight tint. */
-export const SHADOW_TINT = new Cartesian3(0.4, 0.44, 0.54)
+export const SHADOW_TINT = Cartesian3.fromArray(SKY_LIGHT)
 
 /**
  * The tileset's shader. Google's tiles are unlit (lighting is baked into the photos), so
@@ -40,6 +42,9 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
     uniforms: {
       u_daylight: { type: UniformType.FLOAT, value: 1 },
       u_nightTint: { type: UniformType.VEC3, value: new Cartesian3(0.09, 0.11, 0.17) },
+      // Slope light preview: (on, clay), and the sunlight's color times its strength.
+      u_pePreview: { type: UniformType.VEC2, value: new Cartesian2(0, 0) },
+      u_peSunlight: { type: UniformType.VEC3, value: new Cartesian3(0, 0, 0) },
       u_peShadowTint: { type: UniformType.VEC3, value: SHADOW_TINT },
       u_peMask0: { type: UniformType.SAMPLER_2D, value: dummy },
       u_peMask1: { type: UniformType.SAMPLER_2D, value: dummy },
@@ -77,7 +82,18 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
         float vis = pe_terrainVisibility(fsInput.attributes.positionEC);
         vec3 night = u_nightTint * 3.0;
         pe_F0 = mix(night, u_peShadowTint, u_daylight);
-        pe_F1 = mix(night, vec3(1.0), u_daylight);
+        vec3 lit = vec3(1.0);
+        // Google's tiles have no normals: the triangle's own, turned toward the camera.
+        vec3 p = fsInput.attributes.positionEC;
+        vec3 face = cross(dFdx(p), dFdy(p));
+        if (u_pePreview.x > 0.5) {
+          float size = length(face);
+          vec3 n = size > 0.0 ? face / size : normalize(-p);
+          if (dot(n, p) > 0.0) n = -n;
+          lit = u_peShadowTint + u_peSunlight * max(dot(n, czm_sunDirectionEC), 0.0);
+          if (u_pePreview.y > 0.5) material.diffuse = vec3(0.4);
+        }
+        pe_F1 = mix(night, lit, u_daylight);
         pe_terrainVis = vis;
         material.diffuse *= pe_F0 + (pe_F1 - pe_F0) * vis;
         // Over the shading, so the overlay reads as its legend whatever the light.
@@ -239,6 +255,12 @@ export class TilesetManager {
   setShadows(enabled: boolean): void {
     this.shadows = enabled
     if (this.tileset) this.tileset.shadows = enabled ? ShadowMode.ENABLED : ShadowMode.DISABLED
+  }
+
+  /** Slope light preview (null: off), on the photo or on plain clay. */
+  setLightPreview(light: PreviewLight | null, clay: boolean): void {
+    this.shader.setUniform('u_pePreview', new Cartesian2(light ? 1 : 0, clay ? 1 : 0))
+    if (light) this.shader.setUniform('u_peSunlight', Cartesian3.fromArray(light.sun))
   }
 
   /** 1 = full daylight, 0 = night. */

@@ -22,8 +22,8 @@ void pe_over(inout vec3 color, inout float alpha, vec3 src, float srcAlpha) {
 
 czm_material czm_getMaterial(czm_materialInput materialInput) {
   czm_material material = czm_getDefaultMaterial(materialInput);
-  vec3 color = vec3(0.0);
-  float alpha = 0.0;
+  vec3 color = vec3(0.65);
+  float alpha = clay;
 
   if (shadowOpacity > 0.0) {
     float vis = pe_terrainVisibility(-materialInput.positionToEyeEC);
@@ -97,6 +97,7 @@ export class GlobeMaterial {
         type: 'PhotoEarthGlobe',
         uniforms: {
           shadowOpacity: 0,
+          clay: 0,
           ...receiverUniforms(this.shadows),
           ...viewshedReceiverUniforms(this.viewshed)
         },
@@ -110,17 +111,19 @@ export class GlobeMaterial {
 
   /**
    * `globeShown`: the globe is the 3D view right now. `terrainShadows` / `viewshedActive`: those
-   * layers have something to draw. Without either, the globe goes without a material.
+   * layers have something to draw. `clay`: plain gray instead of
+   * the map, for the slope light preview. Without any, the globe goes without a material.
    */
-  apply(globeShown: boolean, terrainShadows: boolean, viewshedActive: boolean): void {
+  apply(globeShown: boolean, terrainShadows: boolean, viewshedActive: boolean, clay: boolean): void {
     const globe = this.scene.globe
-    if (!globeShown || (!terrainShadows && !viewshedActive)) {
+    if (!globeShown || (!terrainShadows && !viewshedActive && !clay)) {
       if (globe.material) globe.material = undefined as unknown as Material
       this.scene.requestRender()
       return
     }
     const m = this.ensureMaterial()
     ;(m.uniforms as Record<string, unknown>).shadowOpacity = terrainShadows ? SHADOW_OPACITY : 0
+    ;(m.uniforms as Record<string, unknown>).clay = clay ? 1 : 0
     if (globe.material !== m) globe.material = m
     this.scene.requestRender()
   }

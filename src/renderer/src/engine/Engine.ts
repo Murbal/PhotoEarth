@@ -46,8 +46,10 @@ import { formatDistance } from '../lib/units'
 import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
 import { appState, useAppStore, type AppState, type ViewshedPicking } from '../store/appStore'
+import type { StandSpot } from '../lib/standFinder'
 import { AlignmentTool } from './AlignmentTool'
 import { CameraController, EYE_LEVEL_MAX_AGL } from './CameraController'
+import { FaceLightTool } from './FaceLightTool'
 import { GlobeMaterial } from './GlobeMaterial'
 import { GoogleImagery } from './GoogleImagery'
 import { HorizonTool } from './HorizonTool'
@@ -65,6 +67,7 @@ import { MoonController } from './MoonController'
 import { NightSky } from './NightSky'
 import { installDetailShadowPatch } from './shadows/detailShadowPatch'
 import { SpotSun } from './SpotSun'
+import { StandFinder } from './StandFinder'
 import { SunController } from './SunController'
 import { TerrainManager } from './TerrainManager'
 import { TerrainShadows } from './TerrainShadows'
@@ -118,6 +121,8 @@ export class Engine {
   readonly horizon: HorizonTool
   readonly alignment: AlignmentTool
   readonly viewshed: ViewshedTool
+  readonly faceLight: FaceLightTool
+  readonly standFinder: StandFinder
   readonly homeRange: HomeRangeTool
   readonly inspector: PointInspector
   readonly spotSun: SpotSun
@@ -271,6 +276,15 @@ export class Engine {
       samplePath: (points) => this.sampleProfile(points),
       onPickStart: () => this.cancelOtherPickModes('alignment')
     })
+    this.standFinder = new StandFinder(this.widget, () => this.terrain?.provider ?? null)
+    this.faceLight = new FaceLightTool(
+      this.widget,
+      () => this.terrain?.provider ?? null,
+      () => {
+        this.cancelOtherPickModes('faceLight')
+        this.inspector.clear()
+      }
+    )
     this.homeRange = new HomeRangeTool(
       this.widget,
       (lon, lat) => this.preciseGround(lon, lat),
@@ -347,6 +361,8 @@ export class Engine {
     this.preloader.destroy()
     this.markers.destroy()
     this.alignment.destroy()
+    this.standFinder.destroy()
+    this.faceLight.destroy()
     this.renderLoop.destroy()
     this.widget.destroy()
   }
@@ -467,7 +483,7 @@ export class Engine {
         }
       )
     )
-    s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.detailShadows], () => this.applyLighting()))
+    s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.detailShadows, st.settings.lightPreview], () => this.applyLighting()))
     s.push(subscribeJson((st) => st.settings.nightSky, (ns) => this.nightSky.configure(ns)))
     s.push(subscribeJson((st) => st.settings.showSunIndicator, () => this.sun.update()))
     s.push(subscribeJson((st) => st.settings.showMoonIndicator, () => this.moon.updateIndicator()))
@@ -585,7 +601,7 @@ export class Engine {
     this.imagery.setVisible(globe.show)
     this.lightPollution.configure(settings.lightPollution, globe.show)
     this.labels.refresh()
-    this.sun.configure(settings.lighting, settings.shadows, settings.detailShadows)
+    this.sun.configure(settings.lighting, settings.shadows, settings.detailShadows, settings.lightPreview)
     this.applyGlobeOverlays()
     this.applyTerrainShadows()
     this.requestRender()
@@ -597,14 +613,17 @@ export class Engine {
     // Neither the globe nor the 3D Tiles are shaded by day and night under a data overlay, so
     // its colors read as its legend says.
     this.sun.setUnlit(this.lightPollution.shown)
-    this.globeMaterial.apply(this.scene.globe.show, this.terrainShadows.ready, this.viewshed.ready)
+    const { lighting, lightPreview } = appState().settings
+    const clay = lightPreview === 'clay' && lighting === 'sun' && !this.lightPollution.shown
+    this.globeMaterial.apply(this.scene.globe.show, this.terrainShadows.ready, this.viewshed.ready, clay)
   }
 
   private applyLighting(): void {
     const { settings } = appState()
-    this.sun.configure(settings.lighting, settings.shadows, settings.detailShadows)
+    this.sun.configure(settings.lighting, settings.shadows, settings.detailShadows, settings.lightPreview)
     this.sun.update()
     this.updateNightSky()
+    this.applyGlobeOverlays()
   }
 
   private updateNightSky(): void {
@@ -656,6 +675,7 @@ export class Engine {
     h.setInputAction(() => {
       if (this.profile.drawing) this.profile.finish()
       else if (this.viewshed.picking === 'area') void this.finishViewshedArea()
+      else if (this.faceLight.picking) void this.faceLight.finishArea()
     }, ScreenSpaceEventType.RIGHT_CLICK)
     const canvas = this.scene.canvas
     const onCanvasLeave = (e: MouseEvent) => {
@@ -695,11 +715,21 @@ export class Engine {
       if (hit && this.viewshed.addCorner(hit, position)) void this.finishViewshedArea()
       return
     }
+    if (this.faceLight.picking) {
+      const hit = pickSurface(this.scene, position.x, position.y)
+      if (hit && this.faceLight.addCorner(hit, position)) void this.faceLight.finishArea()
+      return
+    }
     // Wait to see whether this is the first half of a double-click.
     if (this.clickTimer !== null) window.clearTimeout(this.clickTimer)
     const p = Cartesian2.clone(position)
     this.clickTimer = window.setTimeout(() => {
       this.clickTimer = null
+      const stand = this.homeRange.picking || this.viewshed.picking ? null : this.standFinder.hitTest(p.x, p.y)
+      if (stand) {
+        this.useStandSpot(stand)
+        return
+      }
       // A saved location's pin: open it (CPU hit test against the drawn pins, no GPU pick).
       const location = this.homeRange.picking ? null : this.markers.hitTest(p.x, p.y)
       const b = location ? appState().bookmarks.find((x) => x.id === location) : undefined
@@ -741,12 +771,16 @@ export class Engine {
       void this.finishViewshedArea()
       return
     }
+    if (this.faceLight.picking) {
+      void this.faceLight.finishArea()
+      return
+    }
     this.camera.flyToPoint(position)
   }
 
   private onMouseMove(position: Cartesian2): void {
     this.readouts.onMouseMove(position)
-    if (!this.profile.drawing && !this.profile.hasProfile && this.viewshed.picking !== 'area') return
+    if (!this.profile.drawing && !this.profile.hasProfile && this.viewshed.picking !== 'area' && !this.faceLight.picking) return
     this.pendingMove = Cartesian2.clone(position)
     if (this.moveRaf !== null) return
     this.moveRaf = requestAnimationFrame(() => {
@@ -755,6 +789,10 @@ export class Engine {
       if (!p) return
       if (this.viewshed.picking === 'area' && !this.profile.drawing) {
         this.viewshed.moveCorner(pickSurface(this.scene, p.x, p.y))
+        return
+      }
+      if (this.faceLight.picking && !this.profile.drawing) {
+        this.faceLight.moveCorner(pickSurface(this.scene, p.x, p.y))
         return
       }
       const picked = this.profile.drawing ? pickSurface(this.scene, p.x, p.y) : undefined
@@ -978,6 +1016,7 @@ export class Engine {
       d.lighting = shot.scene.lighting
       d.shadows = shot.scene.shadows
       d.detailShadows = shot.scene.detailShadows
+      d.lightPreview = shot.scene.lightPreview
       d.verticalExaggeration = shot.scene.verticalExaggeration
       d.imagery = shot.scene.imagery
       d.placeLabels = shot.scene.placeLabels
@@ -1315,10 +1354,11 @@ export class Engine {
   }
 
   /** Enforces mutual exclusion across map pick/draw modes so only one is active at a time. */
-  private cancelOtherPickModes(except: 'profile' | 'alignment' | 'viewshed' | 'homeRange'): void {
+  private cancelOtherPickModes(except: 'profile' | 'alignment' | 'viewshed' | 'faceLight' | 'homeRange'): void {
     if (except !== 'profile' && this.profile?.drawing) this.profile.cancelOrFinish()
     if (except !== 'alignment' && this.alignment?.pickMode !== null) this.alignment.setPickMode(null)
     if (except !== 'viewshed' && this.viewshed?.picking !== null) this.viewshed.setPicking(null)
+    if (except !== 'faceLight' && this.faceLight?.picking) this.faceLight.setPicking(false)
     if (except !== 'homeRange' && this.homeRange?.picking) this.homeRange.setPicking(false)
   }
 
@@ -1375,6 +1415,36 @@ export class Engine {
       },
       vs.viewerOffset
     )
+  }
+
+  /** Face light: outlines a (new) face on the map. */
+  drawFace(): void {
+    this.faceLight.start()
+    this.faceLight.setPicking(true)
+  }
+
+  /** Face light for the area the visible-area tool has as its target. */
+  async faceLightFromViewshed(): Promise<void> {
+    if (this.viewshed.targetArea) await this.faceLight.open(this.viewshed.targetArea)
+  }
+
+  /** Flies to the face that Face light is about. */
+  async flyToFace(): Promise<void> {
+    const c = this.faceLight.center
+    if (c) await this.camera.flyToLocation(toDeg(c.latitude), toDeg(c.longitude), { range: 4000, groundHeight: c.height })
+  }
+
+  /** Shot alignment with "Where to stand" on; asks for a subject first if there is none. */
+  openStandFinder(): void {
+    this.alignment.open(appState().alignment.subject ? null : 'subject')
+    appState().patchStand({ on: true })
+  }
+
+  /** Takes a "Where to stand" spot as the camera, at its time. */
+  useStandSpot(spot: StandSpot, look = false): void {
+    this.sun.setInstant(spot.utc, appState().alignment.stand.timeZone)
+    const placed = this.alignment.setCameraFromCoords(spot.longitude, spot.latitude, spot.ground)
+    if (look) void placed.then(() => this.lookAlongAlignment())
   }
 
   /** Opens the viewshed for the area just outlined (unless the outline isn't usable yet). */

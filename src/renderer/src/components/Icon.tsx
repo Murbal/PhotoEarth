@@ -13,6 +13,14 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </>
   ),
+  /** Sunlight falling on a slope: the Face light tool. */
+  faceLight: (
+    <>
+      <circle cx="6.5" cy="6.5" r="2.5" />
+      <path d="M3 20.5h18L15.5 7z" />
+      <path d="m9.5 9.5 3 3M6.5 12v3M12 6.5h1.5" />
+    </>
+  ),
   /** Stacked sheets: the Layers panel. */
   layers: (
     <>

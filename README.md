@@ -49,7 +49,7 @@ The bar on the left holds the main tools:
 
 - **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
 - **Viewfinder**: the view through a real lens.
-- **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Home Range*, *Elevation profile* and *Fly mode*.
+- **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Face light*, *Home Range*, *Elevation profile* and *Fly mode*.
 - **Layers**: everything the map can show: place names, light pollution, light and shadows, the night sky, direction lines and terrain height.
 - **Saved**: your scouting locations.
 
@@ -118,6 +118,16 @@ The target can also be an area, for a mountain face that a single point doesn't 
 
 Choose the radius in the panel; its options hold the target height (0 m for a peak, more for a tower or drone, up to 500 m), the viewer height, opacity, coloring by distance and distance rings. The panel shows how much of the terrain can see the target. Clicking any point while exploring inspects it as usual, reports whether it has unobstructed line of sight to the target (with distance, bearing, elevation angle and clearance), and lets you drop straight to eye level or open the viewfinder aimed back at the target. Needs a Cesium ion token.
 
+### Face light
+
+*Face light* (in the Tools menu or the palette) answers "when does this face get good light?". Draw an outline around a rock face, or start from the visible area's outline. The chart shows the whole year, one column per day and one row per time of day, colored by how much of the face is in direct sun, with the shadows of the surrounding terrain included. Narrow it down with *Low sun* (at most 10° up), *Raking* (light at 30° or less to the surface, which brings out texture) and *From the side*, seen straight on or from the current view. Click a point on the chart to set that date and time.
+
+It uses Cesium World Terrain, not the 3D Tiles. Where the terrain is too smooth to hold a steep wall, the direction of the outline you drew is used instead.
+
+### Light on slopes
+
+*Light on slopes* (under *Layers → Light*) shades the surface by its angle to the sun and warms the light when the sun is low. *Plain clay* swaps the photo for plain gray, so only the shape of the light is left. It is a preview, not an exposure: the photo already has shadows from the day it was taken, and clay shows the flat facets of the 3D model.
+
 ### Home Range
 
 `Shift+H` (or *Home Range* in the Tools menu or the palette) answers "where can I get to from home without a car, and still get back?". It colors everything public transport reaches within a time limit (30 minutes to 3 hours) on the date set in the time panel: *Get there* leaves home at a time, *Get back* has you home by a time, and *There and back* shows only places where both work. Travel times include waiting and walking. The stops in range stand on the map with their names and travel times, the busiest first; zoom in for smaller ones (*Stop names* in the options turns them off). The panel lists the saved locations in range, and inspecting a point shows its travel time, the stop to use and the walk from there.
@@ -157,6 +167,8 @@ Its limits: timetables are planned times, without delays or cancellations. Walki
 - **Geometry & framing readouts**: true compass bearing and geodesic reverse bearing, apparent vertical elevation angle (including Earth curvature and standard terrestrial refraction `k = 0.13`), horizontal and 3D slope distance, elevation difference, line-of-sight clearance, apparent Sun/Moon linear disc width at the subject distance (including lunar apogee–perigee range), and framing coverage in the active Viewfinder lens.
 - **Reverse Sun & Moon date finder**: searches forward across 30 days, 90 days, 1 year, 2 years or a custom date range (in the observer's local time zone, across DST transitions) for exact dates and times when the Sun or Moon aligns within configurable azimuth and altitude tolerances. The filters next to the date range hold the tolerances and, for Moon shots, the minimum illumination and sky light (golden hour, blue hour, twilight, night or daylight). Clicking a result sets the time to that exact instant; the figure beside it also stands you at the Camera pin aimed at the Subject.
 - **Milky Way nights**: choose *Milky Way* in the finder for the nights when the Galactic Core stands above the Subject, by default 2–20° above it and within 5° sideways, in astronomical darkness with the moon down. The filters set the height range, the sideways tolerance and the moon: down, down or thin (the *Milky Way* tab's *Allow thin moon*), or any. Each result is a night with its usable times, the best moment (the core most directly above the Subject), and the moon. Clicking it sets the time to the best moment; the figure beside it, *Look* and *Frame* aim between the Subject and the core, keeping the Subject in the frame. With no nights, the panel says whether the core never stands there from this Camera spot, or only in twilight, daylight or moonlight in this date range. Terrain behind the Subject is taken into account once the horizon panel is open at the Camera (*Check it* opens it); buildings and trees behind it aren't.
+
+- **Where to stand**: the finder the other way round. Set a Subject and a date, and it lists and draws the camera spots within 15 km that put the Sun or Moon right behind it, with the time for each. Click a spot to use it as the Camera, or its figure icon to look from there. Spots are checked against bare terrain, so trees and buildings may still be in the way. Close spots on steep ground are left out because the terrain isn't accurate enough there; on steep ground the others can still be off by about a degree, so check the view.
 
 ### Saved scouting locations
 
@@ -217,7 +229,7 @@ src/
     engine/    Engine (owns the CesiumWidget) and its managers:
                TilesetManager, TerrainManager, GoogleImagery, CameraController,
                SunController, MoonController, MilkyWayController, GlobeMaterial, ProfileTool, HorizonTool,
-               ViewshedTool, AlignmentTool, HomeRangeTool, StopLabels, PointInspector, Readouts,
+               ViewshedTool, AlignmentTool, StandFinder, FaceLightTool, HomeRangeTool, StopLabels, PointInspector, Readouts,
                LocationMarkers, TerrainShadows, quality presets
     components/ React overlay UI (the canvas belongs to Cesium)
     store/     Zustand app state; React writes it, the engine subscribes to it

@@ -18,6 +18,7 @@ import { useAppStore, type AlignmentFilters, type AlignmentRangePreset } from '.
 import { Icon } from './Icon'
 import { MoonDisc } from './MoonDisc'
 import { NumberField } from './NumberField'
+import { StandSection } from './StandSection'
 import { useSheet } from '../hooks/useSheets'
 
 const RANGE_DAYS: Record<Exclude<AlignmentRangePreset, 'custom'>, number> = {
@@ -486,6 +487,8 @@ function AlignmentPanelBody() {
             )}
           </div>
         )}
+
+        <StandSection skyLabels={SKY_BAND_LABEL} />
 
         <div className="section">
           <div className="align-find">

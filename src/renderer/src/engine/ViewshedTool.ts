@@ -22,7 +22,6 @@ import {
   computeViewshedProfile,
   VIEWSHED_AREA_MAX_REACH,
   VIEWSHED_LEVEL_COUNT,
-  viewshedAreaSamples,
   viewshedCoverageStats,
   viewshedLevelHalves,
   viewshedLevelResolutions,
@@ -34,7 +33,7 @@ import {
 import { appState, type ViewshedPicking } from '../store/appStore'
 import { formatDistance } from '../lib/units'
 import { HeightField, LocalFrame } from './shadows/HeightField'
-import { AreaDrawing, outlineEntity } from './viewshed/AreaDrawing'
+import { AreaDrawing, cornersIn, layOutArea, outlineEntity } from './viewshed/AreaDrawing'
 import { ViewshedCompute, type ViewshedBinding } from './viewshed/ViewshedCompute'
 import { toDeg } from './util'
 
@@ -180,12 +179,12 @@ export class ViewshedTool {
       appState().showToast('Add at least three corners around the area.')
       return
     }
-    const { frame, samples } = this.layOutArea(corners)
+    const { frame, samples } = layOutArea(corners)
     if (samples.length === 0) {
       appState().showToast('These corners are in a line. Add one to the side.')
       return
     }
-    const reach = Math.max(...this.cornersIn(frame, corners).map((p) => Math.hypot(p.x, p.y)))
+    const reach = Math.max(...cornersIn(frame, corners).map((p) => Math.hypot(p.x, p.y)))
     if (reach > VIEWSHED_AREA_MAX_REACH) {
       appState().showToast(`That area is too large: keep it within ${formatDistance(2 * VIEWSHED_AREA_MAX_REACH, this.units)} across. Undo a corner or start again.`)
       return
@@ -241,36 +240,13 @@ export class ViewshedTool {
 
   /** Opens or moves the viewshed analysis to the area inside `corners`. */
   async openArea(corners: Cartesian3[]): Promise<void> {
-    const { frame, samples } = this.layOutArea(corners)
+    const { frame, samples } = layOutArea(corners)
     if (samples.length === 0) return
     this.area = corners
-    this.outline = this.cornersIn(frame, corners)
+    this.outline = cornersIn(frame, corners)
     this.samples = samples
     const height = samples.reduce((sum, p) => sum + p.height, 0) / samples.length
     await this.openAt(new Cartographic(frame.longitude, frame.latitude, height), frame)
-  }
-
-  /** Spreads sample points over an area and centers a frame on them. */
-  private layOutArea(corners: Cartesian3[]): { frame: LocalFrame; samples: ViewshedPoint[] } {
-    const first = Cartographic.fromCartesian(corners[0])
-    let frame = new LocalFrame(first.longitude, first.latitude)
-    let samples = viewshedAreaSamples(this.cornersIn(frame, corners))
-    if (samples.length > 0) {
-      const x = samples.reduce((sum, p) => sum + p.x, 0) / samples.length
-      const y = samples.reduce((sum, p) => sum + p.y, 0) / samples.length
-      const center = frame.toCartographic(x, y)
-      frame = new LocalFrame(center.longitude, center.latitude)
-      samples = viewshedAreaSamples(this.cornersIn(frame, corners))
-    }
-    return { frame, samples }
-  }
-
-  private cornersIn(frame: LocalFrame, corners: Cartesian3[]): ViewshedPoint[] {
-    return corners.map((p) => {
-      const c = Cartographic.fromCartesian(p)
-      const { x, y } = frame.toLocal(c.longitude, c.latitude)
-      return { x, y, height: c.height }
-    })
   }
 
   private async openAt(c: Cartographic, frame: LocalFrame, surface?: Promise<number | undefined>): Promise<void> {

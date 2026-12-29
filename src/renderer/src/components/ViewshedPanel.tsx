@@ -128,6 +128,11 @@ export function ViewshedPanel() {
           <Icon name="area" size={14} />
           Draw area
         </button>
+        {targetArea && (
+          <button className="btn" title="When direct sun reaches this area through the year, and at what angle" onClick={() => void engine?.faceLightFromViewshed()}>
+            Light on it
+          </button>
+        )}
         {state.target && (
           <button className="btn" title="Fly to the target" onClick={() => void engine?.flyToViewshedTarget()}>
             Go to it
