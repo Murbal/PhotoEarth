@@ -1,7 +1,8 @@
-import { copyFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { IPC } from '@shared/ipc'
+import { embedPngText, PHOTOEARTH_PNG_KEYWORD } from '@shared/pngMetadata'
 import type { ApiKeys, ExportShotResult, Settings } from '@shared/types'
 import type { BookmarkStore } from './bookmarks'
 import { createHandlers, type HandledChannel } from '../host/handlers'
@@ -28,7 +29,7 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
     dialogWindow ? dialog.showOpenDialog(dialogWindow, options) : dialog.showOpenDialog(options)
   )
 
-  const exportShot = async (file: string, suggestedName: string): Promise<ExportShotResult> => {
+  const exportShot = async (file: string, suggestedName: string, recipe: string): Promise<ExportShotResult> => {
     const src = bookmarks.photos.resolve(file)
     if (!src) return { ok: false, error: 'The image file could not be found.' }
     const options: Electron.SaveDialogOptions = {
@@ -39,7 +40,7 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
     const res = dialogWindow ? await dialog.showSaveDialog(dialogWindow, options) : await dialog.showSaveDialog(options)
     if (res.canceled || !res.filePath) return { ok: true, cancelled: true }
     try {
-      await copyFile(src, res.filePath)
+      await writeFile(res.filePath, embedPngText(await readFile(src), PHOTOEARTH_PNG_KEYWORD, recipe))
       return { ok: true, fileName: basename(res.filePath) }
     } catch (err) {
       console.error('[photoearth] Could not export composition image:', err)

@@ -2,7 +2,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createHandlers } from '../../src/host/handlers'
 import { BookmarkStore } from '../../src/main/bookmarks'
+import { IPC } from '../../src/shared/ipc'
 import { crc32, embedPngText, extractPngText, isPng, PHOTOEARTH_PNG_KEYWORD } from '../../src/shared/pngMetadata'
 import {
   applyShotPatch,
@@ -254,6 +256,19 @@ describe('BookmarkStore shots persistence', () => {
     const edited = store.updateShot(shot.id, { name: 'Mürren Ridge · 35 mm', notes: 'Updated' })!
     expect(edited.name).toBe('Mürren Ridge · 35 mm')
     expect(edited.notes).toBe('Updated')
+
+    // Exports carry the current name and notes, not the ones embedded at capture.
+    const exported: string[][] = []
+    const handlers = createHandlers({
+      bookmarks: store,
+      exportShot: async (...args: string[]) => {
+        exported.push(args)
+        return { ok: true }
+      }
+    } as unknown as Parameters<typeof createHandlers>[0])
+    void handlers[IPC.shotsExport](shot.id)
+    expect(exported[0].slice(0, 2)).toEqual([shot.file, 'Mürren Ridge · 35 mm.png'])
+    expect(parseShotRecipe(exported[0][2])).toEqual({ ...recipe, name: 'Mürren Ridge · 35 mm', notes: 'Updated', capturedAt: shot.createdAt })
 
     // Removing the linked location detaches the shot instead of deleting it.
     store.remove(loc.id)

@@ -28,7 +28,7 @@ export async function saveCurrentView(opts: { name?: string; edit?: boolean } = 
   const saved = await window.photoearth.bookmarks.create(engine.bookmarkFromView(label, settings.bookmarkIncludeTime))
   // Opens on the new location, or on the list where it now is: never on another location's
   // details left open from before.
-  set({ bookmarks: [...appState().bookmarks, saved], activeLocation: opts.edit ? saved.id : null })
+  set({ bookmarks: [...appState().bookmarks, saved], activeLocation: opts.edit ? saved.id : null, visitedLocation: saved.id })
   togglePanel('bookmarks', true)
   showToast('Location saved')
   return saved
@@ -47,6 +47,7 @@ export async function setLocationToCurrentView(id: string): Promise<void> {
   if (!engine || !b) return
   const view = engine.bookmarkFromView(b.name, appState().settings.bookmarkIncludeTime)
   await updateLocation(id, { ...view, time: view.time ?? null, viewfinder: view.viewfinder ?? null })
+  appState().set({ visitedLocation: id })
   appState().showToast('Location updated to the current view')
 }
 
@@ -58,7 +59,8 @@ export async function deleteLocation(id: string): Promise<void> {
     bookmarks: s.bookmarks.filter((b) => b.id !== id),
     profiles: s.profiles.filter((p) => p.locationId !== id),
     shots: s.shots.map((shot) => (shot.locationId === id ? { ...shot, locationId: null } : shot)),
-    activeLocation: s.activeLocation === id ? null : s.activeLocation
+    activeLocation: s.activeLocation === id ? null : s.activeLocation,
+    visitedLocation: s.visitedLocation === id ? null : s.visitedLocation
   })
   if (s.photoViewer?.locationId === id) s.set({ photoViewer: null })
 }

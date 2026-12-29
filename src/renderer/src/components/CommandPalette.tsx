@@ -4,10 +4,12 @@ import { getCommands, type Command } from '../commands'
 import { getEngine } from '../engine/instance'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { flyToBookmark, openProfile } from '../lib/locations'
+import { openShot } from '../lib/shots'
 import { coordinateProblem, formatLatLon, isShortMapsLink, parseLocationInput } from '@shared/coords'
 import { isViewLink, parseViewLink } from '@shared/viewLink'
 import { PlacesSession } from '../lib/places'
 import { resolveShortLink } from '../lib/shortLinks'
+import { formatClock, formatShortDate, utcToZoned } from '../lib/time'
 import { BAD_VIEW_LINK, openViewLink } from '../lib/viewLinks'
 import { useAppStore, appState } from '../store/appStore'
 import { Icon, type IconName } from './Icon'
@@ -60,6 +62,7 @@ function PaletteDialog() {
   const set = useAppStore((s) => s.set)
   const bookmarks = useAppStore((s) => s.bookmarks)
   const profiles = useAppStore((s) => s.profiles)
+  const shots = useAppStore((s) => s.shots)
   const hasGoogleKey = useAppStore((s) => !!s.keys.googleApiKey)
   const target = useAppStore((s) => s.target)
   const [query, setQuery] = useState('')
@@ -194,6 +197,18 @@ function PaletteDialog() {
     }
     if (q) {
       const names = new Map(bookmarks.map((b) => [b.id, b.name]))
+      const found = shots
+        .map((s) => ({ s, score: matches(q, s.name, s.notes, 'composition', names.get(s.locationId ?? '')) }))
+        .filter((x) => x.score > 0)
+        // Newest first among equals, as in the gallery.
+        .reverse()
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5)
+      for (const { s } of found) {
+        const t = utcToZoned(Date.parse(s.time.utc), s.time.timeZone)
+        const subtitle = [names.get(s.locationId ?? ''), `${formatShortDate(t.date)}, ${formatClock(t.minutes)}`].filter(Boolean).join(' · ')
+        out.push({ key: `shot-${s.id}`, group: 'Saved compositions', icon: 'compare', title: s.name, subtitle, run: () => openShot(s.id) })
+      }
       for (const p of profiles.filter((p) => matches(q, p.name, 'profile', names.get(p.locationId ?? '')) > 0).slice(0, 4)) {
         const at = p.locationId ? names.get(p.locationId) : undefined
         out.push({ key: `pr-${p.id}`, group: 'Saved profiles', icon: 'profile', title: p.name, subtitle: at, run: () => openProfile(p) })
@@ -226,7 +241,7 @@ function PaletteDialog() {
       })
     }
     return out
-  }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, session, canSearch, placesError])
+  }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, shots, session, canSearch, placesError])
 
   useEffect(() => setSelected(0), [q, places.length])
   const selectedIndex = items.length === 0 ? -1 : Math.min(selected, items.length - 1)
@@ -277,7 +292,7 @@ function PaletteDialog() {
           <input
             ref={inputRef}
             value={query}
-            placeholder={hasGoogleKey ? 'Search places, coordinates or commands' : 'Search coordinates, saved locations or commands'}
+            placeholder={hasGoogleKey ? 'Search places, coordinates or commands' : 'Search coordinates, saved places or commands'}
             enterKeyHint={active?.keepOpen ? 'search' : 'go'}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {

@@ -71,7 +71,7 @@ Side panels open one at a time beside the bar, and tool panels one at a time at 
 | `G` | Eye level (1.7 m) at the cursor; WASD then walks along the ground |
 | Location button (bottom right) | Fly to this device's location and pin it |
 | `N` / `U` / `R` | Face north / top-down / level horizon |
-| `Ctrl+K` | Search places, paste coordinates (decimal, DMS, Google Maps URLs) or a view link, saved locations and profiles, commands |
+| `Ctrl+K` | Search places, paste coordinates (decimal, DMS, Google Maps URLs) or a view link, saved locations, compositions and profiles, commands |
 | `Ctrl+B` | Save the view as a scouting location |
 | `T` / `L` / `P` | Time / layers / elevation profile |
 | `V` | Viewfinder: frame the view through a real sensor and focal length |
@@ -98,6 +98,7 @@ A `photoearth://` link opens one exact view in the viewfinder: position, directi
 | `heading`, `pitch` | Degrees from true north, and above (+) or below (−) the horizon |
 | `focal` | Real focal length, 8 to 800 mm |
 | `sensor` | `ff` (default), `apsc`, `apsc-canon`, `m43`, `1in`, `mf44` or `phone` |
+| `frame` | Frame shape: `3:2`, `4:3`, `1:1`, `4:5`, `5:4`, `16:9` or `65:24`. Without it, the sensor's own |
 | `portrait` | `1` for an upright frame |
 | `eye` | Camera height above the ground in meters, 1.7 by default |
 | `time` | Local time at the camera. Without it, the simulated time stays |
@@ -180,6 +181,14 @@ Its limits: timetables are planned times, without delays or cancellations. Walki
 
 Dragging turns the camera in place to aim the lens, at any height; right-drag still orbits and WASD moves. The scroll wheel still moves the camera rather than zooming the lens, and `G` (eye level) plus WASD walk you to the spot. Looking around (dragging, arrow keys, fly mode) slows down in proportion to the narrower field of view. The lens settings are remembered, and a bookmark saved in viewfinder mode reopens framed with the same lens.
 
+### Compositions
+
+`C` (or the shutter in the viewfinder) captures the frame as a composition: the image together with everything needed to rebuild the view, that is the camera, lens, time and light. `Shift+C` opens them all: compare up to four side by side with their differences listed, slide between two, or open one to rename it, add notes and rebuild its exact view.
+
+A composition captured at a saved location (within 2 km of it, after flying there or with it open) is filed under it; the message after capturing says which, and *Location* in its details changes it. Compositions also show up in the search box and as orange pins on the map, which *Layers → Saved locations and compositions* hides.
+
+*Export PNG* writes the image with the view embedded, including the current name and notes: drop such a file on the compositions window to import it. The map data credits are drawn in the corner of the image. Google's terms limit how images of its maps may be used, so check them before publishing one.
+
 ## Development
 
 ```bash
@@ -230,7 +239,7 @@ src/
                TilesetManager, TerrainManager, GoogleImagery, CameraController,
                SunController, MoonController, MilkyWayController, GlobeMaterial, ProfileTool, HorizonTool,
                ViewshedTool, AlignmentTool, StandFinder, FaceLightTool, HomeRangeTool, StopLabels, PointInspector, Readouts,
-               LocationMarkers, TerrainShadows, quality presets
+               MapPins, TerrainShadows, quality presets
     components/ React overlay UI (the canvas belongs to Cesium)
     store/     Zustand app state; React writes it, the engine subscribes to it
     lib/       pure, unit-tested logic: time zones, sun, moon, milky way & astro windows, alignment, seasons, coordinates, geoid,

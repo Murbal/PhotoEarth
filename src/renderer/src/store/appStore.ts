@@ -507,6 +507,8 @@ export interface AppState {
   locationFilter: LocationFilter
   /** The location open in the editor, highlighted on the map. */
   activeLocation: string | null
+  /** The location last flown to or saved: captures made there belong to it. */
+  visitedLocation: string | null
   terrainReady: boolean
   tilesetReady: boolean
   /** Dev-only toggle (PHOTOEARTH_NO_3D_TILES=1): skip loading Photorealistic 3D Tiles. */
@@ -600,6 +602,7 @@ export const useAppStore = create<AppState>()(
     shots: [],
     locationFilter: NO_FILTER,
     activeLocation: null,
+    visitedLocation: null,
     terrainReady: false,
     tilesetReady: false,
     disable3dTiles: false,

@@ -14,6 +14,7 @@ describe('view links', () => {
       pitch: -2,
       focal: 35,
       sensor: 'apsc',
+      aspect: 'native',
       portrait: true,
       time: { date: '2027-10-16', minutes: 435 }
     })
@@ -65,6 +66,16 @@ describe('view links', () => {
     expect(parseViewLink(minimalUrl)).toEqual(minimal)
   })
 
+  it('keeps the frame shape, and leaves it out when it is the sensor\'s own', () => {
+    const view = { latitude: 46.5, longitude: 7.9, heading: 10, pitch: 0, focal: 35 }
+    const url = formatViewLink({ ...view, aspect: '65:24' })
+    expect(url).toContain('frame=65:24')
+    expect(parseViewLink(url)?.aspect).toBe('65:24')
+    expect(formatViewLink({ ...view, aspect: 'native' })).not.toContain('frame=')
+    expect(parseViewLink(formatViewLink(view))?.aspect).toBe('native')
+    expect(parseViewLink(`${formatViewLink(view)}&frame=7:1`)).toBeNull()
+  })
+
   it('handles custom sensors gracefully by converting to 35 mm full-frame equivalent', () => {
     // 18×12 mm sensor has crop factor 2.0 relative to 36×24 mm full-frame: 25 mm → 50 mm eq.
     const url = formatViewLink({
@@ -110,6 +121,7 @@ describe('view links', () => {
     expect(url).not.toContain('e-')
     expect(url).not.toContain('time=')
     expect(parseViewLink(url)).toEqual({
+      aspect: 'native',
       latitude: 0,
       longitude: 0,
       eye: 100_000,

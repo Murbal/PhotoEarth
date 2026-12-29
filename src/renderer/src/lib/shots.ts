@@ -5,6 +5,7 @@ import { embedPngText, extractPngText, isPng, PHOTOEARTH_PNG_KEYWORD } from '@sh
 import { buildShotRecipe, parseShotRecipe } from '@shared/shots'
 import type { SavedShot, ShotPatch, ShotRecipe, ViewfinderSettings } from '@shared/types'
 import { getEngine } from '../engine/instance'
+import { captureLocation } from './captureLocation'
 import { appState } from '../store/appStore'
 import { formatFocal } from './lens'
 import { makeThumbnail } from './photos'
@@ -42,6 +43,12 @@ export async function captureViewfinderShot(opts: { name?: string } = {}): Promi
     appState().set({ shutterFlash: appState().shutterFlash + 1 })
 
     const s = appState()
+    const location = captureLocation(
+      [s.panels.bookmarks ? s.activeLocation : null, s.visitedLocation],
+      s.bookmarks,
+      captured.camera,
+      captured.meta.target
+    )
     const name = opts.name?.trim() || defaultShotName(captured.viewfinder, s.destination, captured.meta.target ?? s.target, s.shots.length)
     const now = new Date().toISOString()
     const recipe = buildShotRecipe({
@@ -65,7 +72,7 @@ export async function captureViewfinderShot(opts: { name?: string } = {}): Promi
       time: captured.time,
       scene: captured.scene,
       meta: captured.meta,
-      locationId: s.activeLocation,
+      locationId: location?.id ?? null,
       data: pngWithMeta,
       thumb,
       width,
@@ -76,9 +83,8 @@ export async function captureViewfinderShot(opts: { name?: string } = {}): Promi
       return null
     }
     appState().set({ shots: [...appState().shots, res.shot] })
-    appState().showToast(
-      isTouchOnly ? 'Composition saved' : `Composition saved — ${shortcutLabel('Shift+C')} to compare`
-    )
+    const saved = location ? `Composition saved with “${location.name}”` : 'Composition saved'
+    appState().showToast(isTouchOnly ? saved : `${saved} — ${shortcutLabel('Shift+C')} to compare`)
     return res.shot
   } catch (err) {
     console.error('[photoearth] captureViewfinderShot failed:', err)
@@ -90,12 +96,20 @@ export async function captureViewfinderShot(opts: { name?: string } = {}): Promi
 }
 
 /** Reconstructs a saved composition (or imported recipe) in the 3D viewfinder immediately. */
-export function restoreShot(shot: Pick<SavedShot, 'name' | 'camera' | 'viewfinder' | 'time' | 'scene' | 'meta'>): void {
+export function restoreShot(
+  shot: Pick<SavedShot, 'name' | 'camera' | 'viewfinder' | 'time' | 'scene' | 'meta'> & Partial<Pick<SavedShot, 'locationId'>>
+): void {
   const engine = getEngine()
   if (!engine) return
   engine.restoreShot({ ...shot, eyeLevel: shot.meta.eyeLevel })
-  appState().set({ compositionsOpen: false })
+  // Variations captured from here belong to the same location.
+  appState().set({ compositionsOpen: false, visitedLocation: shot.locationId ?? null })
   appState().showToast(`Restored “${shot.name}”`)
+}
+
+/** Opens a saved composition's image and details. */
+export function openShot(id: string): void {
+  appState().set({ compositionsInspectId: id, compositionsOpen: true })
 }
 
 export async function updateShot(id: string, patch: ShotPatch): Promise<SavedShot | null> {
