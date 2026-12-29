@@ -8,6 +8,7 @@ import { formatElevation, formatPointForClipboard } from '../lib/units'
 import { appState, useAppStore, type SpotSunInfo, type ViewshedPicking } from '../store/appStore'
 import { Icon } from './Icon'
 import { SkyReadout, skySummary } from './LightPollution'
+import { HomeRangeReadout } from './HomeRangePanel'
 import { ViewshedReadout } from './ViewshedPanel'
 
 export function StatusChips() {
@@ -21,6 +22,7 @@ export function StatusChips() {
   const horizonOpen = useAppStore((s) => s.horizon.open)
   const alignPick = useAppStore((s) => (s.alignment.open ? s.alignment.pickMode : null))
   const viewshedPicking = useAppStore((s) => s.viewshed.picking)
+  const pickingHome = useAppStore((s) => s.homeRange.picking)
   const viewshedCorners = useAppStore((s) => s.viewshed.corners)
   return (
     <div className="chip-row">
@@ -96,7 +98,15 @@ export function StatusChips() {
           </button>
         </span>
       )}
-      {horizonOpen && !profileDrawing && !alignPick && !viewshedPicking && (
+      {pickingHome && (
+        <span className="panel chip" role="status">
+          <Icon name="home" size={14} /> Home Range: {isTouchOnly ? 'tap' : 'click'} the map to set your home
+          <button className="icon-btn small" aria-label="Cancel" title="Cancel (Esc)" onClick={() => getEngine()?.homeRange.setPicking(false)}>
+            <Icon name="close" size={12} />
+          </button>
+        </span>
+      )}
+      {horizonOpen && !profileDrawing && !alignPick && !viewshedPicking && !pickingHome && (
         <span className="panel chip" role="status">
           {isTouchOnly ? 'Horizon: tap the map to move the observer' : 'Horizon: click the map to move the observer'}
         </span>
@@ -272,6 +282,7 @@ export function InspectCard() {
         {inspect.loading && <span className="faint"> …</span>}
       </div>
       <ViewshedReadout />
+      <HomeRangeReadout />
       <SpotSunTimes />
       <SkyReadout />
       <div className="inspect-actions" role="group" aria-label="From this point">

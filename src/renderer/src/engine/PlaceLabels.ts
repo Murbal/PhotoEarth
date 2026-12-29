@@ -115,6 +115,8 @@ const FAR = new Cartesian3(1e12, 0, 0)
  * Results are kept in memory for the session only.
  */
 export class PlaceLabels {
+  /** Screen areas other labels take (CSS pixels); names keep clear of them. */
+  avoid: () => ScreenBox[] = () => []
   private readonly collection: LabelCollection
   private readonly known = new Map<string, KnownPlace>()
   private readonly entries = new Map<string, Entry>()
@@ -206,7 +208,8 @@ export class PlaceLabels {
     this.poke()
   }
 
-  private poke(): void {
+  /** Declutters again (call when `avoid` changed). */
+  poke(): void {
     this.dirty = true
     this.requestUpdate()
   }
@@ -443,7 +446,8 @@ export class PlaceLabels {
       candidates.push(entry)
       boxes.push({ x: screen.x - entry.width / 2, y: screen.y - 4 - entry.height, width: entry.width, height: entry.height })
     }
-    const kept = new Set(declutter(boxes, 6, MAX_VISIBLE))
+    const avoid = this.avoid()
+    const kept = new Set(declutter([...avoid, ...boxes], 6, avoid.length + MAX_VISIBLE).map((i) => i - avoid.length))
     let changed = false
     const shown = new Set<Entry>()
     candidates.forEach((entry, i) => {

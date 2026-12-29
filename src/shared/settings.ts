@@ -2,6 +2,8 @@ import type {
   CameraView,
   CompositionGuide,
   FrameAspect,
+  HomeRangeMode,
+  HomeRangeSettings,
   ImageryType,
   LightPollutionSourceId,
   NightSkySettings,
@@ -51,6 +53,11 @@ export const VIEWSHED_COLOR_MODES: readonly ViewshedColorMode[] = ['distance', '
 export const VIEWSHED_RADIUS_RANGE = { min: 1000, max: 100000 } as const
 /** Viewshed target / viewer height offset range above ground, meters. */
 export const VIEWSHED_OFFSET_RANGE = { min: 0, max: 500 } as const
+export const HOME_RANGE_MODES: readonly HomeRangeMode[] = ['out', 'back', 'both']
+/** Longest journeys to choose from, minutes. */
+export const HOME_RANGE_MINUTES: readonly number[] = [30, 45, 60, 75, 90, 120, 150, 180]
+export const HOME_RANGE_FLEXIBLE: readonly number[] = [0, 30, 60, 120]
+export const HOME_RANGE_WALKS: readonly number[] = [5, 10, 15, 30, 45, 60]
 export const MIN_EXAGGERATION = 1
 export const MAX_EXAGGERATION = 3
 /** Minimum Galactic Core altitude range for the astro dark-window setting, degrees. */
@@ -81,6 +88,10 @@ export function defaultViewfinder(): ViewfinderSettings {
 
 export function defaultViewshed(): ViewshedSettings {
   return { radius: 15000, targetOffset: 1.7, viewerOffset: 1.7, opacity: 0.45, colorMode: 'distance', showRings: true }
+}
+
+export function defaultHomeRange(): HomeRangeSettings {
+  return { home: null, mode: 'out', maxMinutes: 90, leave: 480, homeBy: 1320, flexible: 60, walkMinutes: 15, opacity: 0.6, stopNames: true }
 }
 
 export function defaultNightSky(): NightSkySettings {
@@ -124,6 +135,7 @@ export function defaultSettings(): Settings {
     viewfinder: defaultViewfinder(),
     horizon: { moon: true, milkyWay: true, peakNames: true },
     viewshed: defaultViewshed(),
+    homeRange: defaultHomeRange(),
     bookmarkIncludeTime: true,
     showLocationMarkers: true,
     onboardingComplete: false
@@ -151,6 +163,10 @@ function bool(v: Json, fallback: boolean): boolean {
 
 function oneOf<T extends string>(v: Json, options: readonly T[], fallback: T): T {
   return typeof v === 'string' && (options as readonly string[]).includes(v) ? (v as T) : fallback
+}
+
+function choice(v: Json, options: readonly number[], fallback: number): number {
+  return finite(v) && options.includes(v) ? v : fallback
 }
 
 function nullableNum(v: Json, min: number, max: number): number | null {
@@ -187,6 +203,26 @@ export function sanitizeViewfinder(v: Json): ViewfinderSettings {
     aspect: oneOf(r.aspect, FRAME_ASPECTS, d.aspect),
     portrait: bool(r.portrait, d.portrait),
     guide: oneOf(r.guide, COMPOSITION_GUIDES, d.guide)
+  }
+}
+
+export function sanitizeHomeRange(v: Json): HomeRangeSettings {
+  const d = defaultHomeRange()
+  const r = isObject(v) ? v : {}
+  const home = isObject(r.home) ? r.home : {}
+  return {
+    home:
+      finite(home.longitude) && finite(home.latitude)
+        ? { longitude: clamp(home.longitude, -180, 180), latitude: clamp(home.latitude, -85, 85) }
+        : null,
+    mode: oneOf(r.mode, HOME_RANGE_MODES, d.mode),
+    maxMinutes: choice(r.maxMinutes, HOME_RANGE_MINUTES, d.maxMinutes),
+    leave: Math.round(num(r.leave, d.leave, 0, 1439)),
+    homeBy: Math.round(num(r.homeBy, d.homeBy, 0, 1439)),
+    flexible: choice(r.flexible, HOME_RANGE_FLEXIBLE, d.flexible),
+    walkMinutes: choice(r.walkMinutes, HOME_RANGE_WALKS, d.walkMinutes),
+    opacity: num(r.opacity, d.opacity, 0.1, 0.9),
+    stopNames: bool(r.stopNames, d.stopNames)
   }
 }
 
@@ -277,6 +313,7 @@ export function sanitizeSettings(raw: Json): Settings {
       colorMode: oneOf(vs.colorMode, VIEWSHED_COLOR_MODES, d.viewshed.colorMode),
       showRings: bool(vs.showRings, d.viewshed.showRings)
     },
+    homeRange: sanitizeHomeRange(r.homeRange),
     bookmarkIncludeTime: bool(r.bookmarkIncludeTime, d.bookmarkIncludeTime),
     showLocationMarkers: bool(r.showLocationMarkers, d.showLocationMarkers),
     onboardingComplete: bool(r.onboardingComplete, d.onboardingComplete)

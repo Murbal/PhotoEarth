@@ -49,7 +49,7 @@ The bar on the left holds the main tools:
 
 - **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
 - **Viewfinder**: the view through a real lens.
-- **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Elevation profile* and *Fly mode*.
+- **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Home Range*, *Elevation profile* and *Fly mode*.
 - **Layers**: everything the map can show: place names, light pollution, light and shadows, the night sky, direction lines and terrain height.
 - **Saved**: your scouting locations.
 
@@ -77,6 +77,7 @@ Side panels open one at a time beside the bar, and tool panels one at a time at 
 | `V` | Viewfinder: frame the view through a real sensor and focal length |
 | `Shift+V` | Visible area: highlight all terrain with line of sight to a target point or area |
 | `H` | Horizon: the skyline with the sun, moon and Milky Way paths |
+| `Shift+H` | Home Range: where public transport can take you from home, and back |
 | `X` | Shot alignment: dates when the sun, moon or Milky Way lines up with a subject |
 | `,` / `.`, `Shift+,` / `Shift+.` | Viewfinder: previous / next focal length preset, ∓5 % |
 | `M` | Place names on / off (once *Google place names* is on in Settings) |
@@ -116,6 +117,37 @@ Scroll to zoom, drag to turn, or jump to the sunrise or sunset close-up; *True p
 The target can also be an area, for a mountain face that a single point doesn't stand for: *Draw area*, click the corners around it, and double-click to finish (`Enter` also finishes, `Backspace` removes the last corner, up to about 5 km across). Up to 24 points spread evenly over the face are traced one by one, and the terrain that sees any of them is tinted by how much of the area is in view. The area itself stays uncolored.
 
 Choose the radius in the panel; its options hold the target height (0 m for a peak, more for a tower or drone, up to 500 m), the viewer height, opacity, coloring by distance and distance rings. The panel shows how much of the terrain can see the target. Clicking any point while exploring inspects it as usual, reports whether it has unobstructed line of sight to the target (with distance, bearing, elevation angle and clearance), and lets you drop straight to eye level or open the viewfinder aimed back at the target. Needs a Cesium ion token.
+
+### Home Range
+
+`Shift+H` (or *Home Range* in the Tools menu or the palette) answers "where can I get to from home without a car, and still get back?". It colors everything public transport reaches within a time limit (30 minutes to 3 hours) on the date set in the time panel: *Get there* leaves home at a time, *Get back* has you home by a time, and *There and back* shows only places where both work. Travel times include waiting and walking. The stops in range stand on the map with their names and travel times, the busiest first; zoom in for smaller ones (*Stop names* in the options turns them off). The panel lists the saved locations in range, and inspecting a point shows its travel time, the stop to use and the walk from there.
+
+It runs entirely on your computer, from timetables you import once. Nothing about your home or your searches is sent anywhere.
+
+1. Set your home: pick it on the map, or use your location or the last search result.
+2. Import one or more GTFS `.zip` files (below). Near a border, import the neighboring country's too: connections across timetables are found by walking distance between stops. Only stops within 300 km of home are kept, so import again after moving far.
+
+Import a newer file with the same name to replace the old one. The panel says so when the timetables don't cover the chosen date.
+
+Its limits: timetables are planned times, without delays or cancellations. Walking is estimated from straight-line distance at 4.5 km/h, ignoring rivers and slopes. It shows where you can get to, not which connection to take, so check the operator's journey planner before you go.
+
+#### Where to get timetables
+
+[Mobility Database](https://mobilitydatabase.org/) lists GTFS feeds from more than 100 countries, with maps of what each covers. Some countries publish everything in one place; each source has its own terms of use:
+
+| Country | Source | Notes |
+|---|---|---|
+| Austria | [Mobilitätsverbünde Österreich](https://data.mobilitaetsverbuende.at/) | One file per region, plus one for rail: import both, long-distance trains are only in the rail file |
+| Germany | [gtfs.de](https://gtfs.de/en/feeds/) | Free files cover the next 30 days |
+| Switzerland | [opentransportdata.swiss](https://data.opentransportdata.swiss/) | One file per timetable year |
+| France | [transport.data.gouv.fr](https://transport.data.gouv.fr/datasets?type=public-transit) | Many regional files |
+| Netherlands | [OVapi](https://gtfs.ovapi.nl/nl/) | `gtfs-nl.zip` |
+| Norway | [Entur](https://developer.entur.org/stops-and-timetable-data) | One national file |
+| Sweden | [Trafiklab](https://www.trafiklab.se/api/gtfs-datasets/gtfs-sweden/) | Needs a free API key |
+| Ireland | [Transport for Ireland](https://www.transportforireland.ie/transitData/PT_Data.html) | One national file |
+| United Kingdom | [Bus Open Data Service](https://www.gov.uk/guidance/find-and-use-bus-open-data) | Mainly buses; national rail isn't published as GTFS |
+| Spain | [National Access Point](https://nap.transportes.gob.es/) | One file per operator |
+| Australia | [New South Wales](https://opendata.transport.nsw.gov.au/data/dataset/timetables-complete-gtfs), [Victoria](https://opendata.transport.vic.gov.au/dataset/gtfs-schedule) | One file per state |
 
 ### Shot alignment & reverse date finder
 
@@ -185,13 +217,14 @@ src/
     engine/    Engine (owns the CesiumWidget) and its managers:
                TilesetManager, TerrainManager, GoogleImagery, CameraController,
                SunController, MoonController, MilkyWayController, GlobeMaterial, ProfileTool, HorizonTool,
-               ViewshedTool, AlignmentTool, PointInspector, Readouts, LocationMarkers,
-               TerrainShadows, quality presets
+               ViewshedTool, AlignmentTool, HomeRangeTool, StopLabels, PointInspector, Readouts,
+               LocationMarkers, TerrainShadows, quality presets
     components/ React overlay UI (the canvas belongs to Cesium)
     store/     Zustand app state; React writes it, the engine subscribes to it
     lib/       pure, unit-tested logic: time zones, sun, moon, milky way & astro windows, alignment, seasons, coordinates, geoid,
                profile math, terrain-shadow & viewshed ray marching, horizon panorama,
                weather outlook, units
+      homeRange/ GTFS import, journey search and travel-time grid (run in a worker, stored in IndexedDB)
 ```
 
 Notable decisions:

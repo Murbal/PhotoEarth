@@ -20,6 +20,9 @@ import type { Horizon, SkylinePeak } from '../lib/panorama'
 import type { ProfileSample, ProfileStats, GeoPoint } from '../lib/profile'
 import type { BandSegment } from '../lib/sun'
 import { addDays } from '../lib/time'
+import type { TimetableInfo } from '../lib/homeRange/gtfs'
+import type { ReachGrid } from '../lib/homeRange/raster'
+import type { ReachStop } from '../lib/homeRange/stops'
 import type { ViewshedPointCheck, ViewshedStats } from '../lib/viewshed'
 import type { Forecast } from '../lib/weather'
 
@@ -118,7 +121,7 @@ export type Panel = 'time' | 'layers' | 'bookmarks'
 export type TimeTab = 'sun' | 'night' | 'weather' | 'season'
 
 /** Every tool panel. Panels that share a place on screen show one at a time (see useSheets). */
-export type Sheet = Panel | 'alignment' | 'horizon' | 'viewshed' | 'profile' | 'viewfinder'
+export type Sheet = Panel | 'alignment' | 'horizon' | 'viewshed' | 'homeRange' | 'profile' | 'viewfinder'
 
 export interface ProfileState {
   active: boolean
@@ -237,6 +240,21 @@ export interface ViewshedState {
   error: string | null
 }
 
+export interface HomeRangeState {
+  open: boolean
+  /** Waiting for a map click that sets home. */
+  picking: boolean
+  /** Imported timetables; null until they're read from disk. */
+  timetables: TimetableInfo[] | null
+  importing: { name: string; fraction: number; index: number; count: number } | null
+  status: 'idle' | 'searching' | 'ready' | 'error'
+  /** The last result; stays up while the next one is searched. */
+  grid: ReachGrid | null
+  /** The stops in range, those with the most service first. */
+  stops: ReachStop[]
+  error: string | null
+}
+
 export interface InspectInfo {
   longitude: number
   latitude: number
@@ -313,6 +331,17 @@ const emptyViewshed: ViewshedState = {
   levels: 0,
   target: null,
   stats: null,
+  error: null
+}
+
+const emptyHomeRange: HomeRangeState = {
+  open: false,
+  picking: false,
+  timetables: null,
+  importing: null,
+  status: 'idle',
+  grid: null,
+  stops: [],
   error: null
 }
 
@@ -397,6 +426,7 @@ export interface AppState {
   horizon: HorizonState
   alignment: AlignmentState
   viewshed: ViewshedState
+  homeRange: HomeRangeState
   inspect: InspectInfo | null
   /** Line-of-sight status from the inspected point to the active viewshed target. */
   inspectViewshed: ViewshedPointCheck | null
@@ -446,6 +476,8 @@ export interface AppState {
   resetAlignment: () => void
   patchViewshed: (patch: Partial<ViewshedState>) => void
   resetViewshed: () => void
+  patchHomeRange: (patch: Partial<HomeRangeState>) => void
+  resetHomeRange: () => void
 }
 
 function todayIn(): { date: string; minutes: number } {
@@ -491,6 +523,7 @@ export const useAppStore = create<AppState>()(
     horizon: emptyHorizon,
     alignment: emptyAlignment(todayIn().date),
     viewshed: emptyViewshed,
+    homeRange: emptyHomeRange,
     inspect: null,
     inspectViewshed: null,
     spotSun: null,
@@ -558,7 +591,9 @@ export const useAppStore = create<AppState>()(
         }
       })),
     patchViewshed: (patch) => set((s) => ({ viewshed: { ...s.viewshed, ...patch } })),
-    resetViewshed: () => set({ viewshed: emptyViewshed, inspectViewshed: null })
+    resetViewshed: () => set({ viewshed: emptyViewshed, inspectViewshed: null }),
+    patchHomeRange: (patch) => set((s) => ({ homeRange: { ...s.homeRange, ...patch } })),
+    resetHomeRange: () => set({ homeRange: emptyHomeRange })
   }))
 )
 

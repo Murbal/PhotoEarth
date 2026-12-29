@@ -152,6 +152,13 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="7" cy="18" r="1.6" fill="currentColor" />
     </>
   ),
+  /** A house: Home Range. */
+  home: (
+    <>
+      <path d="M3.5 11.5 12 4l8.5 7.5" />
+      <path d="M6 9.8V19.5h12V9.8M10 19.5v-5.5h4v5.5" />
+    </>
+  ),
   /** Sightlines fanning out from a target beacon: viewshed analysis overlay. */
   viewshed: (
     <>

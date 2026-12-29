@@ -249,3 +249,10 @@ export function formatDuration(ms: number): string {
   if (h === 0) return `${m} min`
   return m === 0 ? `${h} h` : `${h} h ${m} min`
 }
+
+/** A duration: 45 → "45 min", 90 → "1 h 30 min". */
+export const minutesLabel = (minutes: number): string => {
+  if (minutes < 60) return `${minutes} min`
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60]
+  return m ? `${h} h ${m} min` : `${h} h`
+}

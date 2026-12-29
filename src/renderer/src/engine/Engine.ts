@@ -22,6 +22,7 @@ import type {
   ApiKeys,
   Bookmark,
   BookmarkTime,
+  DeviceLocation,
   CameraView,
   GeoPosition,
   NewBookmark,
@@ -71,6 +72,7 @@ import { TilePreloader } from './TilePreloader'
 import { TilesetManager } from './TilesetManager'
 import { setUploadBudgets } from './uploadBudget'
 import { Viewfinder } from './Viewfinder'
+import { HomeRangeTool } from './HomeRangeTool'
 import { ViewshedTool } from './ViewshedTool'
 import { cameraTarget, cartographicDeg, currentView, pickSurface, surfaceHeight, toDeg } from './util'
 
@@ -116,6 +118,7 @@ export class Engine {
   readonly horizon: HorizonTool
   readonly alignment: AlignmentTool
   readonly viewshed: ViewshedTool
+  readonly homeRange: HomeRangeTool
   readonly inspector: PointInspector
   readonly spotSun: SpotSun
   readonly searchMarker: SearchMarker
@@ -268,6 +271,13 @@ export class Engine {
       samplePath: (points) => this.sampleProfile(points),
       onPickStart: () => this.cancelOtherPickModes('alignment')
     })
+    this.homeRange = new HomeRangeTool(
+      this.widget,
+      (lon, lat) => this.preciseGround(lon, lat),
+      () => this.cancelOtherPickModes('homeRange'),
+      () => this.labels.poke()
+    )
+    this.labels.avoid = () => this.homeRange.stopLabels.boxes
     this.inspector = new PointInspector(this.widget, (lon, lat) => this.preciseGround(lon, lat))
     this.spotSun = new SpotSun(() => this.terrain?.provider ?? null)
     this.searchMarker = new SearchMarker(this.widget, (lon, lat) => this.preciseGround(lon, lat))
@@ -333,6 +343,7 @@ export class Engine {
     this.labels.destroy()
     this.terrainShadows.destroy()
     this.viewshed.destroy()
+    this.homeRange.destroy()
     this.preloader.destroy()
     this.markers.destroy()
     this.alignment.destroy()
@@ -690,7 +701,7 @@ export class Engine {
     this.clickTimer = window.setTimeout(() => {
       this.clickTimer = null
       // A saved location's pin: open it (CPU hit test against the drawn pins, no GPU pick).
-      const location = this.markers.hitTest(p.x, p.y)
+      const location = this.homeRange.picking ? null : this.markers.hitTest(p.x, p.y)
       const b = location ? appState().bookmarks.find((x) => x.id === location) : undefined
       if (b) {
         appState().set({ activeLocation: b.id })
@@ -700,6 +711,10 @@ export class Engine {
       }
       const hit = pickSurface(this.scene, p.x, p.y)
       if (!hit) return
+      if (this.homeRange.picking) {
+        this.homeRange.setHomeAt(hit)
+        return
+      }
       // One-shot target picking for viewshed analysis.
       if (this.viewshed.picking) {
         void this.openViewshed(hit)
@@ -799,6 +814,7 @@ export class Engine {
       if (this.destroyed) return
       this.readouts.refresh()
       this.labels.refresh()
+      this.homeRange.stopLabels.refresh()
     }, 300)
   }
 
@@ -1131,19 +1147,31 @@ export class Engine {
     await this.camera.flyToLocation(d.latitude, d.longitude, { range: 4000, groundHeight })
   }
 
+  /** Opens Home Range and waits for a map click that sets home. */
+  async pickHome(): Promise<void> {
+    if (!this.homeRange.isOpen) await this.homeRange.open()
+    this.homeRange.setPicking(true)
+  }
+
+  /** Uses this device's location as home, and goes there. */
+  async setHomeToDevice(): Promise<void> {
+    const location = await this.goToDeviceLocation()
+    if (location) this.homeRange.setHome(location)
+  }
+
   /** Flies to where this device is, keeping the heading, and pins it. */
-  async goToDeviceLocation(): Promise<void> {
+  async goToDeviceLocation(): Promise<DeviceLocation | null> {
     const { locating, set, showToast } = appState()
-    if (locating) return
+    if (locating) return null
     set({ locating: true })
     const res = await window.photoearth
       .deviceLocation()
       .catch(() => ({ ok: false as const, error: 'This device could not determine its location.' }))
       .finally(() => set({ locating: false }))
-    if (this.destroyed) return
+    if (this.destroyed) return null
     if (!res.ok) {
       showToast(res.error)
-      return
+      return null
     }
     const { latitude, longitude, accuracy } = res.location
     const groundHeight = await this.groundHeight(longitude, latitude)
@@ -1151,6 +1179,7 @@ export class Engine {
     const marker = this.searchMarker.show({ name: 'Your location', detail, latitude, longitude }, groundHeight)
     await this.camera.flyToLocation(latitude, longitude, { range: locationRange(res.location), groundHeight })
     await this.searchMarker.refine(marker)
+    return res.location
   }
 
   /** Where Eye level stands: a dropped pin (inspect marker, then search pin), if any. */
@@ -1286,10 +1315,11 @@ export class Engine {
   }
 
   /** Enforces mutual exclusion across map pick/draw modes so only one is active at a time. */
-  private cancelOtherPickModes(except: 'profile' | 'alignment' | 'viewshed'): void {
+  private cancelOtherPickModes(except: 'profile' | 'alignment' | 'viewshed' | 'homeRange'): void {
     if (except !== 'profile' && this.profile?.drawing) this.profile.cancelOrFinish()
     if (except !== 'alignment' && this.alignment?.pickMode !== null) this.alignment.setPickMode(null)
     if (except !== 'viewshed' && this.viewshed?.picking !== null) this.viewshed.setPicking(null)
+    if (except !== 'homeRange' && this.homeRange?.picking) this.homeRange.setPicking(false)
   }
 
   startProfile(): void {
