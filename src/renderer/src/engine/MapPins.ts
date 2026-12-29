@@ -1,5 +1,6 @@
 import {
   BillboardCollection,
+  BlendOption,
   Cartesian2,
   Cartesian3,
   Color,
@@ -92,7 +93,8 @@ export class MapPins {
   ) {
     this.labelRange = new DistanceDisplayCondition(0, labelRange)
     this.billboards = new BillboardCollection({ scene })
-    this.labels = new LabelCollection({ scene })
+    // Drawn as translucent, labels write depth, which keeps fog and haze (engine/Air.ts) off them.
+    this.labels = new LabelCollection({ scene, blendOption: BlendOption.TRANSLUCENT })
     scene.primitives.add(this.billboards)
     scene.primitives.add(this.labels)
   }

@@ -532,6 +532,27 @@ export function getCommands(): Command[] {
       })
     },
     {
+      id: 'toggle-fog',
+      title: 'Fog and low cloud on / off',
+      group: 'Layers',
+      keywords: 'air sea of fog clouds inversion mist atmosphere mood valley weather forecast stratus',
+      run: () => void engine()?.setFog(!appState().settings.air.fog)
+    },
+    {
+      id: 'air-source',
+      title: 'Fog, low cloud and haze: from the forecast / by hand',
+      group: 'Layers',
+      keywords: 'air weather open-meteo manual clouds mist',
+      run: () => void engine()?.setAirSource(appState().settings.air.source === 'forecast' ? 'manual' : 'forecast')
+    },
+    {
+      id: 'toggle-haze',
+      title: 'Haze on / off',
+      group: 'Layers',
+      keywords: 'air fog mist atmosphere depth layers ridges aerial perspective visibility mood',
+      run: toggleSetting((d) => void (d.air.haze = !d.air.haze))
+    },
+    {
       id: 'alignment-stand',
       title: 'Where to stand: put the sun or moon behind a subject',
       group: 'Tools',

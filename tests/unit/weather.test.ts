@@ -26,7 +26,7 @@ import {
 const HOUR = 3600_000
 const START = Date.UTC(2026, 10, 21) // 2026-11-21 00:00 UTC
 
-type Columns = Omit<WeatherSeries, 'latitude' | 'longitude' | 'elevation' | 'time'>
+type Columns = Omit<WeatherSeries, 'latitude' | 'longitude' | 'elevation' | 'time' | 'levels' | 'boundaryLayer'>
 
 /** `hours` hourly values from START; every column constant unless overridden. */
 function series(hours: number, values: Partial<Record<keyof Columns, number | null | ((i: number) => number | null)>> = {}): WeatherSeries {
