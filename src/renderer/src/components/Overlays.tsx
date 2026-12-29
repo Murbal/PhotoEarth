@@ -6,7 +6,6 @@ import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { formatClock, formatDuration, formatShortDate, utcToZoned } from '../lib/time'
 import { formatElevation, formatPointForClipboard } from '../lib/units'
 import { appState, useAppStore, type SpotSunInfo, type ViewshedPicking } from '../store/appStore'
-import { TrailsCredit } from './Credits'
 import { Icon } from './Icon'
 import { SkyReadout, skySummary } from './LightPollution'
 import { HomeRangeReadout } from './HomeRangePanel'
@@ -29,7 +28,6 @@ export function StatusChips() {
   const viewshedCorners = useAppStore((s) => s.viewshed.corners)
   return (
     <div className="chip-row">
-      <TrailsCredit />
       {exaggeration !== 1 && (
         <span className="panel chip warn" title="Heights are exaggerated: don’t judge real scenery from this view">
           <Icon name="warning" size={14} /> Vertical exaggeration {exaggeration.toFixed(1)}×

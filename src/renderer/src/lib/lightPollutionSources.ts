@@ -141,10 +141,9 @@ export function planMosaic(
   imagery: Pick<LightPollutionSource['imagery'], 'tileSize' | 'maximumLevel'>,
   longitude: number,
   latitude: number,
-  reach: number,
-  /** Tiles across and down; odd. */
-  across = mosaicTilesAcross(imagery.tileSize)
+  reach: number
 ): MosaicPlan {
+  const across = mosaicTilesAcross(imagery.tileSize)
   const half = (across - 1) / 2
   const cos = Math.max(0.05, Math.cos(Math.min(MERCATOR_MAX_LAT, Math.abs(latitude)) * (Math.PI / 180)))
   const fit = Math.floor(Math.log2((half * EQUATOR_M * cos) / Math.max(1, reach)))

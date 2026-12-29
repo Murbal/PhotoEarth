@@ -17,7 +17,6 @@ import { SKY_LIGHT, type PreviewLight } from '../lib/lightPreview'
 import { RECEIVER_GLSL } from './shadows/shaders'
 import type { ShadowBinding } from './shadows/ShadowCompute'
 import { ContentGate } from './ContentGate'
-import { HIKING_TRAILS_RECEIVER_GLSL, HIKING_TRAILS_UNIFORMS, type HikingTrailsBinding } from './HikingTrails'
 import { LIGHT_POLLUTION_RECEIVER_GLSL, LIGHT_POLLUTION_UNIFORMS, type LightPollutionBinding } from './LightPollution'
 import { RECEIVER_UNIFORMS } from './TerrainShadows'
 import { VIEWSHED_RECEIVER_GLSL } from './viewshed/shaders'
@@ -32,12 +31,11 @@ export const SHADOW_TINT = Cartesian3.fromArray(SKY_LIGHT)
  * The tileset's shader. Google's tiles are unlit (lighting is baked into the photos), so
  * this applies the simulated sun itself: heightmap terrain shadows (RECEIVER_GLSL) and
  * night/twilight dimming, plus the light pollution overlay (LIGHT_POLLUTION_RECEIVER_GLSL)
- * and the viewshed visibility overlay (VIEWSHED_RECEIVER_GLSL) on top, then the hiking trails
- * (HIKING_TRAILS_RECEIVER_GLSL). It publishes the
+ * and the viewshed visibility overlay (VIEWSHED_RECEIVER_GLSL) on top. It publishes the
  * factor it applied (pe_F0 + (pe_F1 − pe_F0)·vis) so the patched shadow-map receive shader
  * can fold detail shadows into it.
  */
-function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, lightPollution: LightPollutionBinding, trails: HikingTrailsBinding): CustomShader {
+function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, lightPollution: LightPollutionBinding): CustomShader {
   const dummy = new TextureUniform({ typedArray: new Uint8Array(4), width: 1, height: 1 })
   const shader = new CustomShader({
     lightingModel: LightingModel.UNLIT,
@@ -71,18 +69,12 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
       u_lpTexture1: { type: UniformType.SAMPLER_2D, value: dummy },
       u_lpRect0: { type: UniformType.VEC4, value: lightPollution.levels[0].rect },
       u_lpRect1: { type: UniformType.VEC4, value: lightPollution.levels[1].rect },
-      u_lpParams: { type: UniformType.VEC4, value: lightPollution.params },
-      ...Object.fromEntries(HIKING_TRAILS_UNIFORMS.textures.map((name) => [name, { type: UniformType.SAMPLER_2D, value: dummy }])),
-      ...Object.fromEntries(HIKING_TRAILS_UNIFORMS.transforms.map((name, k) => [name, { type: UniformType.VEC4, value: trails.transforms[k] }])),
-      [HIKING_TRAILS_UNIFORMS.anchor]: { type: UniformType.VEC4, value: trails.anchor },
-      [HIKING_TRAILS_UNIFORMS.eyeToLocal]: { type: UniformType.MAT4, value: Matrix4.clone(Matrix4.IDENTITY) },
-      [HIKING_TRAILS_UNIFORMS.params]: { type: UniformType.VEC4, value: trails.params }
+      u_lpParams: { type: UniformType.VEC4, value: lightPollution.params }
     },
     fragmentShaderText: /* glsl */ `
       ${RECEIVER_GLSL}
       ${LIGHT_POLLUTION_RECEIVER_GLSL}
       ${VIEWSHED_RECEIVER_GLSL}
-      ${HIKING_TRAILS_RECEIVER_GLSL}
       vec3 pe_F0 = vec3(1.0);
       vec3 pe_F1 = vec3(1.0);
       float pe_terrainVis = 1.0;
@@ -111,9 +103,6 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
         if (vs.a > 0.0) {
           material.diffuse = mix(material.diffuse, vs.rgb, vs.a);
         }
-        // On top and unshaded, so the trails can be followed at night and over other overlays.
-        vec4 ht = pe_hikingTrails(fsInput.attributes.positionEC);
-        material.diffuse = mix(material.diffuse, ht.rgb, ht.a);
       }
     `
   })
@@ -135,11 +124,6 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
   LIGHT_POLLUTION_UNIFORMS.textures.forEach((name, k) => (map[name] = () => lightPollution.levels[k].texture ?? fallback()))
   LIGHT_POLLUTION_UNIFORMS.rects.forEach((name, k) => (map[name] = () => lightPollution.levels[k].rect))
   map[LIGHT_POLLUTION_UNIFORMS.params] = () => lightPollution.params
-  HIKING_TRAILS_UNIFORMS.textures.forEach((name, k) => (map[name] = () => trails.levels[k].texture ?? fallback()))
-  HIKING_TRAILS_UNIFORMS.transforms.forEach((name, k) => (map[name] = () => trails.transforms[k]))
-  map[HIKING_TRAILS_UNIFORMS.anchor] = () => trails.anchor
-  map[HIKING_TRAILS_UNIFORMS.eyeToLocal] = () => trails.eyeToLocal
-  map[HIKING_TRAILS_UNIFORMS.params] = () => trails.params
   return shader
 }
 
@@ -175,10 +159,9 @@ export class TilesetManager {
     private readonly events: TilesetEvents,
     binding: ShadowBinding,
     viewshedBinding: ViewshedBinding,
-    lightPollutionBinding: LightPollutionBinding,
-    hikingTrailsBinding: HikingTrailsBinding
+    lightPollutionBinding: LightPollutionBinding
   ) {
-    this.shader = createTilesetShader(binding, viewshedBinding, lightPollutionBinding, hikingTrailsBinding)
+    this.shader = createTilesetShader(binding, viewshedBinding, lightPollutionBinding)
     this.gate = new ContentGate(scene)
   }
 

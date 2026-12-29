@@ -1,15 +1,11 @@
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { offScreenCredits } from '../lib/credits'
-import { HIKING_TRAILS } from '../lib/hikingTrails'
-import { useAppStore } from '../store/appStore'
 
 /** Kept free for the readouts at the left of the status bar, so the credits don't change with the cursor. */
 const READOUTS_WIDTH = 560
 /** The status bar's padding and gaps. */
 const SPACING = 68
-/** OpenStreetMap allows its credit to collapse after 5 s. */
-const TRAILS_CREDIT_MS = 10_000
 
 /**
  * Cesium's credits in the status bar. Google and Cesium ion ask for theirs to stay visible; where
@@ -140,27 +136,5 @@ function DataSources({
       <h3 className="others">Other data</h3>
       <ul ref={otherList} />
     </div>
-  )
-}
-
-/** The trails' credit, shown for a moment when they appear; after that it is under "Data sources". */
-export function TrailsCredit() {
-  const enabled = useAppStore((s) => s.settings.hikingTrails.enabled)
-  const [expired, setExpired] = useState(false)
-  useEffect(() => {
-    if (!enabled) return
-    const timer = window.setTimeout(() => setExpired(true), TRAILS_CREDIT_MS)
-    return () => {
-      window.clearTimeout(timer)
-      setExpired(false)
-    }
-  }, [enabled])
-  if (!enabled || expired) return null
-  return (
-    <span className="panel chip trails-credit">
-      <span>
-        Hiking trails: <span dangerouslySetInnerHTML={{ __html: HIKING_TRAILS.imagery.credit }} />
-      </span>
-    </span>
   )
 }

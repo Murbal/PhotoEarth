@@ -1,5 +1,5 @@
 import { PHOTO_SCHEME } from '@shared/locations'
-import { HIKING_TRAILS_ORIGIN, LIGHT_POLLUTION_ORIGINS } from '@shared/settings'
+import { LIGHT_POLLUTION_ORIGINS } from '@shared/settings'
 
 /** Remote origins the renderer may talk to: Google Map Tiles and Cesium ion. */
 const TILE_ORIGINS = ['https://tile.googleapis.com']
@@ -20,8 +20,8 @@ export function contentSecurityPolicy(devServer?: string): string {
     'worker-src': ["'self'", 'blob:'],
     'style-src': ["'self'", "'unsafe-inline'"],
     // photo: the user's reference photos, served read-only from userData (protocol.ts).
-    'img-src': ["'self'", 'data:', 'blob:', `${PHOTO_SCHEME}:`, ...TILE_ORIGINS, ...ION_ORIGINS, ...LIGHT_POLLUTION_ORIGINS, HIKING_TRAILS_ORIGIN],
-    'connect-src': ["'self'", 'data:', 'blob:', ...TILE_ORIGINS, ...ION_ORIGINS, ...LIGHT_POLLUTION_ORIGINS, HIKING_TRAILS_ORIGIN, ...(dev ? [devHttp, devWs] : [])],
+    'img-src': ["'self'", 'data:', 'blob:', `${PHOTO_SCHEME}:`, ...TILE_ORIGINS, ...ION_ORIGINS, ...LIGHT_POLLUTION_ORIGINS],
+    'connect-src': ["'self'", 'data:', 'blob:', ...TILE_ORIGINS, ...ION_ORIGINS, ...LIGHT_POLLUTION_ORIGINS, ...(dev ? [devHttp, devWs] : [])],
     'font-src': ["'self'", 'data:'],
     'media-src': ["'none'"],
     'object-src': ["'none'"],

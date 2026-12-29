@@ -162,13 +162,6 @@ export function getCommands(): Command[] {
       })
     },
     {
-      id: 'toggle-hiking-trails',
-      title: 'Hiking trails on / off',
-      group: 'View',
-      keywords: 'hike walking routes paths waymarked trails openstreetmap osm map overlay',
-      run: toggleSetting((d) => void (d.hikingTrails.enabled = !d.hikingTrails.enabled))
-    },
-    {
       id: 'toggle-viewfinder',
       title: 'Viewfinder: see the view through your lens',
       group: 'View',
@@ -605,7 +598,7 @@ export function getCommands(): Command[] {
     },
     { id: 'clear-marker', title: 'Clear inspection marker', group: 'Tools', keys: 'Esc', run: () => engine()?.inspector.clear() },
     { id: 'clear-search-pin', title: 'Clear search result pin', group: 'Tools', keywords: 'destination marker', run: () => engine()?.searchMarker.clear() },
-    { id: 'toggle-layers-panel', title: 'Layers: what the map shows', group: 'Layers', keys: 'L', keywords: 'light pollution hiking trails night sky shadows labels exaggeration', suggest: 'layers', run: () => toggleSheet('layers') },
+    { id: 'toggle-layers-panel', title: 'Layers: what the map shows', group: 'Layers', keys: 'L', keywords: 'light pollution night sky shadows labels exaggeration', suggest: 'layers', run: () => toggleSheet('layers') },
     { id: 'exaggeration-reset', title: 'Reset vertical exaggeration to 1.0×', group: 'Layers', run: toggleSetting((d) => void (d.verticalExaggeration = 1)) },
     { id: 'quality-low', title: 'Quality: Low', group: 'App', run: setQuality('low') },
     { id: 'quality-medium', title: 'Quality: Medium', group: 'App', run: setQuality('medium') },

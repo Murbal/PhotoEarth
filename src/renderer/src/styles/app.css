@@ -2843,17 +2843,12 @@ input[type='checkbox']:disabled {
   display: inline;
 }
 
-.data-sources a,
-.trails-credit a {
+.data-sources a {
   color: inherit;
 }
 
 .data-sources img {
   height: 16px;
-}
-
-.trails-credit {
-  font-size: 12px;
 }
 
 .scalebar {

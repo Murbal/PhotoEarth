@@ -47,7 +47,6 @@ function shotSceneSummary(shot: SavedShot): string {
   if (shot.scene.verticalExaggeration > 1.01) parts.push(`${shot.scene.verticalExaggeration.toFixed(1)}× relief`)
   if (shot.scene.nightSky.enabled && (shot.meta.sun?.altitude ?? 10) < -4) parts.push('Night sky')
   if (shot.scene.lightPollution.enabled) parts.push('Light pollution')
-  if (shot.scene.hikingTrails.enabled) parts.push('Hiking trails')
   if (shot.scene.air.fog) parts.push(fogSummary(shot.scene.air))
   if (shot.scene.air.haze) parts.push(`Haze (${Math.round(shot.scene.air.visibility)} km)`)
   return parts.join(' · ')

@@ -5,7 +5,6 @@ import type {
   CameraView,
   CompositionGuide,
   FrameAspect,
-  HikingTrailsSettings,
   HomeRangeMode,
   HomeRangeSettings,
   ImageryType,
@@ -45,8 +44,6 @@ export const LIGHT_POLLUTION_SOURCES: readonly LightPollutionSourceId[] = [
 ]
 /** Hosts of the light pollution tiles, allowed by the CSP (src/main/security.ts). */
 export const LIGHT_POLLUTION_ORIGINS: readonly string[] = ['https://djlorenz.github.io', 'https://gibs.earthdata.nasa.gov']
-/** Host of the hiking trail tiles, allowed by the CSP. */
-export const HIKING_TRAILS_ORIGIN = 'https://tile.waymarkedtrails.org'
 export const LIGHT_PREVIEW_MODES: readonly LightPreviewMode[] = ['off', 'photo', 'clay']
 export const IMAGERY_TYPES: readonly ImageryType[] = ['roadmap', 'terrain']
 export const SENSOR_IDS: readonly SensorId[] = ['ff', 'apsc', 'apsc-canon', 'm43', '1in', 'mf44', 'phone', 'custom']
@@ -140,7 +137,6 @@ export function defaultSettings(): Settings {
     placeLabels: true,
     googleNames: false,
     lightPollution: { enabled: false, opacity: 0.6, source: 'atlas-2025' },
-    hikingTrails: { enabled: false, opacity: 0.9 },
     verticalExaggeration: 1,
     lighting: 'sun',
     shadows: true,
@@ -214,12 +210,6 @@ export function sanitizeCameraView(v: Json): CameraView | null {
     pitch: clamp(pitch as number, -90, 90),
     roll: roll as number
   }
-}
-
-export function sanitizeHikingTrails(raw: Json): HikingTrailsSettings {
-  const d = defaultSettings().hikingTrails
-  const r = isObject(raw) ? raw : {}
-  return { enabled: bool(r.enabled, d.enabled), opacity: num(r.opacity, d.opacity, 0, 1) }
 }
 
 export function sanitizeAir(raw: Json): AirSettings {
@@ -327,7 +317,6 @@ export function sanitizeSettings(raw: Json): Settings {
       opacity: num(lp.opacity, d.lightPollution.opacity, 0, 1),
       source: oneOf(lp.source, LIGHT_POLLUTION_SOURCES, d.lightPollution.source)
     },
-    hikingTrails: sanitizeHikingTrails(r.hikingTrails),
     verticalExaggeration: num(r.verticalExaggeration, d.verticalExaggeration, MIN_EXAGGERATION, MAX_EXAGGERATION),
     lighting: oneOf(r.lighting, ['sun', 'flat'], d.lighting),
     shadows: bool(r.shadows, d.shadows),

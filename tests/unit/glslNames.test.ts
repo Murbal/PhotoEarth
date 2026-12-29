@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AIR_FS } from '@renderer/engine/airShaders'
 import { GLOBE_SHADER } from '@renderer/engine/GlobeMaterial'
-import { HIKING_TRAILS_RECEIVER_GLSL } from '@renderer/engine/HikingTrails'
 import { LIGHT_POLLUTION_RECEIVER_GLSL } from '@renderer/engine/LightPollution'
 import {
   LABELS_FS,
@@ -48,7 +47,6 @@ describe('GLSL sources', () => {
     VIEWSHED_COMPUTE_FS,
     VIEWSHED_RECEIVER_GLSL,
     LIGHT_POLLUTION_RECEIVER_GLSL,
-    HIKING_TRAILS_RECEIVER_GLSL,
     MILKY_WAY_VS,
     MILKY_WAY_FS,
     STARS_VS,

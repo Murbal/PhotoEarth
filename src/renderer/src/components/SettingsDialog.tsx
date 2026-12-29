@@ -4,7 +4,6 @@ import type { QualityOverrides, QualityPreset } from '@shared/types'
 import { PRESETS } from '../engine/quality'
 import { useAppInfo } from '../hooks/useAppInfo'
 import { useDialogFocus } from '../hooks/useDialogFocus'
-import { HIKING_TRAILS } from '../lib/hikingTrails'
 import { saveKeys } from '../lib/keys'
 import { appState, useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
@@ -372,9 +371,6 @@ function SettingsContent() {
                 <p className="muted">
                   Attributions are at the bottom whenever their data is on screen (Data sources lists them all), and on captured
                   compositions. Google’s terms limit how images of its maps may be used.
-                </p>
-                <p className="muted">
-                  Hiking trails: <span dangerouslySetInnerHTML={{ __html: HIKING_TRAILS.imagery.credit }} /> contributors.
                 </p>
               </div>
             )}
