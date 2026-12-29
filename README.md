@@ -316,7 +316,7 @@ Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lo
 
 ## Attribution & terms
 
-Google imagery and 3D geometry can't be exported, cached beyond the standard HTTP cache, or bulk-downloaded. Google, Cesium ion and imagery attributions are always shown in the status bar.
+Google imagery and 3D geometry can't be exported, cached beyond the standard HTTP cache, or bulk-downloaded. The Google Maps and Cesium ion logos are always shown in the status bar, with the data providers beside them or, where they don't fit, under *Data sources*.
 
 Weather data is by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), credited in the time panel next to the forecast. Its free API is for non-commercial use (up to 10,000 requests a day); commercial use needs one of its API plans.
 

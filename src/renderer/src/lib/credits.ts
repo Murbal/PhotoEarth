@@ -13,16 +13,19 @@ export function creditList(raw: readonly string[]): string[] {
   return out.sort((a, b) => Number(b === 'Google Maps') - Number(a === 'Google Maps'))
 }
 
-/** The credits on screen in Cesium's credit container: logos by their name, and texts. */
+/** The credits Cesium keeps off the screen, in the list of its own (unused) dialog. */
+export function offScreenCredits(): Element[] {
+  return [...document.querySelectorAll('.cesium-credit-lightbox > ul > li > *')]
+}
+
+/** All credits of the current view, on screen (in Cesium's credit container) or not: logos by their name, and texts. */
 export function readCredits(container: Element): string[] {
   const raw: string[] = []
-  for (const box of container.querySelectorAll('.cesium-credit-logoContainer, .cesium-credit-textContainer')) {
-    for (const el of box.children) {
-      // Cesium ion's note about its plans sits among the credits, but credits nothing.
-      if (el.classList.contains('cesium-credit-delimiter') || el.querySelector('a[href*="cesium.com/pricing"]')) continue
-      for (const img of el.querySelectorAll('img')) raw.push(img.alt || img.title)
-      raw.push(el.textContent ?? '')
-    }
+  for (const el of [...container.querySelectorAll('.cesium-credit-logoContainer > *, .cesium-credit-textContainer > *'), ...offScreenCredits()]) {
+    // Cesium ion's note about its plans sits among the credits, but credits nothing.
+    if (el.classList.contains('cesium-credit-delimiter') || el.querySelector('a[href*="cesium.com/pricing"]')) continue
+    for (const img of el.querySelectorAll('img')) raw.push(img.alt || img.title)
+    raw.push(el.textContent ?? '')
   }
   return creditList(raw)
 }

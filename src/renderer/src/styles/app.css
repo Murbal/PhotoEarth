@@ -2750,12 +2750,105 @@ input[type='checkbox']:disabled {
   gap: 14px;
 }
 
-.statusbar .credits {
-  margin-left: auto;
-  overflow: hidden;
+/* What doesn't fit wraps out of sight as a whole, rather than being cut in the middle. */
+.statusbar .readouts {
+  flex: 1;
   min-width: 0;
+  height: 28px;
+  line-height: 28px;
+  overflow: hidden;
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+
+.statusbar .credits {
+  flex: none;
+}
+
+/* Cesium ion's note on its plans credits nothing: only under "Data sources", without its separator here. */
+.credits .cesium-credit-textContainer > :has(a[href*='cesium.com/pricing']),
+.credits .cesium-credit-textContainer > :has(a[href*='cesium.com/pricing']) + .cesium-credit-delimiter,
+.credits .cesium-credit-delimiter:has(+ :last-child a[href*='cesium.com/pricing']) {
+  display: none !important;
+}
+
+/* Too long for the bar: the logos stay, the rest is under "Data sources". */
+.credits[data-collapsed] .cesium-credit-textContainer > *:not(:has(img)) {
+  /* Cesium sets display on the elements themselves. */
+  display: none !important;
+}
+
+.credits[data-collapsed] .cesium-credit-textContainer > * {
+  /* Google asks for 10 px of space around its logo. */
+  margin: 0 5px 0 10px;
+}
+
+.data-sources-btn {
+  flex: none;
+  margin-left: -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.data-sources-btn:hover {
+  color: var(--text);
+}
+
+.data-sources {
+  position: fixed;
+  right: 12px;
+  bottom: 40px;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 60px);
+  overflow-y: auto;
+  padding: 12px 16px;
+  background: var(--panel-solid);
+  white-space: normal;
+  line-height: 1.5;
+  font-size: 12px;
+  z-index: 30;
+}
+
+.data-sources h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.data-sources h3.others {
+  margin-top: 10px;
+}
+
+.data-sources h3.others:has(+ ul:empty) {
+  display: none;
+}
+
+.data-sources ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-sources li {
+  padding: 2px 0;
+}
+
+.data-sources li * {
+  display: inline;
+}
+
+.data-sources a {
+  color: inherit;
+}
+
+.data-sources img {
+  height: 16px;
 }
 
 .scalebar {
@@ -2772,9 +2865,13 @@ input[type='checkbox']:disabled {
 
 /* Cesium credits inside the status bar */
 .credits .cesium-credit-textContainer,
-.credits .cesium-credit-logoContainer,
-.credits .cesium-credit-expand-link {
+.credits .cesium-credit-logoContainer {
   display: inline;
+}
+
+/* "Data sources" takes its place. */
+.credits .cesium-credit-expand-link {
+  display: none !important;
 }
 
 .credits .cesium-widget-credits {

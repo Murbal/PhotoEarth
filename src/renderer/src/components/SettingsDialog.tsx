@@ -369,8 +369,8 @@ function SettingsContent() {
                   Terrain via Cesium ion. Sun positions: SunCalc. Time zones resolved offline. Geoid: EGM96.
                 </p>
                 <p className="muted">
-                  Attributions are shown at the bottom whenever their data is on screen, and on captured compositions. Google’s terms
-                  limit how images of its maps may be used.
+                  Attributions are at the bottom whenever their data is on screen (Data sources lists them all), and on captured
+                  compositions. Google’s terms limit how images of its maps may be used.
                 </p>
               </div>
             )}

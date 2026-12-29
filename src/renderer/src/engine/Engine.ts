@@ -1127,6 +1127,7 @@ export class Engine {
     if (!ctx) return null
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh)
     const air = this.airNow()
+    // Nothing to click in a picture, so also what the app keeps under "Data sources".
     const credits = readCredits(this.widget.creditDisplay.container)
     if (appState().settings.air.source === 'forecast' && !this.lightPollution.shown && (air.layer || air.haze !== null)) credits.push('Weather data by Open-Meteo.com')
     drawCredits(ctx, credits, sw, sh, scaleX)
