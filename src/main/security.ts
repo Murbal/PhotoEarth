@@ -1,4 +1,5 @@
 import { session, shell, type Session, type WebContents } from 'electron'
+import { HIKING_TRAILS_ORIGIN } from '@shared/settings'
 import { contentSecurityPolicy } from '../host/csp'
 import { GOOGLE_REFERER } from './network'
 
@@ -10,22 +11,23 @@ export { contentSecurityPolicy }
 
 const ALLOWED_PERMISSIONS = new Set(['pointerLock', 'clipboard-sanitized-write', 'fullscreen', 'geolocation'])
 
-const GOOGLE_REQUESTS = { urls: ['https://*.googleapis.com/*'] }
+const GOOGLE_REQUESTS = 'https://*.googleapis.com/*'
+/** Its usage policy asks for a correct referrer, which app:// pages don't send. */
+const TRAIL_REQUESTS = `${HIKING_TRAILS_ORIGIN}/*`
 const refererHooked = new WeakMap<Session, boolean>()
 
 /**
  * Fixed Referer for Google origins so referrer-restricted keys can work from app://. The hook
  * makes every matching request (each 3D tile) wait on this process's JS thread, so it's only
- * installed while the key may need it (see mapTilesNeedsReferer).
+ * installed for Google while the key may need it (see mapTilesNeedsReferer). A session has only
+ * one such hook, so it always covers the hiking trail tiles as well.
  */
 export function setGoogleRefererHook(ses: Session, enabled: boolean): void {
   if ((refererHooked.get(ses) ?? false) === enabled) return
   refererHooked.set(ses, enabled)
   ses.webRequest.onBeforeSendHeaders(
-    GOOGLE_REQUESTS,
-    enabled
-      ? (details, callback) => callback({ requestHeaders: { ...details.requestHeaders, Referer: GOOGLE_REFERER } })
-      : null
+    { urls: enabled ? [GOOGLE_REQUESTS, TRAIL_REQUESTS] : [TRAIL_REQUESTS] },
+    (details, callback) => callback({ requestHeaders: { ...details.requestHeaders, Referer: GOOGLE_REFERER } })
   )
 }
 

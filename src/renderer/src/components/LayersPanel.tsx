@@ -4,6 +4,7 @@ import type { Settings } from '@shared/types'
 import { resolveQuality } from '../engine/quality'
 import { useAppStore } from '../store/appStore'
 import { AirSourceOptions, FogOptions, HazeOptions, setFog } from './AirOptions'
+import { HikingTrailsOptions } from './HikingTrails'
 import { Icon } from './Icon'
 import { LightPollutionOptions } from './LightPollution'
 import { useSheet } from '../hooks/useSheets'
@@ -116,6 +117,9 @@ export function LayersPanel() {
           <Toggle label="Saved locations and compositions" checked={s.showLocationMarkers} onChange={(d, on) => void (d.showLocationMarkers = on)} />
           <Toggle label="Light pollution" keys="K" checked={s.lightPollution.enabled} onChange={(d, on) => void (d.lightPollution.enabled = on)}>
             <LightPollutionOptions />
+          </Toggle>
+          <Toggle label="Hiking trails" checked={s.hikingTrails.enabled} onChange={(d, on) => void (d.hikingTrails.enabled = on)}>
+            <HikingTrailsOptions />
           </Toggle>
         </div>
 

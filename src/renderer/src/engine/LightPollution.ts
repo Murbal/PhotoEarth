@@ -3,13 +3,8 @@ import {
   Credit,
   ImageryLayer,
   Rectangle,
-  Sampler,
-  Texture,
-  TextureMagnificationFilter,
-  TextureMinificationFilter,
   UrlTemplateImageryProvider,
   WebMercatorTilingScheme,
-  type CesiumContext,
   type CreditDisplay,
   type Scene
 } from 'cesium'
@@ -18,10 +13,8 @@ import {
   lightPollutionSource,
   planOverlay,
   readoutSource,
-  tileRowInBounds,
   tileUrl,
-  type LightPollutionSource,
-  type MosaicPlan
+  type LightPollutionSource
 } from '../lib/lightPollutionSources'
 import {
   atlasCell,
@@ -33,6 +26,7 @@ import {
   type SkyEstimate
 } from '../lib/skyBrightness'
 import { appState, useAppStore } from '../store/appStore'
+import { MosaicLevel, type MosaicLayer } from './MosaicLevel'
 
 /** Inflated data tiles kept for repeat clicks (~360 kB each). */
 const DATA_CACHE = 8
@@ -49,14 +43,6 @@ export interface OverlayView {
   longitude: number
   latitude: number
   heightAgl: number
-}
-
-/** One mosaic as the shader sees it. */
-export interface MosaicLayer {
-  /** Null while there is none. */
-  readonly texture: Texture | null
-  /** The mosaic in world Web Mercator units (0–1, y from the north): west, north, width, height. */
-  readonly rect: Cartesian4
 }
 
 /** What the 3D Tiles' shader reads for the overlay (TilesetManager binds it). */
@@ -113,123 +99,6 @@ vec4 pe_lightPollution(vec3 positionWC) {
 }
 `
 
-/** A source tile's image; null when the source has none there (no light anywhere in it). */
-async function fetchTile(url: string, signal: AbortSignal): Promise<ImageBitmap | null> {
-  const res = await fetch(url, { signal })
-  if (res.status === 404) return null
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  // Unconverted, so the colors match the legend (and the atlas palette decodes, as for readouts).
-  return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none' })
-}
-
-/**
- * One level of the overlay on the 3D Tiles: the source's tiles in a block around the view,
- * drawn into one texture. A new block is drawn off screen and swapped in when all its tiles
- * have settled, so the old one stays up meanwhile.
- */
-class MosaicLevel implements MosaicLayer {
-  texture: Texture | null = null
-  readonly rect = new Cartesian4(0, 0, 1, 1)
-  /** The block in the texture (`complete`: every tile arrived). */
-  private current: { key: string; complete: boolean } | null = null
-  private pendingKey: string | null = null
-  private abort: AbortController | null = null
-
-  constructor(
-    private readonly scene: Scene,
-    /** Texture pixels per source pixel. */
-    private readonly scale: number,
-    private readonly onChange: () => void
-  ) {}
-
-  /** Shows `plan`'s block of `source` (null: none). */
-  show(source: LightPollutionSource, plan: MosaicPlan | null): void {
-    if (!plan) return this.release()
-    const key = `${source.id}/${plan.z}/${plan.x0}/${plan.y0}/${plan.nx}/${plan.ny}`
-    if (key === this.pendingKey || (key === this.current?.key && this.current.complete)) return
-    void this.load(source, plan, key)
-  }
-
-  release(): void {
-    this.abort?.abort()
-    this.abort = null
-    this.pendingKey = null
-    this.current = null
-    if (!this.texture) return
-    this.texture.destroy()
-    this.texture = null
-    this.onChange()
-  }
-
-  private async load(source: LightPollutionSource, plan: MosaicPlan, key: string): Promise<void> {
-    this.abort?.abort()
-    const abort = (this.abort = new AbortController())
-    this.pendingKey = key
-    const { url, tileSize: sourceSize, bounds } = source.imagery
-    const size = Math.round(sourceSize * this.scale)
-    const canvas = document.createElement('canvas')
-    canvas.width = plan.nx * size
-    canvas.height = plan.ny * size
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      this.pendingKey = null
-      return
-    }
-    const n = 2 ** plan.z
-    let complete = true
-    const jobs: Array<Promise<void>> = []
-    for (let j = 0; j < plan.ny; j++) {
-      const y = plan.y0 + j
-      if (!tileRowInBounds(plan.z, y, bounds)) continue
-      for (let i = 0; i < plan.nx; i++) {
-        const x = (plan.x0 + i) % n
-        jobs.push(
-          fetchTile(tileUrl(url, plan.z, x, y), abort.signal).then(
-            (image) => {
-              if (abort.signal.aborted) return image?.close()
-              if (!image) {
-                // No tile: no light there (the darkest color both sources draw).
-                ctx.fillStyle = '#000'
-                ctx.fillRect(i * size, j * size, size, size)
-                return
-              }
-              ctx.drawImage(image, i * size, j * size, size, size)
-              image.close()
-            },
-            (error: unknown) => {
-              // A missing piece stays transparent and is fetched again when the camera next stops.
-              complete = false
-              if (!abort.signal.aborted) console.warn('[photoearth] light pollution tile failed', error)
-            }
-          )
-        )
-      }
-    }
-    await Promise.all(jobs)
-    if (abort.signal.aborted) return
-    this.abort = null
-    this.pendingKey = null
-    const context = (this.scene as unknown as { context: CesiumContext }).context
-    const texture = new Texture({
-      context,
-      source: canvas,
-      flipY: false,
-      sampler: new Sampler({
-        minificationFilter: TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,
-        magnificationFilter: TextureMagnificationFilter.LINEAR,
-        // The overlay is mostly seen at grazing angles, toward the horizon.
-        maximumAnisotropy: 4
-      })
-    })
-    texture.generateMipmap()
-    this.texture?.destroy()
-    this.texture = texture
-    Cartesian4.fromArray(plan.rect, 0, this.rect)
-    this.current = { key, complete }
-    this.onChange()
-  }
-}
-
 /**
  * The light pollution overlay on the 3D view. While the terrain globe stands in for the 3D
  * Tiles it is an imagery layer on the globe. On the 3D Tiles it is two mosaics of the source's
@@ -265,8 +134,8 @@ export class LightPollution {
     /** Called when the overlay appears or disappears on screen. */
     private readonly onShownChange: (shown: boolean) => void
   ) {
-    this.near = new MosaicLevel(scene, 1, () => this.applyMosaics())
-    this.far = new MosaicLevel(scene, 0.5, () => this.applyMosaics())
+    this.near = new MosaicLevel(scene, { scale: 1, missing: '#000', name: 'light pollution' }, () => this.applyMosaics())
+    this.far = new MosaicLevel(scene, { scale: 0.5, missing: '#000', name: 'light pollution' }, () => this.applyMosaics())
     this.binding = { levels: [this.near, this.far], params: new Cartesian4(0, 0, 0, 0) }
     this.settings = appState().settings.lightPollution
     this.unsubscribe = [

@@ -95,6 +95,8 @@ declare module 'cesium' {
       pixelDatatype?: PixelDatatype
       source?: { arrayBufferView: ArrayBufferView; width: number; height: number } | HTMLCanvasElement | HTMLImageElement | ImageBitmap
       flipY?: boolean
+      /** Off by default for RGBA sources, canvases included. */
+      preMultiplyAlpha?: boolean
       sampler?: Sampler
     })
     readonly width: number

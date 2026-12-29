@@ -128,7 +128,6 @@ const RIGHT = 72
 const SIDE_PANEL = 320
 const GAP = 12
 const MIN_STACK_WIDTH = 440
-const STACK_BOTTOM = 40
 
 /**
  * Keeps the bottom stack (open tool, time bar) clear of the side panel (locations, layers,
@@ -154,7 +153,7 @@ function useOverlayLayout(
       style.setProperty('--stack-left', `${beside ? free : LEFT}px`)
       // Banners grow with their text, so measure them rather than assume a height.
       const topBottom = topEl && topEl.offsetHeight > 0 ? topEl.offsetTop + topEl.offsetHeight + GAP : 0
-      style.setProperty('--stack-max-height', `calc(100% - ${Math.max(62, topBottom) + STACK_BOTTOM}px)`)
+      style.setProperty('--stack-max-height', `calc(100% - ${Math.max(62, topBottom)}px - var(--above-status))`)
       const stackHeight = `${stackEl.offsetHeight}px`
       style.setProperty('--stack-height', stackHeight)
       document.documentElement.style.setProperty('--stack-height', stackHeight)

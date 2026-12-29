@@ -50,7 +50,7 @@ The bar on the left holds the main tools:
 - **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
 - **Viewfinder**: the view through a real lens.
 - **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Face light*, *Home Range*, *Elevation profile* and *Fly mode*.
-- **Layers**: everything the map can show: place names, light pollution, light and shadows, the night sky, direction lines and terrain height.
+- **Layers**: everything the map can show: place names, light pollution, hiking trails, light and shadows, the night sky, direction lines and terrain height.
 - **Saved**: your scouting locations.
 
 Side panels open one at a time beside the bar, and tool panels one at a time at the bottom, with tabs when several are open. The camera controls are at the bottom right.
@@ -275,6 +275,7 @@ Notable decisions:
 - **Heights are shown above mean sea level.** Google tiles and Cesium terrain report ellipsoidal heights; readouts and profiles are corrected with the EGM96 geoid (loaded lazily).
 - **The terrain globe stands in for the 3D Tiles** when they aren't loaded (no token, `PHOTOEARTH_NO_3D_TILES`, or an outage). Its material (`GlobeMaterial`) draws the same terrain shadows and viewshed the tiles get from their custom shader.
 - **Light pollution on the 3D Tiles** is drawn by the tileset's custom shader, which looks up each fragment's latitude and longitude in two Web Mercator mosaics of the overlay's source tiles: a detailed block reaching at least 150 km around the view center, and, when the camera is high enough to see past it, a coarser half-resolution one out to the horizon that the detailed block fades into. They move along when the camera stops, never while it moves. The stand-in globe gets the overlay as an ordinary imagery layer. While it shows, neither is shaded by day and night, so its colors read as the legend says.
+- **Hiking trails on the 3D Tiles** are drawn by the same shader from up to four mosaics of [Waymarked Trails](https://hiking.waymarkedtrails.org) tiles: three of 5 × 5 around the camera, each reaching four times as far as the one before, and one of 7 × 7 around the view center, sized by the angle of view so a long lens still shows sharp lines. Fragments are placed relative to a point below the camera, since 32-bit world coordinates are off by a meter or more. Tiles load only once the camera has rested for a moment, to keep the load on the volunteer-run server low. The stand-in globe gets them as an ordinary imagery layer.
 - **Local time follows the camera target.** The time slider is wall-clock time in the target's IANA zone, resolved offline. Crossing into another zone keeps the local time, so "07:30" means 07:30 wherever you look.
 - **Google 2D Tiles** (the stand-in globe's road map) use the session-token flow, with renewal before expiry and on repeated 4xx tile failures. Attribution comes from the viewport endpoint for what's on screen. The 3D tileset shows its copyright data on screen.
 - **Tiles load ahead of a moving camera.** Cesium skips requesting tiles that are on screen only briefly while the camera moves, so a fast flight used to load little until it slowed down. `TilePreloader` drives Cesium's preload-flight pass with the camera's pose predicted 1.5 s ahead (smoothed velocity and turn rate, widened culling for turns) whenever it moves faster than 2 m/s, so tiles arrive before the view does. This covers fly mode, fast pans and inertia glides, in Photorealistic mode; Cesium's own `flyTo` animations keep preloading their destination. The predicted-pose pass is a full extra tileset traversal, so it runs on every 6th frame and at half the level of detail.
@@ -317,6 +318,8 @@ Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lo
 ## Attribution & terms
 
 Google imagery and 3D geometry can't be exported, cached beyond the standard HTTP cache, or bulk-downloaded. Google, Cesium ion and imagery attributions are always shown in the status bar.
+
+Hiking routes are by [Waymarked Trails](https://hiking.waymarkedtrails.org) ([CC BY-SA 3.0 DE](https://creativecommons.org/licenses/by-sa/3.0/de/deed.en)) from data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), credited in the status bar and on captured images while shown. Its tile server is for moderate use: don't bulk-download tiles.
 
 Weather data is by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), credited in the time panel next to the forecast. Its free API is for non-commercial use (up to 10,000 requests a day); commercial use needs one of its API plans.
 

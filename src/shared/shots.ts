@@ -10,6 +10,7 @@ import {
   MIN_EXAGGERATION,
   NIGHT_SKY_BRIGHTNESS_RANGE,
   sanitizeAir,
+  sanitizeHikingTrails,
   sanitizeCameraView,
   sanitizeViewfinder
 } from './settings'
@@ -70,6 +71,7 @@ export function defaultShotScene(): ShotSceneState {
     imagery: d.imagery,
     placeLabels: d.placeLabels,
     lightPollution: { ...d.lightPollution },
+    hikingTrails: { ...d.hikingTrails },
     nightSky: defaultNightSky(),
     showSunIndicator: d.showSunIndicator,
     showMoonIndicator: d.showMoonIndicator,
@@ -88,6 +90,7 @@ export function shotSceneFromSettings(settings: Settings): ShotSceneState {
     imagery: settings.imagery,
     placeLabels: settings.placeLabels,
     lightPollution: { ...settings.lightPollution },
+    hikingTrails: { ...settings.hikingTrails },
     nightSky: { ...settings.nightSky },
     showSunIndicator: settings.showSunIndicator,
     showMoonIndicator: settings.showMoonIndicator,
@@ -116,6 +119,7 @@ export function sanitizeShotScene(raw: Json): ShotSceneState {
       opacity: num(lp.opacity, d.lightPollution.opacity, 0, 1),
       source: oneOf(lp.source, LIGHT_POLLUTION_SOURCES, d.lightPollution.source)
     },
+    hikingTrails: sanitizeHikingTrails(r.hikingTrails),
     nightSky: {
       enabled: bool(ns.enabled, d.nightSky.enabled),
       constellations: bool(ns.constellations, d.nightSky.constellations),

@@ -38,6 +38,7 @@ import type {
 } from '@shared/types'
 import type { ViewLink } from '@shared/viewLink'
 import { zonedToUtc } from '../lib/time'
+import type { TrailView } from '../lib/hikingTrails'
 import { lookupTimeZone } from '../lib/timezone'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
 import { loadGeoid, toMsl } from '../lib/geoid'
@@ -60,6 +61,7 @@ import { FaceLightTool } from './FaceLightTool'
 import { GlobeMaterial } from './GlobeMaterial'
 import { GoogleImagery } from './GoogleImagery'
 import { HorizonTool } from './HorizonTool'
+import { HikingTrails } from './HikingTrails'
 import { LightPollution, type OverlayView } from './LightPollution'
 import { locationPin, MapPins, shotPin } from './MapPins'
 import { PlaceLabels } from './PlaceLabels'
@@ -130,6 +132,7 @@ export class Engine {
   readonly terrain: TerrainManager
   readonly imagery: GoogleImagery
   readonly lightPollution: LightPollution
+  readonly hikingTrails: HikingTrails
   readonly labels: PlaceLabels
   readonly camera: CameraController
   readonly sun: SunController
@@ -244,6 +247,7 @@ export class Engine {
       () => this.overlayView(),
       () => this.applyGlobeOverlays()
     )
+    this.hikingTrails = new HikingTrails(scene, this.widget.creditDisplay, () => this.trailView())
     this.tiles = new TilesetManager(scene, {
       onError: tiles.error,
       onReady: () => {
@@ -254,7 +258,7 @@ export class Engine {
         appState().set({ pendingTiles: pending })
         if (pending === 0) this.scheduleRefresh()
       }
-    }, this.terrainShadows.binding, this.viewshed.binding, this.lightPollution.binding)
+    }, this.terrainShadows.binding, this.viewshed.binding, this.lightPollution.binding, this.hikingTrails.binding)
     this.terrain = new TerrainManager(terrain.error, () => {
       terrain.ready()
       appState().set({ terrainReady: true })
@@ -384,6 +388,7 @@ export class Engine {
     this.readouts.destroy()
     this.imagery.destroy()
     this.lightPollution.destroy()
+    this.hikingTrails.destroy()
     this.labels.destroy()
     this.terrainShadows.destroy()
     this.viewshed.destroy()
@@ -536,6 +541,7 @@ export class Engine {
         (lp) => this.lightPollution.configure(lp, this.scene.globe.show)
       )
     )
+    s.push(subscribeJson((st) => st.settings.hikingTrails, (ht) => this.hikingTrails.configure(ht, this.scene.globe.show)))
     s.push(
       subscribeJson(
         (st) => labelsOn(st.settings),
@@ -651,6 +657,7 @@ export class Engine {
     }
     this.imagery.setVisible(globe.show)
     this.lightPollution.configure(settings.lightPollution, globe.show)
+    this.hikingTrails.configure(settings.hikingTrails, globe.show)
     this.labels.refresh()
     this.sun.configure(settings.lighting, settings.shadows, settings.detailShadows, settings.lightPreview)
     this.applyGlobeOverlays()
@@ -964,6 +971,7 @@ export class Engine {
     this.imagery.updateAttribution()
     this.labels.onMoveEnd()
     this.lightPollution.onViewSettled()
+    this.hikingTrails.onViewSettled()
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer)
     this.saveTimer = window.setTimeout(() => {
       const view = currentView(this.scene)
@@ -982,6 +990,25 @@ export class Engine {
     }
     const c = cartographicDeg(this.scene.camera.positionWC)
     return c ? { longitude: c.longitude, latitude: c.latitude, heightAgl: Math.max(0, c.height) } : null
+  }
+
+  /** Where the hiking trails on the 3D Tiles need detail: around the camera and the view center. */
+  private trailView(): TrailView | null {
+    const at = cartographicDeg(this.scene.camera.positionWC)
+    if (!at) return null
+    const { target, camera } = appState()
+    const ground = camera?.heightAgl != null ? camera.height - camera.heightAgl : 0
+    const { frustum } = this.scene.camera
+    return {
+      longitude: at.longitude,
+      latitude: at.latitude,
+      heightAgl: Math.max(0, at.height - ground),
+      target: target && {
+        ...target,
+        distance: Cartesian3.distance(this.scene.camera.positionWC, Cartesian3.fromDegrees(target.longitude, target.latitude, ground))
+      },
+      halfFov: frustum instanceof PerspectiveFrustum ? (frustum.fov ?? Math.PI / 3) / 2 : Math.PI / 6
+    }
   }
 
   /** Re-reads target and readouts once detail has streamed in after the camera stopped. */
@@ -1168,6 +1195,7 @@ export class Engine {
       d.imagery = shot.scene.imagery
       d.placeLabels = shot.scene.placeLabels
       d.lightPollution = structuredClone(shot.scene.lightPollution)
+      d.hikingTrails = { ...shot.scene.hikingTrails }
       d.nightSky = structuredClone(shot.scene.nightSky)
       d.showSunIndicator = shot.scene.showSunIndicator
       d.showMoonIndicator = shot.scene.showMoonIndicator
@@ -1184,6 +1212,7 @@ export class Engine {
     if (Number.isFinite(utc)) this.sun.setInstant(utc, shot.time.timeZone)
     this.labels.onMoveEnd()
     this.lightPollution.onViewSettled()
+    this.hikingTrails.onViewSettled()
     this.requestRender()
   }
 

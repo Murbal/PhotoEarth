@@ -26,6 +26,9 @@
   --rail-width: 70px;
   --left: 92px;
   --side-width: 320px;
+  /* The status bar: two lines of credits. Fixed per window width, so nothing above it moves as its text changes. */
+  --status-height: 36px;
+  --above-status: calc(var(--status-height) + 12px);
   /* Forecast colors. */
   --cloud: #e9f0fa;
   --glow-poor: #6f737b;
@@ -33,6 +36,13 @@
   --glow-good: #f0913f;
   --glow-great: #ff5d78;
   color-scheme: dark;
+}
+
+/* No room for the credits beside the readouts: they get a row of their own. */
+@media (max-width: 1400px) {
+  :root {
+    --status-height: 58px;
+  }
 }
 
 [data-theme='light'] {
@@ -756,7 +766,7 @@ input[type='checkbox']:disabled {
 .nav {
   position: absolute;
   right: 12px;
-  bottom: 40px;
+  bottom: var(--above-status);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -802,7 +812,7 @@ input[type='checkbox']:disabled {
   top: var(--side-top);
   left: var(--left);
   width: var(--side-width);
-  max-height: calc(100% - var(--side-top) - 40px);
+  max-height: calc(100% - var(--side-top) - var(--above-status));
   /* Over the bottom stack where there is no room beside it. */
   background: var(--panel-solid);
   z-index: 15;
@@ -1534,9 +1544,9 @@ input[type='checkbox']:disabled {
   /* Set by App to keep clear of an open side panel; centered in what is left. */
   left: var(--stack-left, var(--left));
   right: 72px;
-  bottom: 40px;
+  bottom: var(--above-status);
   max-width: 840px;
-  max-height: var(--stack-max-height, calc(100% - 100px));
+  max-height: var(--stack-max-height, calc(100% - 60px - var(--above-status)));
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -2722,7 +2732,8 @@ input[type='checkbox']:disabled {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 28px;
+  /* Grows into the gap above it if the credits need yet another line. */
+  min-height: var(--status-height);
   display: flex;
   align-items: center;
   gap: 20px;
@@ -2751,11 +2762,23 @@ input[type='checkbox']:disabled {
 }
 
 .statusbar .credits {
-  margin-left: auto;
-  overflow: hidden;
+  flex: 1;
   min-width: 0;
-  display: flex;
-  justify-content: flex-end;
+  text-align: right;
+}
+
+@media (max-width: 1400px) {
+  .statusbar {
+    flex-wrap: wrap;
+    align-content: flex-end;
+    row-gap: 4px;
+    padding-bottom: 2px;
+  }
+
+  .statusbar .credits {
+    flex-basis: 100%;
+    text-align: left;
+  }
 }
 
 .scalebar {
@@ -2778,14 +2801,14 @@ input[type='checkbox']:disabled {
 }
 
 .credits .cesium-widget-credits {
-  display: flex !important;
+  display: block !important;
   position: static !important;
-  align-items: center;
-  gap: 6px;
+  padding: 0;
   font-size: 11px;
+  line-height: 16px;
   color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
+  /* All of them must stay readable, so they wrap instead of being cut off. */
+  white-space: normal;
 }
 
 .credits a {
@@ -2794,7 +2817,12 @@ input[type='checkbox']:disabled {
 
 .credits img {
   max-height: 16px;
-  vertical-align: middle;
+  /* Not middle: that makes a line with a logo taller than the others. */
+  vertical-align: top;
+}
+
+.credits .cesium-credit-expand-link {
+  white-space: nowrap;
 }
 
 .credit-viewport .cesium-credit-lightbox-overlay {
@@ -2874,7 +2902,7 @@ input[type='checkbox']:disabled {
 .toast {
   position: fixed;
   /* Above the bottom stack, so a hint about the profile or time panel doesn't cover it. */
-  bottom: min(calc(var(--stack-height, 0px) + 52px), calc(100dvh - 64px));
+  bottom: min(calc(var(--stack-height, 0px) + var(--above-status) + 12px), calc(100dvh - 64px));
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
@@ -2953,7 +2981,7 @@ input[type='checkbox']:disabled {
 .fps {
   position: absolute;
   left: 12px;
-  bottom: 40px;
+  bottom: var(--above-status);
   padding: 4px 9px;
   font-size: 12px;
 }

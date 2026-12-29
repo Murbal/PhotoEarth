@@ -94,6 +94,12 @@ export interface LightPollutionSettings {
   source: LightPollutionSourceId
 }
 
+/** Marked hiking routes over the terrain (Waymarked Trails). */
+export interface HikingTrailsSettings {
+  enabled: boolean
+  opacity: number
+}
+
 /** Horizon panorama: what the strip chart draws over the skyline. */
 export interface HorizonSettings {
   /** The moon's path for the same date. */
@@ -185,6 +191,7 @@ export interface Settings {
   googleNames: boolean
   /** Artificial night sky brightness overlay. */
   lightPollution: LightPollutionSettings
+  hikingTrails: HikingTrailsSettings
   verticalExaggeration: number
   lighting: LightingMode
   shadows: boolean
@@ -390,6 +397,7 @@ export interface ShotSceneState {
   imagery: ImageryType
   placeLabels: boolean
   lightPollution: LightPollutionSettings
+  hikingTrails: HikingTrailsSettings
   nightSky: NightSkySettings
   showSunIndicator: boolean
   showMoonIndicator: boolean
