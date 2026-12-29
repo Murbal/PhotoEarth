@@ -1,7 +1,7 @@
 import { IPC } from '@shared/ipc'
 import { ALL_NEARBY_KINDS, CITIES_MAX_SPAN_DEG } from '@shared/places'
 import { sanitizeSettings } from '@shared/settings'
-import { safeShotFilename } from '@shared/shots'
+import { buildShotRecipe, safeShotFilename } from '@shared/shots'
 import type {
   ApiKeys,
   AppInfo,
@@ -38,8 +38,8 @@ export interface HostContext {
   /** The native photo picker; [] when cancelled. */
   pickPhotos: (title: string) => Promise<PickedPhoto[]>
   readPickedPhoto: (token: string) => Promise<PickedPhotoData>
-  /** Exports a stored composition PNG (`<uuid>.png`) to a file the user picks. */
-  exportShot: (file: string, suggestedName: string) => Promise<ExportShotResult>
+  /** Exports a stored composition PNG (`<uuid>.png`), with `recipe` as its embedded view details, to a file the user picks. */
+  exportShot: (file: string, suggestedName: string, recipe: string) => Promise<ExportShotResult>
   /** Called after the stored keys change. */
   onKeysChanged?: (keys: ApiKeys) => void
 }
@@ -119,7 +119,8 @@ export function createHandlers(ctx: HostContext): Handlers {
     [IPC.shotsExport]: (id) => {
       const shot = bookmarks.listShots().find((s) => s.id === str(id, 100))
       if (!shot) return Promise.resolve({ ok: false, error: 'The composition no longer exists.' } satisfies ExportShotResult)
-      return ctx.exportShot(shot.file, `${safeShotFilename(shot.name)}.png`)
+      // The stored image has the name and notes it was captured with; they may have changed since.
+      return ctx.exportShot(shot.file, `${safeShotFilename(shot.name)}.png`, JSON.stringify(buildShotRecipe(shot)))
     },
 
     [IPC.placesAutocomplete]: (req) => {

@@ -107,7 +107,7 @@ export function LayersPanel() {
             onChange={(d, on) => void (d.placeLabels = on)}
           />
           {placeNamesReason && <div className="hint">{placeNamesReason}</div>}
-          <Toggle label="Saved locations" checked={s.showLocationMarkers} onChange={(d, on) => void (d.showLocationMarkers = on)} />
+          <Toggle label="Saved locations and compositions" checked={s.showLocationMarkers} onChange={(d, on) => void (d.showLocationMarkers = on)} />
           <Toggle label="Light pollution" keys="K" checked={s.lightPollution.enabled} onChange={(d, on) => void (d.lightPollution.enabled = on)}>
             <LightPollutionOptions />
           </Toggle>

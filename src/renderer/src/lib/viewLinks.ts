@@ -63,6 +63,7 @@ export async function copyCurrentViewLink(): Promise<void> {
     focal: vf.focalLength,
     sensor: vf.sensor,
     customSensor: vf.customSensor,
+    aspect: vf.aspect,
     portrait: vf.portrait,
     time: localTimeAt(utc, cam.latitude, cam.longitude)
   })
@@ -81,6 +82,7 @@ export async function copyShotViewLink(shot: SavedShot): Promise<void> {
     focal: shot.viewfinder.focalLength,
     sensor: shot.viewfinder.sensor,
     customSensor: shot.viewfinder.customSensor,
+    aspect: shot.viewfinder.aspect,
     portrait: shot.viewfinder.portrait,
     time: localTimeAt(Date.parse(shot.time.utc), shot.camera.latitude, shot.camera.longitude)
   })
@@ -105,6 +107,7 @@ export async function copyBookmarkViewLink(bookmark: Bookmark): Promise<void> {
     focal: vf.focalLength,
     sensor: vf.sensor,
     customSensor: vf.customSensor,
+    aspect: vf.aspect,
     portrait: vf.portrait,
     time
   })

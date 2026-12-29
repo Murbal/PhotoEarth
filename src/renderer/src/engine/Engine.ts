@@ -39,6 +39,7 @@ import { zonedToUtc } from '../lib/time'
 import { lookupTimeZone } from '../lib/timezone'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
 import { loadGeoid } from '../lib/geoid'
+import { drawCredits, readCredits } from '../lib/credits'
 import { fitFrame, FRAME_INSET, lensView } from '../lib/lens'
 import { pitchWithCore } from '../lib/coreAlignment'
 import { galacticCorePosition } from '../lib/milkyWay'
@@ -54,7 +55,7 @@ import { GlobeMaterial } from './GlobeMaterial'
 import { GoogleImagery } from './GoogleImagery'
 import { HorizonTool } from './HorizonTool'
 import { LightPollution, type OverlayView } from './LightPollution'
-import { LocationMarkers } from './LocationMarkers'
+import { locationPin, MapPins, shotPin } from './MapPins'
 import { PlaceLabels } from './PlaceLabels'
 import { PointInspector } from './PointInspector'
 import { ProfileTool } from './ProfileTool'
@@ -131,7 +132,8 @@ export class Engine {
   readonly terrainShadows: TerrainShadows
   readonly preloader: TilePreloader
   readonly viewfinder: Viewfinder
-  readonly markers: LocationMarkers
+  readonly markers: MapPins
+  readonly shotMarkers: MapPins
   private readonly handler: ScreenSpaceEventHandler
   private readonly subs: Array<() => void> = []
   private clickTimer: number | null = null
@@ -296,7 +298,8 @@ export class Engine {
     this.spotSun = new SpotSun(() => this.terrain?.provider ?? null)
     this.searchMarker = new SearchMarker(this.widget, (lon, lat) => this.preciseGround(lon, lat))
     this.readouts = new Readouts(scene, (target) => this.onTarget(target))
-    this.markers = new LocationMarkers(scene, (points) => this.sampleTerrainHeights(points))
+    this.shotMarkers = new MapPins(scene, (points) => this.sampleTerrainHeights(points), 20_000)
+    this.markers = new MapPins(scene, (points) => this.sampleTerrainHeights(points), 250_000)
     this.preloader = new TilePreloader(scene, () => {
       const cam = appState().camera
       return cam && cam.heightAgl !== null ? cam.height - cam.heightAgl : null
@@ -360,6 +363,7 @@ export class Engine {
     this.homeRange.destroy()
     this.preloader.destroy()
     this.markers.destroy()
+    this.shotMarkers.destroy()
     this.alignment.destroy()
     this.standFinder.destroy()
     this.faceLight.destroy()
@@ -570,6 +574,13 @@ export class Engine {
         { equalityFn: (a, b) => a.every((v, i) => v === b[i]) }
       )
     )
+    s.push(
+      useAppStore.subscribe(
+        (st) => [st.shots, st.viewfinder, st.settings.showLocationMarkers] as const,
+        () => this.updateShotMarkers(),
+        { equalityFn: (a, b) => a.every((v, i) => v === b[i]) }
+      )
+    )
     s.push(useAppStore.subscribe((st) => st.terrainReady, (ready) => ready && this.markers.resample()))
   }
 
@@ -579,9 +590,16 @@ export class Engine {
     const activeLocation = panels.bookmarks ? appState().activeLocation : null
     this.markers.setVisible(settings.showLocationMarkers)
     this.markers.update(
-      bookmarks.filter((b) => b.id === activeLocation || matchesFilter(b, locationFilter)),
+      bookmarks.filter((b) => b.id === activeLocation || matchesFilter(b, locationFilter)).map(locationPin),
       activeLocation
     )
+  }
+
+  /** Pins where the saved compositions were captured. Not in the viewfinder, where they'd stand in the picture. */
+  private updateShotMarkers(): void {
+    const { shots, viewfinder, settings } = appState()
+    this.shotMarkers.setVisible(settings.showLocationMarkers && !viewfinder)
+    this.shotMarkers.update(shots.map(shotPin), null)
   }
 
   private applyMode(): void {
@@ -737,6 +755,11 @@ export class Engine {
         appState().set({ activeLocation: b.id })
         appState().togglePanel('bookmarks', true)
         void this.flyToBookmark(b)
+        return
+      }
+      const shot = this.homeRange.picking ? null : this.shotMarkers.hitTest(p.x, p.y)
+      if (shot) {
+        appState().set({ compositionsInspectId: shot, compositionsOpen: true })
         return
       }
       const hit = pickSurface(this.scene, p.x, p.y)
@@ -930,6 +953,8 @@ export class Engine {
 
   /** Flies to a saved location and restores its lens and simulated time. */
   async flyToBookmark(b: Bookmark): Promise<void> {
+    // An open editor follows, so it never shows another location than the one in view.
+    appState().set({ visitedLocation: b.id, activeLocation: appState().activeLocation && b.id })
     if (b.time) this.sun.setInstant(Date.parse(b.time.utc), b.time.timeZone)
     // A shot saved in viewfinder mode reopens framed with the same lens.
     if (b.viewfinder) {
@@ -984,6 +1009,7 @@ export class Engine {
     const ctx = out.getContext('2d')
     if (!ctx) return null
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh)
+    drawCredits(ctx, readCredits(this.widget.creditDisplay.container), sw, sh, scaleX)
 
     const s = appState()
     const camera = this.currentView()
@@ -1070,7 +1096,7 @@ export class Engine {
     const utc = link.time ? zonedToUtc(link.time.date, link.time.minutes, timeZone) : this.sun.utc
     this.restoreShot({
       camera,
-      viewfinder: { ...settings.viewfinder, sensor: link.sensor, focalLength: link.focal, portrait: link.portrait, aspect: 'native' },
+      viewfinder: { ...settings.viewfinder, sensor: link.sensor, focalLength: link.focal, portrait: link.portrait, aspect: link.aspect },
       time: { utc: new Date(utc).toISOString(), timeZone },
       scene: { ...shotSceneFromSettings(settings), lighting: 'sun', verticalExaggeration: 1 },
       eyeLevel

@@ -2,8 +2,8 @@
 // photoearth://view?at=46.5775,7.9853&eye=1.7&heading=152&pitch=4&focal=35&sensor=apsc&time=2027-06-21T05:30
 // They come from outside the app, so anything malformed or out of range is refused.
 
-import { FOCAL_RANGE, SENSOR_IDS } from './settings'
-import type { SensorId } from './types'
+import { FOCAL_RANGE, FRAME_ASPECTS, SENSOR_IDS } from './settings'
+import type { FrameAspect, SensorId } from './types'
 
 export const VIEW_LINK_SCHEME = 'photoearth'
 export const VIEW_LINK_EYE_MIN = 1.7
@@ -23,6 +23,8 @@ export interface ViewLink {
   /** Real focal length, mm. */
   focal: number
   sensor: SensorId
+  /** Shape of the frame; `native` is the sensor's own. */
+  aspect: FrameAspect
   portrait: boolean
   /** Wall-clock time at the camera; absent leaves the simulated time alone. */
   time: { date: string; minutes: number } | null
@@ -42,6 +44,7 @@ export interface FormatViewLinkInput {
   sensor?: SensorId
   /** Used when `sensor === 'custom'` to convert `focal` into a 35 mm full-frame equivalent. */
   customSensor?: { width: number; height: number }
+  aspect?: FrameAspect
   portrait?: boolean
   /** Wall-clock time at the camera; absent/null omits `time`. */
   time?: { date: string; minutes: number } | null
@@ -112,6 +115,7 @@ export function formatViewLink(input: FormatViewLinkInput): string {
     `focal=${trimFixed(focal, 1)}`
   ]
   if (sensor !== 'ff') parts.push(`sensor=${sensor}`)
+  if (input.aspect && input.aspect !== 'native' && FRAME_ASPECTS.includes(input.aspect)) parts.push(`frame=${input.aspect}`)
   if (input.portrait) parts.push('portrait=1')
   if (input.time) {
     const t = formatTimeParam(input.time)
@@ -130,6 +134,7 @@ export function parseViewLink(input: string): ViewLink | null {
   }
   const at = (params.get('at') ?? '').split(',')
   const sensor = (params.get('sensor') ?? 'ff') as SensorId
+  const aspect = (params.get('frame') ?? 'native') as FrameAspect
   const time = params.get('time')
   const link: ViewLink = {
     latitude: at.length === 2 ? number(at[0], -90, 90) : NaN,
@@ -139,11 +144,12 @@ export function parseViewLink(input: string): ViewLink | null {
     pitch: number(params.get('pitch'), -90, 90),
     focal: number(params.get('focal'), FOCAL_RANGE.min, FOCAL_RANGE.max),
     sensor,
+    aspect,
     portrait: params.get('portrait') === '1',
     time: time === null ? null : parseTime(time)
   }
   const numbers = [link.latitude, link.longitude, link.eye, link.heading, link.pitch, link.focal]
   // A custom sensor's size isn't in the link.
-  if (numbers.some(Number.isNaN) || !SENSOR_IDS.includes(sensor) || sensor === 'custom' || (time !== null && !link.time)) return null
+  if (numbers.some(Number.isNaN) || !SENSOR_IDS.includes(sensor) || sensor === 'custom' || !FRAME_ASPECTS.includes(aspect) || (time !== null && !link.time)) return null
   return link
 }

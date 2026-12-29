@@ -399,9 +399,9 @@ export function getCommands(): Command[] {
     },
     {
       id: 'toggle-location-markers',
-      title: 'Show / hide saved location markers on the map',
+      title: 'Show / hide saved locations and compositions on the map',
       group: 'View',
-      keywords: 'bookmarks pins scouting spots',
+      keywords: 'bookmarks pins markers scouting spots shots',
       run: toggleSetting((d) => void (d.showLocationMarkers = !d.showLocationMarkers))
     },
     { id: 'profile-start', title: 'Elevation profile: draw a path', group: 'Tools', keys: 'P', keywords: 'path chart distance', suggest: 'profile', run: () => toggleSheet('profile') },
