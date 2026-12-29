@@ -26,9 +26,6 @@
   --rail-width: 70px;
   --left: 92px;
   --side-width: 320px;
-  /* The status bar: two lines of credits. Fixed per window width, so nothing above it moves as its text changes. */
-  --status-height: 36px;
-  --above-status: calc(var(--status-height) + 12px);
   /* Forecast colors. */
   --cloud: #e9f0fa;
   --glow-poor: #6f737b;
@@ -36,13 +33,6 @@
   --glow-good: #f0913f;
   --glow-great: #ff5d78;
   color-scheme: dark;
-}
-
-/* No room for the credits beside the readouts: they get a row of their own. */
-@media (max-width: 1400px) {
-  :root {
-    --status-height: 58px;
-  }
 }
 
 [data-theme='light'] {
@@ -766,7 +756,7 @@ input[type='checkbox']:disabled {
 .nav {
   position: absolute;
   right: 12px;
-  bottom: var(--above-status);
+  bottom: 40px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -812,7 +802,7 @@ input[type='checkbox']:disabled {
   top: var(--side-top);
   left: var(--left);
   width: var(--side-width);
-  max-height: calc(100% - var(--side-top) - var(--above-status));
+  max-height: calc(100% - var(--side-top) - 40px);
   /* Over the bottom stack where there is no room beside it. */
   background: var(--panel-solid);
   z-index: 15;
@@ -1544,9 +1534,9 @@ input[type='checkbox']:disabled {
   /* Set by App to keep clear of an open side panel; centered in what is left. */
   left: var(--stack-left, var(--left));
   right: 72px;
-  bottom: var(--above-status);
+  bottom: 40px;
   max-width: 840px;
-  max-height: var(--stack-max-height, calc(100% - 60px - var(--above-status)));
+  max-height: var(--stack-max-height, calc(100% - 100px));
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -2732,8 +2722,7 @@ input[type='checkbox']:disabled {
   left: 0;
   right: 0;
   bottom: 0;
-  /* Grows into the gap above it if the credits need yet another line. */
-  min-height: var(--status-height);
+  height: 28px;
   display: flex;
   align-items: center;
   gap: 20px;
@@ -2761,24 +2750,103 @@ input[type='checkbox']:disabled {
   gap: 14px;
 }
 
-.statusbar .credits {
+/* What doesn't fit wraps out of sight as a whole, rather than being cut in the middle. */
+.statusbar .readouts {
   flex: 1;
   min-width: 0;
-  text-align: right;
+  height: 28px;
+  line-height: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
 }
 
-@media (max-width: 1400px) {
-  .statusbar {
-    flex-wrap: wrap;
-    align-content: flex-end;
-    row-gap: 4px;
-    padding-bottom: 2px;
-  }
+.statusbar .credits {
+  flex: none;
+}
 
-  .statusbar .credits {
-    flex-basis: 100%;
-    text-align: left;
-  }
+/* Too long for the bar: the logos stay (and ion's note on its plans), the rest is under "Data sources". */
+.credits[data-collapsed] .cesium-credit-textContainer > *:not(:has(img, a[href*='cesium.com/pricing'])) {
+  /* Cesium sets display on the elements themselves. */
+  display: none !important;
+}
+
+.credits[data-collapsed] .cesium-credit-textContainer > * {
+  /* Google asks for 10 px of space around its logo. */
+  margin: 0 5px 0 10px;
+}
+
+.data-sources-btn {
+  flex: none;
+  margin-left: -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.data-sources-btn:hover {
+  color: var(--text);
+}
+
+.data-sources {
+  position: fixed;
+  right: 12px;
+  bottom: 40px;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 60px);
+  overflow-y: auto;
+  padding: 12px 16px;
+  background: var(--panel-solid);
+  white-space: normal;
+  line-height: 1.5;
+  font-size: 12px;
+  z-index: 30;
+}
+
+.data-sources h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+}
+
+.data-sources h3.others {
+  margin-top: 10px;
+}
+
+.data-sources h3.others:has(+ ul:empty) {
+  display: none;
+}
+
+.data-sources ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-sources li {
+  padding: 2px 0;
+}
+
+.data-sources li * {
+  display: inline;
+}
+
+.data-sources a,
+.trails-credit a {
+  color: inherit;
+}
+
+.data-sources img {
+  height: 16px;
+}
+
+.trails-credit {
+  font-size: 12px;
 }
 
 .scalebar {
@@ -2795,20 +2863,24 @@ input[type='checkbox']:disabled {
 
 /* Cesium credits inside the status bar */
 .credits .cesium-credit-textContainer,
-.credits .cesium-credit-logoContainer,
-.credits .cesium-credit-expand-link {
+.credits .cesium-credit-logoContainer {
   display: inline;
 }
 
+/* "Data sources" takes its place. */
+.credits .cesium-credit-expand-link {
+  display: none !important;
+}
+
 .credits .cesium-widget-credits {
-  display: block !important;
+  display: flex !important;
   position: static !important;
-  padding: 0;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
-  line-height: 16px;
   color: var(--text-muted);
-  /* All of them must stay readable, so they wrap instead of being cut off. */
-  white-space: normal;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .credits a {
@@ -2817,12 +2889,7 @@ input[type='checkbox']:disabled {
 
 .credits img {
   max-height: 16px;
-  /* Not middle: that makes a line with a logo taller than the others. */
-  vertical-align: top;
-}
-
-.credits .cesium-credit-expand-link {
-  white-space: nowrap;
+  vertical-align: middle;
 }
 
 .credit-viewport .cesium-credit-lightbox-overlay {
@@ -2902,7 +2969,7 @@ input[type='checkbox']:disabled {
 .toast {
   position: fixed;
   /* Above the bottom stack, so a hint about the profile or time panel doesn't cover it. */
-  bottom: min(calc(var(--stack-height, 0px) + var(--above-status) + 12px), calc(100dvh - 64px));
+  bottom: min(calc(var(--stack-height, 0px) + 52px), calc(100dvh - 64px));
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
@@ -2981,7 +3048,7 @@ input[type='checkbox']:disabled {
 .fps {
   position: absolute;
   left: 12px;
-  bottom: var(--above-status);
+  bottom: 40px;
   padding: 4px 9px;
   font-size: 12px;
 }

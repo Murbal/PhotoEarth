@@ -4,6 +4,7 @@ import type { QualityOverrides, QualityPreset } from '@shared/types'
 import { PRESETS } from '../engine/quality'
 import { useAppInfo } from '../hooks/useAppInfo'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { HIKING_TRAILS } from '../lib/hikingTrails'
 import { saveKeys } from '../lib/keys'
 import { appState, useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
@@ -369,8 +370,11 @@ function SettingsContent() {
                   Terrain via Cesium ion. Sun positions: SunCalc. Time zones resolved offline. Geoid: EGM96.
                 </p>
                 <p className="muted">
-                  Attributions are shown at the bottom whenever their data is on screen, and on captured compositions. Google’s terms
-                  limit how images of its maps may be used.
+                  Attributions are at the bottom whenever their data is on screen (Data sources lists them all), and on captured
+                  compositions. Google’s terms limit how images of its maps may be used.
+                </p>
+                <p className="muted">
+                  Hiking trails: <span dangerouslySetInnerHTML={{ __html: HIKING_TRAILS.imagery.credit }} /> contributors.
                 </p>
               </div>
             )}

@@ -81,8 +81,8 @@ ${[...LEVELS].reverse().map((k) => `  c = pe_ht_level(u_htTexture${k}, u_htTrans
 export class HikingTrails {
   readonly binding: HikingTrailsBinding
   private readonly levels: readonly MosaicLevel[]
-  /** On screen, not behind "Data attribution": OpenStreetMap asks for visible credit. */
-  private readonly credit = new Credit(HIKING_TRAILS.imagery.credit, true)
+  /** Listed under "Data sources"; TrailsCredit also shows it on screen when the trails appear. */
+  private readonly credit = new Credit(HIKING_TRAILS.imagery.credit, false)
   private readonly fixedToEnu = Matrix4.clone(Matrix4.IDENTITY)
   private anchor = { x: 0.5, y: 0.5 }
   private settings: HikingTrailsSettings = appState().settings.hikingTrails
@@ -115,6 +115,11 @@ export class HikingTrails {
     this.cancelTimer()
     this.removeLayer()
     this.levels.forEach((level) => level.release())
+  }
+
+  /** The trails are part of the view, so a picture of it must credit them. */
+  get shown(): boolean {
+    return this.layer !== null || this.binding.params.x > 0
   }
 
   /** Applies settings; `globeVisible`: the globe stands in for the 3D Tiles (else they are the view). */

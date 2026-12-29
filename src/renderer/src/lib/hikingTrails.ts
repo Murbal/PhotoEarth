@@ -12,11 +12,13 @@ export const HIKING_TRAILS: { id: string; imagery: LightPollutionSource['imagery
     tileSize: 256,
     maximumLevel: 17,
     bounds: { west: -180, south: -85.05, east: 180, north: 85.05 },
-    // Short: it shares the status bar with Google's credits, which must stay visible.
     credit:
       '<a href="https://hiking.waymarkedtrails.org" target="_blank">Waymarked Trails</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/de/deed.en" target="_blank">CC BY-SA</a>) © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
   }
 }
+
+/** The same credit for exported pictures. */
+export const HIKING_TRAILS_CREDIT_TEXT = 'Hiking trails: Waymarked Trails (CC BY-SA) © OpenStreetMap'
 
 /** Tiles across and down each level around the camera, and the one around the view center. */
 export const TRAIL_TILES_ACROSS = 5
