@@ -35,7 +35,7 @@ import { formatDistance } from '../lib/units'
 import { HeightField, LocalFrame } from './shadows/HeightField'
 import { AreaDrawing, cornersIn, layOutArea, outlineEntity } from './viewshed/AreaDrawing'
 import { ViewshedCompute, type ViewshedBinding } from './viewshed/ViewshedCompute'
-import { toDeg } from './util'
+import { realHeight, toDeg } from './util'
 
 /** Uniform names expected by VIEWSHED_RECEIVER_GLSL in the globe material and 3D Tiles shader. */
 export const VIEWSHED_RECEIVER_UNIFORMS = {
@@ -337,12 +337,14 @@ export class ViewshedTool {
     if (!c) return null
     const local = this.frame.toLocal(c.longitude, c.latitude)
     const terrain = heightAt(this.levels, local.x, local.y)?.height
+    // The terrain grids hold real heights; the point stands on the drawn surface.
+    const surface = realHeight(this.widget.scene, c.height)
     const footing =
       terrain !== undefined
-        ? c.height > terrain && c.height - terrain < MAX_SURFACE_ABOVE_GROUND
-          ? c.height
+        ? surface > terrain && surface - terrain < MAX_SURFACE_ABOVE_GROUND
+          ? surface
           : terrain
-        : c.height
+        : surface
     if (this.area) {
       return checkAreaVisibility(
         this.levels,

@@ -156,7 +156,14 @@ void app.whenReady().then(async () => {
   }
   app.on('before-quit', save)
   // The window closes after before-quit, and the page sends its last edits as it unloads.
-  app.on('will-quit', save)
+  app.on('will-quit', (event) => {
+    save()
+    // Encrypting changed API keys takes a moment: quit again once they are stored.
+    const { pending } = secrets
+    if (!pending) return
+    event.preventDefault()
+    void pending.catch((err) => console.error('[photoearth] Could not save the API keys on quit:', err)).then(() => app.quit())
+  })
 })
 
 app.on('window-all-closed', () => {
