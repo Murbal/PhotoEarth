@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatLatLon } from '@shared/coords'
 import { photoUrl, thumbFile } from '@shared/locations'
 import { MAX_SHOT_NAME, MAX_SHOT_NOTES } from '@shared/shots'
-import type { FogLayer, SavedShot } from '@shared/types'
+import type { SavedShot } from '@shared/types'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { guideLines, lensView } from '../lib/lens'
 import { haversine } from '../lib/profile'
@@ -34,21 +34,12 @@ function shotTilt(shot: SavedShot): string {
   return `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(1)}°`
 }
 
-function fogSummary({ fogBase, fogTop, fogCover }: FogLayer): string {
-  const { units } = appState().settings
-  const top = formatElevation(fogTop, units)
-  const layer = fogBase === null ? `Fog to ${top}` : `Low cloud ${formatElevation(fogBase, units)} to ${top}`
-  return fogCover < 0.97 ? `${layer}, ${Math.round(fogCover * 100)}%` : layer
-}
-
 function shotSceneSummary(shot: SavedShot): string {
   const parts: string[] = [shot.scene.lighting === 'sun' ? 'Sun light' : 'Flat light']
   if (shot.scene.lighting === 'sun') parts.push(shot.scene.shadows ? 'Shadows' : 'No shadows')
   if (shot.scene.verticalExaggeration > 1.01) parts.push(`${shot.scene.verticalExaggeration.toFixed(1)}× relief`)
   if (shot.scene.nightSky.enabled && (shot.meta.sun?.altitude ?? 10) < -4) parts.push('Night sky')
   if (shot.scene.lightPollution.enabled) parts.push('Light pollution')
-  if (shot.scene.air.fog) parts.push(fogSummary(shot.scene.air))
-  if (shot.scene.air.haze) parts.push(`Haze (${Math.round(shot.scene.air.visibility)} km)`)
   return parts.join(' · ')
 }
 
@@ -600,7 +591,7 @@ function buildCompareRows(shots: SavedShot[], units: 'metric' | 'imperial', coor
     )
   }
   const sceneRow = row('Scene', shotSceneSummary)
-  if (sceneRow.diff || shots.some((s) => s.scene.lighting !== 'sun' || s.scene.air.fog || s.scene.air.haze || s.scene.verticalExaggeration > 1.01)) {
+  if (sceneRow.diff || shots.some((s) => s.scene.lighting !== 'sun' || s.scene.verticalExaggeration > 1.01)) {
     rows.push(sceneRow)
   }
   return rows

@@ -192,8 +192,6 @@ export interface Settings {
   detailShadows: boolean
   /** Shades slopes by their angle to the sun, on the photo or on plain clay. */
   lightPreview: LightPreviewMode
-  /** Fog and haze. */
-  air: AirSettings
   showSunIndicator: boolean
   /** Moon direction line on the map, like the sun's. */
   showMoonIndicator: boolean
@@ -216,32 +214,6 @@ export interface Settings {
 }
 
 export type LightPreviewMode = 'off' | 'photo' | 'clay'
-
-export type FogDensity = 'thin' | 'medium' | 'dense'
-
-/** Where the fog, low cloud and haze come from: the forecast for the simulated time, or values set by hand. */
-export type AirSource = 'forecast' | 'manual'
-
-/** Fog or low cloud as one level layer. */
-export interface FogLayer {
-  /** Where it begins, meters above sea level; null when it reaches down to the ground (fog). */
-  fogBase: number | null
-  /** Meters above sea level. */
-  fogTop: number
-  /** Part of the area it covers, 0–1. */
-  fogCover: number
-  fogDensity: FogDensity
-}
-
-/** Fog, low cloud and haze drawn over the view. The layer and `visibility` are the values set by hand. */
-export interface AirSettings extends FogLayer {
-  source: AirSource
-  /** Shows the layer. */
-  fog: boolean
-  haze: boolean
-  /** How far one can see through the haze, km. */
-  visibility: number
-}
 
 export interface BookmarkTime {
   /** ISO 8601 UTC instant. */
@@ -384,8 +356,6 @@ export interface ShotSceneState {
   shadows: boolean
   detailShadows: boolean
   lightPreview: LightPreviewMode
-  /** Fog and haze. */
-  air: AirSettings
   verticalExaggeration: number
   imagery: ImageryType
   placeLabels: boolean
@@ -586,27 +556,11 @@ export interface WeatherSeries {
   humidity: (number | null)[]
   /** WMO weather interpretation code (45, 48: fog). */
   weatherCode: (number | null)[]
-  /** What the air above holds; only when asked for (WeatherRequest.levels). */
-  levels?: PressureLevel[]
-  /** Depth of the mixed air at the ground, meters; only with `levels`. */
-  boundaryLayer?: (number | null)[]
-}
-
-/** The forecast at one pressure level. Columns line up with WeatherSeries.time. */
-export interface PressureLevel {
-  /** hPa. */
-  pressure: number
-  /** Its height at that hour, meters above sea level. */
-  height: (number | null)[]
-  /** Cloud cover there, percent. */
-  cloud: (number | null)[]
 }
 
 export interface WeatherRequest {
   /** 1–3 points, answered in the same order. */
   points: LatLng[]
-  /** Also the cloud at pressure levels, for the height of fog and low cloud. */
-  levels?: boolean
 }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiCheck }

@@ -18,8 +18,6 @@ import { estimateTarget, matchesFilter } from '@shared/locations'
 import { DEFAULT_VIEW } from '@shared/settings'
 import { shotSceneFromSettings } from '@shared/shots'
 import type {
-  AirSettings,
-  AirSource,
   ApiCheck,
   ApiKeys,
   Bookmark,
@@ -40,9 +38,7 @@ import type { ViewLink } from '@shared/viewLink'
 import { zonedToUtc } from '../lib/time'
 import { lookupTimeZone } from '../lib/timezone'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
-import { loadGeoid, toMsl } from '../lib/geoid'
-import { fogTopFits, heightRange, suggestFogTop, type HeightRange } from '../lib/air'
-import { airNow, fixedAir, type AirNow } from '../lib/airForecast'
+import { loadGeoid } from '../lib/geoid'
 import { drawCredits, readCredits } from '../lib/credits'
 import { fitFrame, FRAME_INSET, lensView } from '../lib/lens'
 import { pitchWithCore } from '../lib/coreAlignment'
@@ -52,8 +48,6 @@ import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
 import { appState, useAppStore, type AppState, type ViewshedPicking } from '../store/appStore'
 import type { StandSpot } from '../lib/standFinder'
-import { Air } from './Air'
-import { AirForecast } from './AirForecast'
 import { AlignmentTool } from './AlignmentTool'
 import { CameraController, EYE_LEVEL_MAX_AGL } from './CameraController'
 import { FaceLightTool } from './FaceLightTool'
@@ -99,19 +93,6 @@ function subscribeJson<T>(selector: (s: AppState) => T, listener: (value: T) => 
 }
 
 /** Map labels show when turned on and the Google place names setting allows the requests. */
-/** A camera closer to the ground than this looks at the view from a place, not at a map, meters. */
-const AIR_AROUND_CAMERA = 4000
-
-interface GroundSurvey {
-  range: HeightRange
-  lowest: GeoPoint
-}
-
-/** Moves the top of fog on the ground to a height that shows something here. Low cloud stays where it is. */
-function fitFog(air: AirSettings, range: HeightRange): void {
-  if (air.fogBase === null && !fogTopFits(air.fogTop, range)) air.fogTop = suggestFogTop(range)
-}
-
 const labelsOn = (s: Settings): boolean => s.placeLabels && s.googleNames
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -151,8 +132,6 @@ export class Engine {
   readonly terrainShadows: TerrainShadows
   readonly preloader: TilePreloader
   readonly viewfinder: Viewfinder
-  readonly air: Air
-  readonly airForecast: AirForecast
   readonly markers: MapPins
   readonly shotMarkers: MapPins
   private readonly handler: ScreenSpaceEventHandler
@@ -167,7 +146,6 @@ export class Engine {
   private tilesTokenLoaded: string | null = null
   /** Changes when another link is opened or the user takes over, which ends placing the last one. */
   private viewLinkToken = 0
-  private survey: { at: GeoPoint; result: Promise<GroundSurvey | null> } | null = null
   private failed = { tiles: false, terrain: false, imagery: false, labels: false }
   private destroyed = false
 
@@ -320,11 +298,6 @@ export class Engine {
     this.spotSun = new SpotSun(() => this.terrain?.provider ?? null)
     this.searchMarker = new SearchMarker(this.widget, (lon, lat) => this.preciseGround(lon, lat))
     this.readouts = new Readouts(scene, (target) => this.onTarget(target))
-    this.air = new Air(scene, this.terrainShadows.binding)
-    this.airForecast = new AirForecast(
-      () => this.airPlace(),
-      async () => (await this.surveyGround())?.lowest ?? null
-    )
     this.shotMarkers = new MapPins(scene, (points) => this.sampleTerrainHeights(points), 20_000)
     this.markers = new MapPins(scene, (points) => this.sampleTerrainHeights(points), 250_000)
     this.preloader = new TilePreloader(scene, () => {
@@ -389,8 +362,6 @@ export class Engine {
     this.viewshed.destroy()
     this.homeRange.destroy()
     this.preloader.destroy()
-    this.air.destroy()
-    this.airForecast.destroy()
     this.markers.destroy()
     this.shotMarkers.destroy()
     this.alignment.destroy()
@@ -517,9 +488,6 @@ export class Engine {
       )
     )
     s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.detailShadows, st.settings.lightPreview], () => this.applyLighting()))
-    s.push(subscribeJson((st) => st.settings.air, () => this.applyAir()))
-    s.push(useAppStore.subscribe((st) => st.airForecast.series, () => this.applyAir()))
-    s.push(subscribeJson((st) => st.panels.layers && st.settings.air.fog, (shown) => void (shown && this.surveyGround())))
     s.push(subscribeJson((st) => st.settings.nightSky, (ns) => this.nightSky.configure(ns)))
     s.push(subscribeJson((st) => st.settings.showSunIndicator, () => this.sun.update()))
     s.push(subscribeJson((st) => st.settings.showMoonIndicator, () => this.moon.updateIndicator()))
@@ -551,7 +519,6 @@ export class Engine {
     s.push(useAppStore.subscribe((st) => st.sun, () => {
       this.updateTerrainSun()
       this.updateNightSky()
-      if (appState().settings.air.source === 'forecast') this.applyAir()
     }))
     s.push(
       useAppStore.subscribe(
@@ -664,7 +631,6 @@ export class Engine {
     // Neither the globe nor the 3D Tiles are shaded by day and night under a data overlay, so
     // its colors read as its legend says.
     this.sun.setUnlit(this.lightPollution.shown)
-    this.applyAir()
     const { lighting, lightPreview } = appState().settings
     const clay = lightPreview === 'clay' && lighting === 'sun' && !this.lightPollution.shown
     this.globeMaterial.apply(this.scene.globe.show, this.terrainShadows.ready, this.viewshed.ready, clay)
@@ -680,88 +646,8 @@ export class Engine {
 
   private updateNightSky(): void {
     const { sun, settings } = appState()
-    if (sun) this.air?.setSun(sun.altitude, settings.lighting === 'flat')
     if (!sun || !this.nightSky) return
     this.nightSky.setState(sun.utc, sun.altitude, settings.lighting === 'flat')
-  }
-
-  private applyAir(): void {
-    this.air?.configure(this.airNow(), this.lightPollution.shown)
-  }
-
-  /** The fog, low cloud and haze at the simulated time. */
-  private airNow(): AirNow {
-    const { settings, airForecast, sun } = appState()
-    return airNow(settings.air, settings.forecast ? airForecast.series : null, sun?.utc ?? this.sun.utc)
-  }
-
-  /**
-   * Where the air is judged: around the camera while it's near the ground, so looking around
-   * doesn't change the weather, else at the view center.
-   */
-  private airPlace(): GeoPoint | null {
-    const { target, camera } = appState()
-    if (camera && (!target || (camera.heightAgl ?? camera.heightMsl) < AIR_AROUND_CAMERA)) return camera
-    return target
-  }
-
-  /** The ground within about 8 km of there: its heights for the fog sliders, its lowest point for the forecast. */
-  private surveyGround(): Promise<GroundSurvey | null> {
-    const at = this.airPlace()
-    if (!at) return Promise.resolve(null)
-    if (this.survey && haversine(this.survey.at, at) < 2000) return this.survey.result
-    const survey = { at: { longitude: at.longitude, latitude: at.latitude }, result: this.sampleSurvey(at) }
-    this.survey = survey
-    // Without terrain heights there's nothing to keep: ask again next time.
-    void survey.result.then((r) => {
-      if (this.survey !== survey) return
-      if (r) appState().set({ terrainRange: r.range })
-      else this.survey = null
-    })
-    return survey.result
-  }
-
-  private async sampleSurvey(at: GeoPoint): Promise<GroundSurvey | null> {
-    const points: GeoPoint[] = []
-    const reach = 0.075
-    const widen = 1 / Math.max(0.2, Math.cos((at.latitude * Math.PI) / 180))
-    for (let i = -4; i <= 4; i++) {
-      for (let j = -4; j <= 4; j++) {
-        points.push({ latitude: Math.max(-89.9, Math.min(89.9, at.latitude + (i / 4) * reach)), longitude: at.longitude + (j / 4) * reach * widen })
-      }
-    }
-    const heights = await this.sampleTerrainHeights(points)
-    const msl = heights.map((h, i) => (h === null ? null : toMsl(points[i].latitude, points[i].longitude, h)))
-    const range = heightRange(msl)
-    if (this.destroyed || !range) return null
-    // The nearest of the low spots: on a lake or a plain, many are as low.
-    const low = points.filter((_, i) => msl[i] !== null && msl[i]! < range.min + 15)
-    const lowest = low.reduce((a, b) => (haversine(b, at) < haversine(a, at) ? b : a))
-    return { range, lowest }
-  }
-
-  /** Switches the fog and low cloud on or off. A height set by hand that would do nothing here, or bury everything, is moved to one that suits the terrain. */
-  async setFog(on: boolean): Promise<void> {
-    const { patchSettings } = appState()
-    const survey = on && appState().settings.air.source === 'manual' ? await withTimeout(this.surveyGround(), 2500, null) : null
-    patchSettings((d) => {
-      d.air.fog = on
-      if (survey) fitFog(d.air, survey.range)
-    })
-  }
-
-  /** Follows the forecast, or takes over what is drawn now as values to change by hand. */
-  async setAirSource(source: AirSource): Promise<void> {
-    const { settings, patchSettings } = appState()
-    if (settings.air.source === source) return
-    if (source === 'forecast') return patchSettings((d) => void (d.air.source = source))
-    const now = this.airNow()
-    const fixed = fixedAir(settings.air, now)
-    // What was switched on stays on, also when the forecast had nothing to show.
-    const air = { ...fixed, fog: settings.air.fog, haze: settings.air.haze }
-    const survey = air.fog && !now.layer ? await withTimeout(this.surveyGround(), 2500, null) : null
-    if (survey) fitFog(air, survey.range)
-    patchSettings((d) => void (d.air = air))
   }
 
   private applyQuality(): void {
@@ -950,15 +836,12 @@ export class Engine {
   private onMoveStart(): void {
     this.tiles.setMoving(true)
     this.terrainShadows.setMoving(true)
-    this.air.setMoving(true)
     setUploadBudgets(this.scene, true)
   }
 
   private onMoveEnd(): void {
-    if (appState().panels.layers && appState().settings.air.fog) void this.surveyGround()
     this.tiles.setMoving(false)
     this.terrainShadows.setMoving(false)
-    this.air.setMoving(false)
     setUploadBudgets(this.scene, false)
     this.readouts.refresh()
     this.imagery.updateAttribution()
@@ -1126,16 +1009,13 @@ export class Engine {
     const ctx = out.getContext('2d')
     if (!ctx) return null
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh)
-    const air = this.airNow()
     // Nothing to click in a picture, so also what the app keeps under "Data sources".
-    const credits = readCredits(this.widget.creditDisplay.container)
-    if (appState().settings.air.source === 'forecast' && !this.lightPollution.shown && (air.layer || air.haze !== null)) credits.push('Weather data by Open-Meteo.com')
-    drawCredits(ctx, credits, sw, sh, scaleX)
+    drawCredits(ctx, readCredits(this.widget.creditDisplay.container), sw, sh, scaleX)
 
     const s = appState()
     const camera = this.currentView()
     const time: BookmarkTime = { utc: new Date(this.sun.utc).toISOString(), timeZone: s.sim.timeZone }
-    const scene = { ...shotSceneFromSettings(s.settings), air: fixedAir(s.settings.air, air) }
+    const scene = shotSceneFromSettings(s.settings)
     const meta: ShotMeta = {
       heightMsl: s.camera?.heightMsl ?? null,
       heightAgl: s.camera?.heightAgl ?? null,
@@ -1164,7 +1044,6 @@ export class Engine {
       d.shadows = shot.scene.shadows
       d.detailShadows = shot.scene.detailShadows
       d.lightPreview = shot.scene.lightPreview
-      d.air = { ...shot.scene.air }
       d.verticalExaggeration = shot.scene.verticalExaggeration
       d.imagery = shot.scene.imagery
       d.placeLabels = shot.scene.placeLabels

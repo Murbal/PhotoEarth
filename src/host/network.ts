@@ -206,7 +206,7 @@ export function createNetwork(http: HttpClient): Network {
 
   /** Open-Meteo hourly forecast (free, no key; the request carries only the coordinates). */
   async function weatherForecast(req: WeatherRequest): Promise<Result<WeatherSeries[]>> {
-    const res = await request(buildForecastUrl(req.points, req.levels), {}, 15000)
+    const res = await request(buildForecastUrl(req.points), {}, 15000)
     if (!okStatus(res.status)) {
       if (res.status === 0) {
         return http.isOnline()

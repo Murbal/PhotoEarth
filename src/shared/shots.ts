@@ -9,7 +9,6 @@ import {
   MAX_EXAGGERATION,
   MIN_EXAGGERATION,
   NIGHT_SKY_BRIGHTNESS_RANGE,
-  sanitizeAir,
   sanitizeCameraView,
   sanitizeViewfinder
 } from './settings'
@@ -65,7 +64,6 @@ export function defaultShotScene(): ShotSceneState {
     shadows: d.shadows,
     detailShadows: d.detailShadows,
     lightPreview: d.lightPreview,
-    air: { ...d.air, source: 'manual' },
     verticalExaggeration: d.verticalExaggeration,
     imagery: d.imagery,
     placeLabels: d.placeLabels,
@@ -83,7 +81,6 @@ export function shotSceneFromSettings(settings: Settings): ShotSceneState {
     shadows: settings.shadows,
     detailShadows: settings.detailShadows,
     lightPreview: settings.lightPreview,
-    air: { ...settings.air },
     verticalExaggeration: settings.verticalExaggeration,
     imagery: settings.imagery,
     placeLabels: settings.placeLabels,
@@ -105,9 +102,6 @@ export function sanitizeShotScene(raw: Json): ShotSceneState {
     shadows: bool(r.shadows, d.shadows),
     detailShadows: bool(r.detailShadows, d.detailShadows),
     lightPreview: oneOf(r.lightPreview, LIGHT_PREVIEW_MODES, d.lightPreview),
-    // Compositions from before fog and haze existed were captured in clear air: the default.
-    // Captured fog is kept as it looked then, never forecast anew.
-    air: { ...sanitizeAir(r.air), source: 'manual' },
     verticalExaggeration: num(r.verticalExaggeration, d.verticalExaggeration, MIN_EXAGGERATION, MAX_EXAGGERATION),
     imagery: oneOf(r.imagery, IMAGERY_TYPES, d.imagery),
     placeLabels: bool(r.placeLabels, d.placeLabels),

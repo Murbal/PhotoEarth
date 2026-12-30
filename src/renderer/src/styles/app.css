@@ -906,12 +906,6 @@ input[type='checkbox']:disabled {
   color: var(--text-muted);
 }
 
-/* Wide enough for any height or distance, so the slider keeps its length while dragging. */
-.slider-row .fog-value {
-  min-width: 58px;
-  white-space: nowrap;
-}
-
 .toggle-options .slider-row {
   min-height: 22px;
 }
@@ -919,11 +913,6 @@ input[type='checkbox']:disabled {
 .pill-row {
   display: flex;
   gap: 6px;
-  margin-top: 6px;
-}
-
-/* The note on where fog and haze come from. */
-.section > .pill-row + .hint {
   margin-top: 6px;
 }
 
