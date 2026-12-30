@@ -42,7 +42,7 @@ function OnboardingDialog() {
           where light and shadow fall.
         </p>
         <p>
-          PhotoEarth uses your own keys. <strong>Google Maps Platform</strong> provides place search, place names, and the road map shown while the 3D tiles aren’t available.{' '}
+          PhotoEarth uses your own keys. <strong>Google Maps Platform</strong> provides place search and the road map shown while the 3D tiles aren’t available.{' '}
           <strong>Cesium ion</strong> streams the photorealistic 3D tiles and provides the elevation data for profiles, the horizon
           and the visible area. Both have free tiers.
         </p>

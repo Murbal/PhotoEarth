@@ -8,8 +8,9 @@ const READOUTS_WIDTH = 560
 const SPACING = 68
 
 /**
- * Cesium's credits in the status bar. Google and Cesium ion ask for theirs to stay visible; where
- * the full line doesn't fit, only the logos do, and "Data sources" opens the whole list.
+ * Cesium's credits in the status bar. Google, Cesium ion and OpenStreetMap ask for theirs to stay
+ * visible: where the full line doesn't fit, the logos and the place names' credit do, the latter
+ * cut to OpenStreetMap if need be. "Data sources" opens the whole list.
  */
 export function Credits({ creditRef }: { creditRef: (el: HTMLDivElement | null) => void }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
@@ -27,7 +28,10 @@ export function Credits({ creditRef }: { creditRef: (el: HTMLDivElement | null) 
     const fit = () => {
       container.removeAttribute('data-collapsed')
       const free = bar.clientWidth - READOUTS_WIDTH - SPACING - (button.current?.offsetWidth ?? 0)
-      container.toggleAttribute('data-collapsed', container.scrollWidth > free)
+      for (const step of ['logos', 'short']) {
+        if (container.scrollWidth <= free) break
+        container.setAttribute('data-collapsed', step)
+      }
     }
     fit()
     const resized = new ResizeObserver(fit)

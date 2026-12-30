@@ -9,7 +9,7 @@ import {
   type Entity,
   type TerrainProvider
 } from 'cesium'
-import type { NearbyPlace, NearbyRequest, Result } from '@shared/types'
+import type { PlaceName, PlaceTile, Result } from '@shared/types'
 import { geoidUndulation } from '../lib/geoid'
 import {
   createHorizon,
@@ -22,7 +22,7 @@ import {
   type Horizon,
   type PeakCandidate
 } from '../lib/panorama'
-import { cellAt, RateLimiter, type QueryCell } from '../lib/placeLabels'
+import { tileAt, tileKey, type TileCoord } from '../lib/placeLabels'
 import { heightAt, type ShadowLevel } from '../lib/terrainShadow'
 import { appState } from '../store/appStore'
 import { HeightField, LocalFrame, yieldToMain } from './shadows/HeightField'
@@ -30,17 +30,15 @@ import { toDeg, toRad } from './util'
 
 export interface HorizonDeps {
   provider: () => TerrainProvider | null
-  nearby: (req: NearbyRequest) => Promise<Result<NearbyPlace[]>>
-  /** Peaks the map's place labels already know (saves queries). */
+  loadPlaces: (tile: TileCoord) => Promise<Result<PlaceTile>>
+  /** Peaks the map's place labels already know (saves requests). */
   knownPeaks: () => Array<{ id: string; name: string; latitude: number; longitude: number }>
-  /** Whether a Google key is set and may be used for names (they come from Places API). */
-  canNamePeaks: () => boolean
 }
 
-/** Places queries for one panorama, at most (each covers a cell around a skyline summit). */
-const PEAK_QUERIES = 10
-/** Query cell size by the summit's distance: near summits need small, detailed cells. */
-const peakTier = (distance: number): number => (distance < 6000 ? 6000 : distance < 20000 ? 15000 : 40000)
+/** Vector tiles loaded for one panorama's peak names, at most (each around a skyline summit). */
+const PEAK_TILES = 12
+/** Tile zoom by the summit's distance: near ones include lesser peaks, which bigger tiles leave out. */
+const peakZoom = (distance: number): number => (distance < 8000 ? 12 : distance < 20000 ? 11 : 10)
 /** Azimuths traced between yields to the event loop. */
 const TRACE_CHUNK = 120
 /** Clicked surfaces (roofs, towers) count as the observer's footing up to this far above the terrain. */
@@ -53,7 +51,7 @@ const RAY = Color.fromCssColorString('#ffd54f')
  * Horizon panorama (PhotoPills / PeakFinder style). For an observer point it loads nested
  * grids of Cesium World Terrain heights around it (±2 km at 12.5 m out to ±300 km at 2.5 km,
  * coarse first so a rough skyline shows within a second), traces the skyline through 360°,
- * and names the summits on it from Places API mountain peaks. The chart itself, with the sun
+ * and names the summits on it from OpenStreetMap peaks. The chart itself, with the sun
  * and moon paths, is drawn by components/HorizonPanel.tsx from the store.
  */
 export class HorizonTool {
@@ -65,8 +63,6 @@ export class HorizonTool {
   private entities: Entity[] = []
   private request = 0
   private peakRequest = 0
-  private readonly cells = new Map<string, Promise<NearbyPlace[] | null>>()
-  private readonly limiter = new RateLimiter(30, 60_000)
 
   constructor(
     private readonly widget: CesiumWidget,
@@ -199,13 +195,8 @@ export class HorizonTool {
       appState().patchHorizon({ peaks: [], peakStatus: 'off' })
       return
     }
-    if (!this.deps.canNamePeaks()) {
-      appState().patchHorizon({ peaks: [], peakStatus: 'unavailable' })
-      return
-    }
     appState().patchHorizon({ peakStatus: 'loading' })
-    const cells = this.peakCells(horizon, frame)
-    const results = await Promise.all(cells.map((cell) => this.queryCell(cell)))
+    const results = await Promise.all(this.peakTiles(horizon, frame).map((tile) => this.loadPeaks(tile)))
     if (id !== this.peakRequest) return
     const seen = new Set<string>()
     const candidates: PeakCandidate[] = []
@@ -224,39 +215,27 @@ export class HorizonTool {
     appState().patchHorizon({ peaks, peakStatus: failed && peaks.length === 0 ? 'unavailable' : 'ready' })
   }
 
-  /** Query cells around the observer and the most prominent skyline summits. */
-  private peakCells(horizon: Horizon, frame: LocalFrame): QueryCell[] {
-    const { latitude, longitude } = appState().horizon.observer!
-    const cells = new Map<string, QueryCell>()
-    const add = (cell: QueryCell) => {
-      if (cells.size < PEAK_QUERIES && !cells.has(cell.key)) cells.set(cell.key, cell)
+  /** The tiles around the observer and the most prominent skyline summits. */
+  private peakTiles(horizon: Horizon, frame: LocalFrame): TileCoord[] {
+    const tiles = new Map<string, TileCoord>()
+    const add = (tile: TileCoord) => {
+      if (tiles.size < PEAK_TILES) tiles.set(tileKey(tile), tile)
     }
-    add(cellAt('mountain_peak', 15000, latitude, longitude))
+    add(tileAt(11, appState().horizon.observer!))
     for (const s of skylineSummits(horizon, 0.25)) {
       if (s.distance < 300 || s.distance > horizon.reach) continue
       const az = toRad(s.azimuth)
       const at = frame.toCartographic(Math.sin(az) * s.distance, Math.cos(az) * s.distance)
-      add(cellAt('mountain_peak', peakTier(s.distance), toDeg(at.latitude), toDeg(at.longitude)))
-      if (cells.size >= PEAK_QUERIES) break
+      add(tileAt(peakZoom(s.distance), { latitude: toDeg(at.latitude), longitude: toDeg(at.longitude) }))
+      if (tiles.size >= PEAK_TILES) break
     }
-    return [...cells.values()]
+    return [...tiles.values()]
   }
 
-  /** One cached Nearby Search for peaks; null when it failed (and may be retried later). */
-  private queryCell(cell: QueryCell): Promise<NearbyPlace[] | null> {
-    let job = this.cells.get(cell.key)
-    if (job) return job
-    if (this.limiter.wait(1, performance.now()) > 0) return Promise.resolve(null)
-    this.limiter.record(1, performance.now())
-    job = this.deps
-      .nearby({ kind: 'mountain_peak', center: cell.center, radius: cell.radius })
-      .then((r) => (r.ok ? r.data : null))
-      .catch(() => null)
-    this.cells.set(cell.key, job)
-    void job.then((r) => {
-      if (r === null) this.cells.delete(cell.key)
-    })
-    return job
+  /** The peaks in a tile; null when it couldn't be loaded. */
+  private async loadPeaks(tile: TileCoord): Promise<PlaceName[] | null> {
+    const res = await this.deps.loadPlaces(tile)
+    return res.ok ? res.data.places.filter((p) => p.kind === 'peak') : null
   }
 
   /** World position of the skyline point at an azimuth. */

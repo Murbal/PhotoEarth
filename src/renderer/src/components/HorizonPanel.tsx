@@ -244,7 +244,8 @@ function HorizonPanelBody() {
     if (!frame || !horizon) return []
     const placed: Array<{ peak: HorizonPeak; x: number; y: number; row: number; text: string }> = []
     const rows: Array<Array<[number, number]>> = [[], [], []]
-    for (const peak of state.peaks) {
+    // What stands highest on the chart first: it has the least room above it.
+    for (const peak of [...state.peaks].sort((a, b) => b.altitude - a.altitude)) {
       if (Math.abs(azDelta(peak.azimuth, view.center)) > view.span / 2) continue
       const x = frame.x(peak.azimuth)
       const y = frame.y(Math.max(peak.altitude, horizonAt(horizon, peak.azimuth)))
@@ -414,7 +415,7 @@ function HorizonPanelBody() {
             <input type="checkbox" checked={prefs.milkyWay} onChange={(e) => patchSettings((d) => void (d.horizon.milkyWay = e.target.checked))} />
             Milky Way
           </label>
-          <label className="switch" title="Names from Google Places">
+          <label className="switch" title="Names from OpenStreetMap">
             <input type="checkbox" checked={prefs.peakNames} onChange={(e) => patchSettings((d) => void (d.horizon.peakNames = e.target.checked))} />
             Peak names
           </label>
@@ -595,7 +596,7 @@ function HorizonPanelBody() {
               onPickEvent={pickSkylineEvent}
             />
           )}
-          {state.peakStatus === 'unavailable' && prefs.peakNames && <span className="faint">Peak names need a Google Maps Platform key with Places API (New), and Google place names turned on in Settings.</span>}
+          {state.peakStatus === 'unavailable' && prefs.peakNames && <span className="faint">Peak names couldn’t be loaded. Check the connection.</span>}
           <span className="faint" title={timeZone}>
             {zoneAbbreviation(sky.start + 12 * 3600000, timeZone) || timeZone}
           </span>

@@ -1,250 +1,137 @@
 import { describe, expect, it } from 'vitest'
-import { aggregateCities, buildNearbyBody, CITIES_MAX_SPAN_DEG, NEARBY_KINDS, parseNearby } from '@shared/places'
+import type { PlaceName, PlaceNameKind } from '@shared/types'
 import {
-  cellAt,
-  cellsAround,
-  cellsForView,
   comparePriority,
-  declutter,
-  distanceMeters,
-  mergeResults,
+  KnownPlaces,
+  MAX_PEAKS_PER_TILE,
+  MAX_PLACES_PER_TILE,
   minRangeOf,
-  RANGE_FACTOR,
+  overlaps,
   rangeOf,
   RateLimiter,
-  REGION_TIERS,
-  regionCellsForView,
-  TIERS,
-  tiersForDistance,
-  type KnownPlace
+  tileAt,
+  tileKey,
+  tileSize,
+  tilesAround,
+  tilesForView,
+  zoomForDistance
 } from '@renderer/lib/placeLabels'
 
-const place = (id: string, name: string, latitude: number, longitude: number, seat: 0 | 1 | 2 = 0) => ({
+const place = (id: string, kind: PlaceNameKind, name: string, latitude: number, longitude: number, rank = 11, elevation: number | null = null): PlaceName => ({
   id,
+  kind,
   name,
   location: { latitude, longitude },
-  seat
+  rank,
+  elevation
 })
+const EIGER = { latitude: 46.577, longitude: 8.005 }
 
-describe('query cells', () => {
-  it('snaps nearby points to the same cell, and the query circle covers the whole cell', () => {
-    const a = cellAt('locality', 6000, 46.6801, 7.8601)
-    const b = cellAt('locality', 6000, 46.6805, 7.8608)
-    expect(a.key).toBe(b.key)
-    // Every corner of the cell is inside the circle.
-    const half = 6000 / 2
-    for (const [dy, dx] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
-      const corner = {
-        latitude: a.center.latitude + (dy * half) / 110540,
-        longitude: a.center.longitude + (dx * half) / (111320 * Math.cos((a.center.latitude * Math.PI) / 180))
-      }
-      expect(distanceMeters(a.center, corner)).toBeLessThan(a.radius)
-    }
+describe('tiles for a view', () => {
+  it('finds the tile of a point', () => {
+    expect(tileAt(12, EIGER)).toEqual({ z: 12, x: 2139, y: 1447 })
+    expect(tileAt(2, { latitude: 89.9, longitude: 0 }).y).toBe(0)
+    expect(tileAt(2, { latitude: -89.9, longitude: 0 }).y).toBe(3)
   })
 
-  it('keeps kinds and tiers apart', () => {
-    expect(cellAt('locality', 6000, 46.68, 7.86).key).not.toBe(cellAt('mountain_peak', 6000, 46.68, 7.86).key)
-    expect(cellAt('locality', 6000, 46.68, 7.86).key).not.toBe(cellAt('locality', 15000, 46.68, 7.86).key)
+  it('takes the 2×2 block nearest the point, across the antimeridian and up to the poles', () => {
+    const block = tilesAround(10, EIGER)
+    expect(new Set(block.map(tileKey)).size).toBe(4)
+    expect(block).toContainEqual(tileAt(10, EIGER))
+    expect(new Set(tilesAround(6, { latitude: 10, longitude: 179.99 }).map((t) => t.x))).toEqual(new Set([63, 0]))
+    expect(tilesAround(4, { latitude: 85, longitude: 5 }).every((t) => t.y === 0)).toBe(true)
   })
 
-  it('picks the finest tier that reaches the view center, plus one coarser', () => {
-    expect(tiersForDistance(1000)).toEqual([TIERS[0], TIERS[1]])
-    expect(tiersForDistance(TIERS[1] * RANGE_FACTOR)).toEqual([TIERS[1], TIERS[2]])
-    // The widest views still get a smaller query at their center.
-    expect(tiersForDistance(TIERS[3] * RANGE_FACTOR)).toEqual([TIERS[2], TIERS[3]])
-    expect(tiersForDistance(1e7)).toEqual([TIERS[2], TIERS[3]])
-  })
-
-  it('queries the 2×2 coarse block around the center first, then the fine cell', () => {
-    const target = { latitude: 46.68, longitude: 7.86 }
-    const cells = cellsForView(target, 4000, ['locality', 'mountain_peak'])
-    expect(cells.map((c) => c.tier)).toEqual([...Array(8).fill(TIERS[1]), TIERS[0], TIERS[0]])
-    const block = cellsAround('locality', TIERS[1], target.latitude, target.longitude)
-    expect(new Set(block.map((c) => c.key)).size).toBe(4)
-    expect(block.map((c) => c.key)).toContain(cellAt('locality', TIERS[1], target.latitude, target.longitude).key)
-    // The target lies within the square spanned by the four centers, so it is at least half
-    // a cell from the block's edge.
-    const lats = block.map((c) => c.center.latitude)
-    const lons = block.map((c) => c.center.longitude)
-    expect(target.latitude).toBeGreaterThanOrEqual(Math.min(...lats))
-    expect(target.latitude).toBeLessThanOrEqual(Math.max(...lats))
-    expect(target.longitude).toBeGreaterThanOrEqual(Math.min(...lons))
-    expect(target.longitude).toBeLessThanOrEqual(Math.max(...lons))
+  it('uses the finest tiles that span the view, plus coarser ones', () => {
+    for (const d of [100, 5000, 20000, 90000, 400000]) expect(tileSize(zoomForDistance(d, 46.6), 46.6)).toBeGreaterThanOrEqual(d * 0.6)
+    expect(zoomForDistance(100, 46.6)).toBe(12)
+    // Interlaken and Visp aren't in zoom 8 tiles.
+    expect(zoomForDistance(78000, 46.6)).toBe(9)
+    expect(zoomForDistance(2e7, 46.6)).toBe(2)
+    expect(tilesForView(EIGER, 4000).map((t) => t.z)).toEqual([10, 10, 10, 10, 12, 12, 12, 12])
+    expect(tilesForView(EIGER, 2e7).every((t) => t.z === 2)).toBe(true)
   })
 })
 
-describe('merging results', () => {
-  it('drops same-name duplicates close together and promotes places found by coarser queries', () => {
-    const known = new Map<string, KnownPlace>()
-    mergeResults(known, 'locality', 6000, [place('a', 'Interlaken', 46.686, 7.863), place('b', 'Interlaken', 46.69, 7.86), place('c', 'Bönigen', 46.687, 7.893)])
-    expect([...known.keys()]).toEqual(['a', 'c'])
-    expect(mergeResults(known, 'locality', 15000, [place('a', 'Interlaken', 46.686, 7.863)])).toBe(true)
-    expect(known.get('a')).toMatchObject({ tier: 15000, rank: 0 })
-    expect(known.get('c')!.tier).toBe(6000)
-    // Same name far apart is a different place.
-    mergeResults(known, 'locality', 6000, [place('d', 'Interlaken', 40.7, -73.9)])
-    expect(known.has('d')).toBe(true)
+describe('known places', () => {
+  it('keeps one entry per place, with its best rank and most exact position', () => {
+    const known = new KnownPlaces()
+    expect(known.merge(10, [place('a', 'town', 'Interlaken', 46.68, 7.86, 12)])).toBe(true)
+    expect(known.merge(10, [place('a', 'town', 'Interlaken', 46.68, 7.86, 12)])).toBe(false)
+    expect(known.merge(12, [place('a', 'town', 'Interlaken', 46.6863, 7.8632, 14)])).toBe(true)
+    expect(known.byId.get('a')).toMatchObject({ rank: 12, latitude: 46.6863, zoom: 12 })
+    // A coarser tile doesn't move it back.
+    known.merge(8, [place('a', 'town', 'Interlaken', 46.7, 7.9, 11)])
+    expect(known.byId.get('a')).toMatchObject({ rank: 11, latitude: 46.6863, zoom: 12 })
   })
 
-  it('ranks places by the smallest circle that found them, counting duplicates once', () => {
-    const known = new Map<string, KnownPlace>()
-    const filler = (n: number) => Array.from({ length: n }, (_, i) => place(`f${i}`, `Filler ${i}`, 46 + i * 0.1, 7))
-    // A big circle ranks the town behind its suburb; a small one around both ranks it first.
-    mergeResults(known, 'locality', 15000, [...filler(10), place('m', 'Matten', 46.68, 7.866), ...filler(15).slice(10), place('a', 'Interlaken', 46.686, 7.863)])
-    mergeResults(known, 'locality', 6000, [place('a', 'Interlaken', 46.686, 7.863), place('a', 'Interlaken', 46.686, 7.863), place('m', 'Matten', 46.68, 7.866)])
-    // A later big circle doesn't override the small circle's order.
-    mergeResults(known, 'locality', 15000, [place('m', 'Matten', 46.68, 7.866), place('a', 'Interlaken', 46.686, 7.863)])
-    expect(known.get('a')).toMatchObject({ tier: 15000, fineTier: 6000, rank: 0 })
-    expect(known.get('m')).toMatchObject({ tier: 15000, fineTier: 6000, rank: 1 })
-    expect(comparePriority(known.get('a')!, known.get('m')!)).toBeLessThan(0)
-  })
-
-  it('puts district towns and towns others are named after first', () => {
-    const known = new Map<string, KnownPlace>()
-    mergeResults(known, 'locality', 15000, [
-      place('u', 'Unterseen', 46.685, 7.848),
-      place('m', 'Matten bei Interlaken', 46.681, 7.867),
-      place('a', 'Interlaken', 46.686, 7.863),
-      place('t', 'Thun', 46.758, 7.628, 1)
+  it('merges the same name mapped twice close together, but not far apart or of another sort', () => {
+    const known = new KnownPlaces()
+    known.merge(12, [
+      place('a', 'village', 'Wengen', 46.605, 7.921, 12),
+      place('b', 'hamlet', 'Wengen', 46.606, 7.922, 11),
+      place('c', 'village', 'Wengen', 48.6, 9.1),
+      place('d', 'peak', 'Wengen', 46.605, 7.921, 1)
     ])
-    expect(Object.fromEntries([...known.values()].map((p) => [p.id, p.prominence]))).toEqual({ u: 0, m: -1, a: 1, t: 1 })
-    expect([...known.values()].sort(comparePriority).map((p) => p.id)).toEqual(['a', 't', 'u', 'm'])
-    // A same-named town far away isn't the anchor.
-    mergeResults(known, 'locality', 15000, [place('n', 'North Thun', 40, -100)])
-    expect(known.get('n')!.prominence).toBe(0)
+    expect([...known.byId.keys()].sort()).toEqual(['a', 'c', 'd'])
+    expect(known.byId.get('a')!.kind).toBe('village')
   })
 
-  it('orders important places first', () => {
-    const known = new Map<string, KnownPlace>()
-    mergeResults(known, 'locality', 6000, [place('v', 'Village', 46.6, 7.9)])
-    mergeResults(known, 'mountain_peak', 15000, [place('p', 'Peak', 46.5, 7.9)])
-    mergeResults(known, 'locality', 15000, [place('t', 'Town', 46.7, 7.9)])
-    expect([...known.values()].sort(comparePriority).map((p) => p.id)).toEqual(['t', 'p', 'v'])
-  })
-})
-
-describe('declutter', () => {
-  it('keeps higher-priority boxes and drops the ones overlapping them', () => {
-    const boxes = [
-      { x: 0, y: 0, width: 100, height: 20 },
-      { x: 50, y: 10, width: 100, height: 20 },
-      { x: 0, y: 40, width: 100, height: 20 },
-      { x: 103, y: 0, width: 40, height: 20 }
-    ]
-    expect(declutter(boxes, 4)).toEqual([0, 2])
-    expect(declutter(boxes, 0)).toEqual([0, 2, 3])
-    expect(declutter(boxes, 4, 1)).toEqual([0])
-  })
-})
-
-describe('Nearby Search request and response', () => {
-  it('asks for one type, ranked by popularity, inside a capped circle', () => {
-    const body = buildNearbyBody({ kind: 'mountain_peak', center: { latitude: 46.6, longitude: 7.95 }, radius: 90000 })
-    expect(body).toMatchObject({ includedTypes: ['mountain_peak'], rankPreference: 'POPULARITY', maxResultCount: 20 })
-    expect((body.locationRestriction as { circle: { radius: number } }).circle.radius).toBe(50000)
-  })
-
-  it('keeps named places with a location, in order', () => {
-    const parsed = parseNearby({
-      places: [
-        { id: '1', displayName: { text: 'Eiger' }, location: { latitude: 46.577, longitude: 8.005 } },
-        { id: '2', displayName: { text: '' }, location: { latitude: 1, longitude: 1 } },
-        { id: '3', displayName: { text: 'Mönch' } },
-        { id: '4', displayName: { text: ' Jungfrau ' }, location: { latitude: 46.536, longitude: 7.962 } }
-      ]
-    })
-    expect(parsed.map((p) => p.name)).toEqual(['Eiger', 'Jungfrau'])
-  })
-
-  it('marks towns named like their district or state', () => {
-    const components = (district: string, state: string) => [
-      { longText: district, types: ['administrative_area_level_2', 'political'] },
-      { longText: state, types: ['administrative_area_level_1', 'political'] }
-    ]
-    const parsed = parseNearby({
-      places: [
-        { id: 'i', displayName: { text: 'Interlaken' }, location: { latitude: 1, longitude: 1 }, addressComponents: components('Interlaken-Oberhasli District', 'Canton of Bern') },
-        { id: 'b', displayName: { text: 'Bern' }, location: { latitude: 1, longitude: 1 }, addressComponents: components('Bern-Mittelland', 'Canton of Bern') },
-        { id: 'o', displayName: { text: 'Bönigen' }, location: { latitude: 1, longitude: 1 }, addressComponents: components('Interlaken-Oberhasli District', 'Canton of Bern') },
-        { id: 'm', displayName: { text: 'Matten bei Interlaken' }, location: { latitude: 1, longitude: 1 }, addressComponents: components('Interlaken-Oberhasli District', 'Canton of Bern') },
-        { id: 'n', displayName: { text: 'Nowhere' }, location: { latitude: 1, longitude: 1 } }
-      ]
-    })
-    expect(parsed.map((p) => p.seat)).toEqual([1, 2, 0, 0, 0])
-  })
-})
-
-describe('wide views', () => {
-  const target = { latitude: 46.8, longitude: 8.2 }
-
-  it('asks for the region’s cities and areas from high up, and skips town cells when too far', () => {
-    expect(regionCellsForView(target, 10000)).toEqual([])
-    const mid = cellsForView(target, 70000, NEARBY_KINDS)
-    expect(mid.filter((c) => c.rect)).toHaveLength(4)
-    expect(mid.filter((c) => c.kind === 'administrative_area_level_1')).toHaveLength(4)
-    expect(mid.some((c) => c.kind === 'country')).toBe(false)
-    expect(mid.some((c) => !c.rect && c.kind === 'locality')).toBe(true)
-    // Region queries come first.
-    expect(mid[0].rect).toBeDefined()
-
-    const far = cellsForView(target, 400000, NEARBY_KINDS)
-    expect(far.some((c) => c.kind === 'country')).toBe(true)
-    expect(far.some((c) => c.kind === 'mountain_peak' || (c.kind === 'locality' && !c.rect))).toBe(false)
-    for (const c of far.filter((c) => c.rect)) {
-      // Each rectangle is one region tier square and lies around the view.
-      expect(c.rect!.north - c.rect!.south).toBeCloseTo(REGION_TIERS[1] / 110540, 3)
-      expect(c.rect!.north - c.rect!.south).toBeLessThanOrEqual(CITIES_MAX_SPAN_DEG)
-    }
-    // Area queries use the biggest circle Nearby Search allows.
-    expect(far.filter((c) => !c.rect).every((c) => c.radius === 50000)).toBe(true)
-  })
-
-  it('groups stations and attractions into cities, most mentioned first', () => {
-    const poi = (city: string, latitude: number, longitude: number, admin = 'Somewhere') => ({
-      location: { latitude, longitude },
-      addressComponents: [
-        { longText: city, types: ['locality', 'political'] },
-        { longText: admin, types: ['administrative_area_level_1', 'political'] }
-      ]
-    })
-    const cities = aggregateCities([
-      { places: [poi('Zug', 47.17, 8.51), poi('Zürich', 47.37, 8.54, 'Canton of Zurich'), poi('Zürich', 47.38, 8.53), { location: { latitude: 1, longitude: 1 } }] },
-      { places: [poi('Zürich', 47.36, 8.55), poi('Bern', 46.95, 7.44), poi('Zug', 47.17, 8.52)] }
+  it('takes only the most important names of a crowded tile', () => {
+    const known = new KnownPlaces()
+    known.merge(10, [
+      ...Array.from({ length: 300 }, (_, i) => place(`v${i}`, 'village', `V${i}`, 46 + i * 0.001, 8, 11 + i)),
+      ...Array.from({ length: 90 }, (_, i) => place(`p${i}`, 'peak', `P${i}`, 46 + i * 0.001, 8, 1, i * 10)),
+      place('bern', 'city', 'Bern', 46.95, 7.44, 5)
     ])
-    expect(cities.map((c) => [c.name, c.fame])).toEqual([
-      ['Zürich', 3],
-      ['Zug', 2],
-      ['Bern', 1]
-    ])
-    expect(cities[0].location.latitude).toBeCloseTo(47.37, 2)
-    expect(cities[0].seat).toBe(2)
-    // Same name far apart is two cities.
-    expect(aggregateCities([{ places: [poi('Springfield', 39.8, -89.6), poi('Springfield', 42.1, -72.6)] }])).toHaveLength(2)
+    expect(known.byId.size).toBe(MAX_PLACES_PER_TILE + MAX_PEAKS_PER_TILE)
+    expect(known.byId.has('bern')).toBe(true)
+    expect(known.byId.has('v299')).toBe(false)
+    expect(known.byId.has('p89')).toBe(true)
+    expect(known.byId.has('p0')).toBe(false)
   })
 
-  it('merges a region city with the same town from Nearby Search and ranks main cities first', () => {
-    const known = new Map<string, KnownPlace>()
-    mergeResults(known, 'locality', 15000, [place('a', 'Interlaken', 46.686, 7.863), place('u', 'Unterseen', 46.685, 7.848)])
-    mergeResults(known, 'locality', REGION_TIERS[0], [{ ...place('city:interlaken', 'Interlaken', 46.69, 7.85), fame: 3 }])
-    expect(known.has('city:interlaken')).toBe(false)
-    expect(known.get('a')).toMatchObject({ tier: REGION_TIERS[0], fame: 3, prominence: 2 })
-    mergeResults(known, 'administrative_area_level_1', REGION_TIERS[0], [place('be', 'Canton of Bern', 46.8, 7.6)])
-    mergeResults(known, 'country', REGION_TIERS[0], [place('ch', 'Switzerland', 46.8, 8.2)])
-    expect([...known.values()].sort(comparePriority).map((p) => p.id)).toEqual(['ch', 'a', 'be', 'u'])
-    // Areas only show from high up; region cities stay visible far out.
-    expect(minRangeOf(known.get('be')!)).toBeGreaterThan(0)
-    expect(minRangeOf(known.get('a')!)).toBe(0)
-    expect(rangeOf(known.get('a')!)).toBeGreaterThanOrEqual(REGION_TIERS[0] * 3)
-    // A city mentioned once (a suburb, a resort) doesn't stay labeled from high up.
-    mergeResults(known, 'locality', REGION_TIERS[1], [{ ...place('city:w', 'Woodmere', 40.63, -73.71), fame: 1 }])
-    expect(rangeOf(known.get('city:w')!)).toBeLessThan(REGION_TIERS[1])
-    expect(known.get('city:w')!.prominence).toBe(0)
-    // A town named like a canton in view is its main town, even without that in its address.
-    mergeResults(known, 'locality', REGION_TIERS[1], [{ ...place('city:sg', 'St. Gallen', 47.42, 9.37), fame: 1 }])
-    expect(known.get('city:sg')!.prominence).toBe(0)
-    mergeResults(known, 'administrative_area_level_1', REGION_TIERS[1], [place('sg', 'St. Gallen', 47.2, 9.3)])
-    expect(known.get('city:sg')!.prominence).toBe(2)
-    expect(rangeOf(known.get('city:sg')!)).toBeGreaterThan(REGION_TIERS[1])
+  it('orders by importance, and summits by height', () => {
+    const known = new KnownPlaces()
+    known.merge(10, [
+      place('hamlet', 'hamlet', 'Alpiglen', 46.6, 8),
+      place('eiger', 'peak', 'Eiger', 46.577, 8.005, 1, 3970),
+      place('village', 'village', 'Grindelwald', 46.62, 8.04),
+      place('town', 'town', 'Interlaken', 46.69, 7.86),
+      place('bern', 'city', 'Bern', 46.95, 7.44, 5),
+      place('canton', 'state', 'Canton of Bern', 46.8, 7.6, 5),
+      place('ch', 'country', 'Switzerland', 46.8, 8.2, 2),
+      place('jungfrau', 'peak', 'Jungfrau', 46.537, 7.962, 1, 4158)
+    ])
+    expect([...known.byId.values()].sort(comparePriority).map((p) => p.id)).toEqual(['ch', 'bern', 'canton', 'town', 'jungfrau', 'eiger', 'village', 'hamlet'])
+  })
+
+  it('shows important places from farther away', () => {
+    const known = new KnownPlaces()
+    known.merge(12, [place('minor', 'peak', 'Minor', 46.5, 8, 5), place('eiger', 'peak', 'Eiger', 46.577, 8.005, 1, 3970)])
+    const get = (id: string) => known.byId.get(id)!
+    expect(rangeOf(get('eiger'))).toBeGreaterThan(rangeOf(get('minor')))
+    // Standing out in a wider tile raises it.
+    const before = rangeOf(get('eiger'))
+    expect(known.merge(8, [place('eiger', 'peak', 'Eiger', 46.577, 8.005, 1, 3970)])).toBe(true)
+    expect(rangeOf(get('eiger'))).toBeGreaterThan(before)
+    const range = (kind: PlaceNameKind, rank: number) => rangeOf({ kind, rank, reach: 0 })
+    expect(range('city', 2)).toBeGreaterThan(range('city', 7))
+    expect(range('city', 7)).toBeGreaterThan(range('town', 12))
+    expect(range('town', 12)).toBeGreaterThan(range('village', 11))
+    // Areas only show from high up.
+    expect(minRangeOf({ kind: 'country' })).toBeGreaterThan(minRangeOf({ kind: 'state' }))
+    expect(minRangeOf({ kind: 'city' })).toBe(0)
+  })
+})
+
+describe('overlaps', () => {
+  it('counts boxes closer than the padding', () => {
+    const a = { x: 0, y: 0, width: 100, height: 20 }
+    expect(overlaps(a, { x: 50, y: 10, width: 100, height: 20 })).toBe(true)
+    expect(overlaps(a, { x: 0, y: 40, width: 100, height: 20 }, 4)).toBe(false)
+    expect(overlaps(a, { x: 103, y: 0, width: 40, height: 20 }, 4)).toBe(true)
+    expect(overlaps(a, { x: 103, y: 0, width: 40, height: 20 }, 0)).toBe(false)
   })
 })
 

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { classifyGoogleError, classifyIonError } from '@shared/apiErrors'
 import { buildAutocompleteBody, parseAutocomplete, parsePlaceDetails } from '@shared/places'
+import { DEFAULT_PLACE_NAMES_URL } from '@shared/placeNames'
 import { DETAIL_SHADOW_RANGE, MIN_CORE_ALTITUDE_RANGE, defaultSettings, sanitizeSettings } from '@shared/settings'
 
 describe('settings sanitization', () => {
-  it('Google place names are off by default and the switch survives sanitizing', () => {
-    expect(defaultSettings().googleNames).toBe(false)
-    expect(sanitizeSettings({ googleNames: true }).googleNames).toBe(true)
-    expect(sanitizeSettings({ googleNames: 'on' }).googleNames).toBe(false)
+  it('keeps a usable place name source and falls back to OpenFreeMap', () => {
+    const url = (placeNamesUrl: unknown) => sanitizeSettings({ placeNamesUrl }).placeNamesUrl
+    expect(defaultSettings().placeNamesUrl).toBe(DEFAULT_PLACE_NAMES_URL)
+    expect(url('https://example.com/tiles.json?key=a')).toBe('https://example.com/tiles.json?key=a')
+    expect(url('http://localhost:8080/planet')).toBe('http://localhost:8080/planet')
+    for (const bad of ['http://example.com/planet', 'file:///etc/passwd', 'nope', 7, undefined]) expect(url(bad)).toBe(DEFAULT_PLACE_NAMES_URL)
   })
 
   it('returns defaults for garbage', () => {

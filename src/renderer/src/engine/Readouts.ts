@@ -2,7 +2,7 @@ import { Cartesian2, Cartesian3, Cartographic, Ellipsoid, IntersectionTests, Per
 import { toMsl } from '../lib/geoid'
 import { niceScale } from '../lib/units'
 import { appState } from '../store/appStore'
-import { cameraTarget, pickSurface, realHeight, surfaceHeight, toDeg } from './util'
+import { cameraTarget, MIN_SURFACE_M, pickSurface, realHeight, surfaceHeight, toDeg } from './util'
 
 /** The cursor readout waits this long after the view stops moving (picking stalls the GPU). */
 const CURSOR_SETTLE_MS = 120
@@ -137,7 +137,7 @@ export class Readouts {
     // check); sampling again would cast another ray through the 3D tiles.
     const sampled = this.scene.globeHeight
     const ground =
-      sampled !== undefined && Number.isFinite(sampled) && sampled > -1000 ? sampled : surfaceHeight(this.scene, longitude, latitude)
+      sampled !== undefined && Number.isFinite(sampled) && sampled > MIN_SURFACE_M ? sampled : surfaceHeight(this.scene, longitude, latitude)
     appState().set({
       camera: {
         longitude,

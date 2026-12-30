@@ -29,7 +29,6 @@ import type {
   PlaceDetails,
   SavedProfile,
   SavedShot,
-  Settings,
   ShotMeta,
   ShotSceneState,
   ViewfinderSettings
@@ -58,6 +57,7 @@ import { HorizonTool } from './HorizonTool'
 import { LightPollution, type OverlayView } from './LightPollution'
 import { locationPin, MapPins, shotPin } from './MapPins'
 import { PlaceLabels } from './PlaceLabels'
+import { PlaceTiles } from './PlaceTiles'
 import { PointInspector } from './PointInspector'
 import { ProfileTool } from './ProfileTool'
 import { resolveQuality } from './quality'
@@ -95,8 +95,8 @@ function subscribeJson<T>(selector: (s: AppState) => T, listener: (value: T) => 
   })
 }
 
-/** Map labels show when turned on and the Google place names setting allows the requests. */
-const labelsOn = (s: Settings): boolean => s.placeLabels && s.googleNames
+/** Names from the place tiles are on the map or in the open horizon panel. */
+const namesShown = (st: AppState): boolean => st.settings.placeLabels || (st.horizon.open && st.settings.horizon.peakNames)
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))])
@@ -115,6 +115,7 @@ export class Engine {
   readonly imagery: GoogleImagery
   readonly lightPollution: LightPollution
   readonly labels: PlaceLabels
+  private readonly placeTiles: PlaceTiles
   readonly camera: CameraController
   readonly sun: SunController
   readonly moon: MoonController
@@ -200,7 +201,7 @@ export class Engine {
     const tiles = status('tiles', 'Photorealistic 3D Tiles unavailable')
     const terrain = status('terrain', 'Cesium World Terrain unavailable')
     const imagery = status('imagery', 'Google 2D imagery unavailable')
-    const labels = status('labels', 'Google place names unavailable')
+    const labels = status('labels', 'Place names unavailable')
 
     installDetailShadowPatch()
     this.terrainShadows = new TerrainShadows(
@@ -243,10 +244,8 @@ export class Engine {
       appState().set({ terrainReady: true })
     })
     this.imagery = new GoogleImagery(scene, this.widget.creditDisplay, imagery.error, imagery.ready)
-    this.labels = new PlaceLabels(scene, { onError: labels.error, onReady: labels.ready }, {
-      nearby: (req) => window.photoearth.places.nearby(req),
-      cities: (req) => window.photoearth.places.cities(req)
-    })
+    this.placeTiles = new PlaceTiles(this.widget.creditDisplay, (req) => window.photoearth.places.tile(req))
+    this.labels = new PlaceLabels(scene, { onError: labels.error, onReady: labels.ready }, (tile) => this.placeTiles.load(tile))
     this.camera = new CameraController(scene, {
       onFlyModeChange: (flyMode) => appState().set({ flyMode }),
       onEyeLevelChange: (eyeLevel) => appState().set({ eyeLevel }),
@@ -274,9 +273,8 @@ export class Engine {
     )
     this.horizon = new HorizonTool(this.widget, {
       provider: () => this.terrain.provider,
-      nearby: (req) => window.photoearth.places.nearby(req),
-      knownPeaks: () => this.labels.knownPeaks(),
-      canNamePeaks: () => !!this.keys.googleApiKey && appState().settings.googleNames
+      loadPlaces: (tile) => this.placeTiles.load(tile),
+      knownPeaks: () => this.labels.knownPeaks()
     })
     this.alignment = new AlignmentTool(this.widget, {
       sampleGround: (lon, lat) => this.preciseGround(lon, lat),
@@ -334,6 +332,8 @@ export class Engine {
     this.viewshed.configure(s.settings.viewshed, s.settings.units)
     this.scene.verticalExaggeration = s.settings.verticalExaggeration
     this.applyMode()
+    this.configurePlaceNames()
+    this.placeTiles.setInUse(namesShown(s))
     this.readouts.refresh()
     this.sun.update()
     this.moon.update()
@@ -421,10 +421,10 @@ export class Engine {
       dismissBanner('imagery')
       jobs.push(this.imagery.configure(keys.googleApiKey, appState().settings.imagery).then(() => this.applyMode()))
     }
-    if (changed.google || (retry && this.failed.labels)) {
+    if (retry && this.failed.labels) {
       dismissBanner('labels')
-      this.labels.configure(keys.googleApiKey, labelsOn(appState().settings), this.failed.labels)
       this.failed.labels = false
+      this.configurePlaceNames(true)
     }
     if (changed.ion || (retry && this.failed.terrain)) {
       this.failed.terrain = false
@@ -438,6 +438,12 @@ export class Engine {
   /** Loads the providers that failed again; the working ones are left alone. */
   retryProviders(): Promise<void> {
     return this.setKeys(this.keys, true)
+  }
+
+  private configurePlaceNames(retry = false): void {
+    const { placeLabels, placeNamesUrl } = appState().settings
+    this.placeTiles.configure(placeNamesUrl)
+    this.labels.configure(placeNamesUrl, placeLabels, retry)
   }
 
   private reportFailure(key: ProviderKey, title: string, check: ApiCheck): void {
@@ -499,10 +505,15 @@ export class Engine {
     )
     s.push(
       subscribeJson(
-        (st) => labelsOn(st.settings),
-        (on) => this.labels.configure(this.keys.googleApiKey, on)
+        (st) => [st.settings.placeLabels, st.settings.placeNamesUrl],
+        () => {
+          // A problem with the previous source, or names no longer wanted.
+          this.reportReady('labels')
+          this.configurePlaceNames()
+        }
       )
     )
+    s.push(subscribeJson((st) => namesShown(st), (shown) => this.placeTiles.setInUse(shown)))
     s.push(
       subscribeJson(
         (st) => [st.settings.shadows, st.settings.lighting, st.terrainReady],
@@ -525,7 +536,7 @@ export class Engine {
     s.push(useAppStore.subscribe((st) => st.profile.hoverIndex, () => this.requestRender()))
     s.push(
       subscribeJson(
-        (st) => [st.settings.horizon.peakNames, st.settings.googleNames],
+        (st) => [st.settings.horizon.peakNames, st.settings.placeNamesUrl],
         () => void this.horizon.namePeaks()
       )
     )

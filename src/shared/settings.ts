@@ -1,3 +1,4 @@
+import { DEFAULT_PLACE_NAMES_URL, placeNamesUrl } from './placeNames'
 import type {
   CameraView,
   CompositionGuide,
@@ -122,7 +123,7 @@ export function defaultSettings(): Settings {
     lastCamera: null,
     imagery: 'roadmap',
     placeLabels: true,
-    googleNames: false,
+    placeNamesUrl: DEFAULT_PLACE_NAMES_URL,
     lightPollution: { enabled: false, opacity: 0.6, source: 'atlas-2025' },
     verticalExaggeration: 1,
     lighting: 'sun',
@@ -277,7 +278,7 @@ export function sanitizeSettings(raw: Json): Settings {
     lastCamera: sanitizeCameraView(r.lastCamera),
     imagery: oneOf(r.imagery, IMAGERY_TYPES, d.imagery),
     placeLabels: bool(r.placeLabels, d.placeLabels),
-    googleNames: bool(r.googleNames, d.googleNames),
+    placeNamesUrl: placeNamesUrl(r.placeNamesUrl) ?? d.placeNamesUrl,
     lightPollution: {
       enabled: bool(lp.enabled, d.lightPollution.enabled),
       opacity: num(lp.opacity, d.lightPollution.opacity, 0, 1),

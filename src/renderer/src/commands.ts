@@ -113,18 +113,7 @@ export function getCommands(): Command[] {
       group: 'View',
       keys: 'M',
       keywords: 'labels map names cities towns peaks',
-      run: () => {
-        const st = appState()
-        if (!st.keys.googleApiKey && !st.settings.googleNames) {
-          st.showToast('Add a Google Maps Platform API key and enable Google place names in Settings')
-        } else if (!st.keys.googleApiKey) {
-          st.showToast('Add a Google Maps Platform API key in Settings to show place names')
-        } else if (!st.settings.googleNames) {
-          st.showToast('Google place names are off in Settings')
-        } else {
-          st.patchSettings((d) => void (d.placeLabels = !d.placeLabels))
-        }
-      }
+      run: () => appState().patchSettings((d) => void (d.placeLabels = !d.placeLabels))
     },
     {
       id: 'copy-view-link',

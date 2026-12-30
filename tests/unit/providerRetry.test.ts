@@ -18,6 +18,7 @@ function setup() {
     terrain: { load: load.terrain },
     imagery: { configure: load.imagery },
     labels: { configure: load.labels },
+    placeTiles: { configure: vi.fn() },
     applyMode: vi.fn()
   }) as unknown as Pick<Engine, 'setKeys' | 'retryProviders'> & { reportFailure(key: Provider, title: string, check: ApiCheck): void }
   const loads = () => Object.fromEntries(Object.entries(load).map(([k, fn]) => [k, fn.mock.calls.length]))
@@ -31,12 +32,12 @@ describe('loading providers again', () => {
   it('loads only what failed, and only on retry', async () => {
     const { engine, loads, banner } = setup()
     await engine.setKeys(KEYS)
-    expect(loads()).toEqual({ tiles: 1, terrain: 1, imagery: 1, labels: 1 })
+    expect(loads()).toEqual({ tiles: 1, terrain: 1, imagery: 1, labels: 0 })
     engine.reportFailure('tiles', '3D Tiles unavailable', DOWN)
     expect(banner()?.title).toBe('3D Tiles unavailable')
     expect(loads().tiles).toBe(1)
     await engine.retryProviders()
-    expect(loads()).toEqual({ tiles: 2, terrain: 1, imagery: 1, labels: 1 })
+    expect(loads()).toEqual({ tiles: 2, terrain: 1, imagery: 1, labels: 0 })
     expect(banner()).toBeUndefined()
     await engine.retryProviders()
     expect(loads().tiles).toBe(2)
@@ -47,7 +48,16 @@ describe('loading providers again', () => {
     await engine.setKeys(KEYS)
     engine.reportFailure('tiles', '3D Tiles unavailable', DOWN)
     await engine.setKeys({ ...KEYS, googleApiKey: 'other' })
-    expect(loads()).toEqual({ tiles: 1, terrain: 1, imagery: 2, labels: 2 })
+    expect(loads()).toEqual({ tiles: 1, terrain: 1, imagery: 2, labels: 0 })
+  })
+
+  it('retries the place names, which need no key', async () => {
+    const { engine, loads } = setup()
+    engine.reportFailure('labels', 'Place names unavailable', DOWN)
+    await engine.retryProviders()
+    expect(loads()).toMatchObject({ labels: 1 })
+    await engine.retryProviders()
+    expect(loads()).toMatchObject({ labels: 1 })
   })
 
   it('says the scene is still up when tiles fail later on, and retries it', async () => {
