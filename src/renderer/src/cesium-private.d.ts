@@ -176,7 +176,10 @@ declare module 'cesium' {
     /** CPU ray cast against the loaded (selected) tiles; needs WebGL 2 or enablePick. */
     pick(ray: Ray, frameState: CesiumFrameState, result?: Cartesian3): Cartesian3 | undefined
   }
+  export class Cesium3DTile {}
   interface Scene {
+    /** Extra shadow caster test per cascade (vite/cesium.ts), after Cesium's bounding sphere test. */
+    casterVisible?: (cullingVolume: CullingVolume, command: unknown) => boolean
     readonly frameState: CesiumFrameState
     readonly tweens: {
       readonly length: number

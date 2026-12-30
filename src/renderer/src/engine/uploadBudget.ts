@@ -6,7 +6,7 @@ import type { Scene } from 'cesium'
  * 50 ms on uploads when a burst of tiles arrives, which shows as a hitch while the camera
  * moves. Each type still makes progress every frame (Cesium runs at least one job of each).
  */
-const MOVING_BUDGETS_MS: readonly [number, number, number] = [2, 2, 2]
+const MOVING_BUDGETS_MS: readonly [number, number, number] = [1, 1, 1]
 const CESIUM_DEFAULT_BUDGETS_MS: readonly [number, number, number] = [10, 10, 30]
 
 interface JobSchedulerInternals {

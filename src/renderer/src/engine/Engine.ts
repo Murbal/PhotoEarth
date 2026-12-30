@@ -75,6 +75,8 @@ import { TerrainManager } from './TerrainManager'
 import { TerrainShadows } from './TerrainShadows'
 import { TilePreloader } from './TilePreloader'
 import { TilesetManager } from './TilesetManager'
+import { enableEarlyDepth, type EarlyDepthContext } from './EarlyDepth'
+import { trackTextureUnits, type TrackedContext } from './textureUnits'
 import { setUploadBudgets } from './uploadBudget'
 import { Viewfinder } from './Viewfinder'
 import { HomeRangeTool } from './HomeRangeTool'
@@ -140,6 +142,7 @@ export class Engine {
   private clickTimer: number | null = null
   private saveTimer: number | null = null
   private refreshTimer: number | null = null
+  private moving = false
   private moveRaf: number | null = null
   private pendingMove: Cartesian2 | null = null
   private terrainOnGlobe: unknown = null
@@ -166,6 +169,9 @@ export class Engine {
     })
     const scene = (this.scene = this.widget.scene)
     scene.rethrowRenderErrors = false
+    const { context } = scene as unknown as { context: EarlyDepthContext & { _gl: TrackedContext } }
+    trackTextureUnits(context._gl)
+    enableEarlyDepth(context)
     this.renderLoop = new RenderLoop(this.widget, {
       onHalt: (error) =>
         appState().postBanner({
@@ -820,12 +826,14 @@ export class Engine {
 
   /** The camera started moving: trade a little detail for steady frames until it stops. */
   private onMoveStart(): void {
+    this.moving = true
     this.tiles.setMoving(true)
     this.terrainShadows.setMoving(true)
     setUploadBudgets(this.scene, true)
   }
 
   private onMoveEnd(): void {
+    this.moving = false
     this.tiles.setMoving(false)
     this.terrainShadows.setMoving(false)
     setUploadBudgets(this.scene, false)
@@ -859,6 +867,8 @@ export class Engine {
     this.refreshTimer = window.setTimeout(() => {
       this.refreshTimer = null
       if (this.destroyed) return
+      // It reads the depth buffer back, which holds up a frame for tens of milliseconds.
+      if (this.moving) return this.scheduleRefresh()
       this.readouts.refresh()
       this.labels.refresh()
       this.homeRange.stopLabels.refresh()

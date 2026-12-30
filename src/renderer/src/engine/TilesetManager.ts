@@ -9,6 +9,7 @@ import {
   ShadowMode,
   TextureUniform,
   UniformType,
+  type Camera,
   type Scene
 } from 'cesium'
 import { classifyIonError } from '@shared/apiErrors'
@@ -17,7 +18,9 @@ import { SKY_LIGHT, type PreviewLight } from '../lib/lightPreview'
 import { RECEIVER_GLSL } from './shadows/shaders'
 import type { ShadowBinding } from './shadows/ShadowCompute'
 import { ContentGate } from './ContentGate'
+import { casterVisible, installFastTiles } from './FastTiles'
 import { LIGHT_POLLUTION_RECEIVER_GLSL, LIGHT_POLLUTION_UNIFORMS, type LightPollutionBinding } from './LightPollution'
+import { distanceLodDensity, MotionLod } from './MotionLod'
 import { RECEIVER_UNIFORMS } from './TerrainShadows'
 import { VIEWSHED_RECEIVER_GLSL } from './viewshed/shaders'
 import type { ViewshedBinding } from './viewshed/ViewshedCompute'
@@ -124,6 +127,8 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
   LIGHT_POLLUTION_UNIFORMS.textures.forEach((name, k) => (map[name] = () => lightPollution.levels[k].texture ?? fallback()))
   LIGHT_POLLUTION_UNIFORMS.rects.forEach((name, k) => (map[name] = () => lightPollution.levels[k].rect))
   map[LIGHT_POLLUTION_UNIFORMS.params] = () => lightPollution.params
+  // Every tile reads the same values: evaluate them once per frame (vite/cesium.ts).
+  for (const [name, read] of Object.entries(map)) (read as { sharedKey?: string }).sharedKey = `tiles:${name}`
   return shader
 }
 
@@ -153,9 +158,6 @@ const GOOGLE_3D_TILES_ION_ASSET = 2275207
  * Google Photorealistic 3D Tiles, streamed via Cesium ion. The mesh is both what you see
  * and the shadow caster: its geometry already contains Google's elevation.
  */
-/** Screen-space error multiplier while the camera moves (see setMoving). */
-const MOVING_SSE_FACTOR = 1.5
-
 export class TilesetManager {
   tileset: Cesium3DTileset | null = null
   private generation = 0
@@ -168,6 +170,8 @@ export class TilesetManager {
   private shadows = true
   private readonly shader: CustomShader
   private readonly gate: ContentGate
+  private readonly motion = new MotionLod()
+  private frameStart = 0
 
   constructor(
     private readonly scene: Scene,
@@ -178,6 +182,12 @@ export class TilesetManager {
   ) {
     this.shader = createTilesetShader(binding, viewshedBinding, lightPollutionBinding)
     this.gate = new ContentGate(scene)
+    installFastTiles()
+    scene.casterVisible = casterVisible
+    scene.preUpdate.addEventListener(() => (this.frameStart = performance.now()))
+    scene.postRender.addEventListener(() => {
+      if (this.moving && this.tileset && this.motion.frame(performance.now() - this.frameStart)) this.applyScreenSpaceError()
+    })
   }
 
   /** Starts a new Cesium ion session. The tileset already on screen stays until the new one is ready. */
@@ -192,7 +202,7 @@ export class TilesetManager {
         showCreditsOnScreen: true,
         cacheBytes: 1536 * 1024 * 1024,
         maximumCacheOverflowBytes: 1024 * 1024 * 1024,
-        maximumScreenSpaceError: this.moving ? this.sse * MOVING_SSE_FACTOR : this.sse,
+        maximumScreenSpaceError: this.moving ? this.sse * this.motion.detail.sse : this.sse,
         enableCollision: true,
         // Keep CPU copies of tile geometry for picking (collision, surface heights, ray
         // casts). Without them every pick reads buffers back from the GPU and stalls the
@@ -209,7 +219,16 @@ export class TilesetManager {
       }
       tileset.show = this.visible
       tileset.customShader = this.shader
-      ;(tileset as unknown as { contentGate?: () => Promise<void> }).contentGate = this.gate.acquire
+      const hooks = tileset as unknown as {
+        contentGate?: () => Promise<void>
+        distanceLodDensity?: (camera: Camera) => number | undefined
+      }
+      hooks.contentGate = this.gate.acquire
+      // At rest: undefined, which leaves Cesium's own value.
+      hooks.distanceLodDensity = (camera) =>
+        this.moving
+          ? distanceLodDensity(this.motion.detail.density, camera.positionWC, camera.directionWC, camera.positionCartographic.height)
+          : undefined
       tileset.loadProgress.addEventListener((pending: number, processing: number) => {
         this.events.onProgress(pending + processing)
       })
@@ -266,18 +285,20 @@ export class TilesetManager {
 
   /**
    * While the camera moves, settle for somewhat coarser tiles (their parents, which are
-   * already loaded): fewer tiles to traverse, draw and cast shadows from each frame. Full
-   * detail is back as soon as the camera stops.
+   * already loaded), the farther away the more: fewer tiles to traverse, draw and cast shadows
+   * from each frame. MotionLod picks how much coarser. Full detail is back as soon as the
+   * camera stops.
    */
   setMoving(moving: boolean): void {
     if (moving === this.moving) return
     this.moving = moving
+    if (moving) this.motion.start()
     this.applyScreenSpaceError()
     this.gate.setMoving(moving)
   }
 
   private applyScreenSpaceError(): void {
-    if (this.tileset) this.tileset.maximumScreenSpaceError = this.moving ? this.sse * MOVING_SSE_FACTOR : this.sse
+    if (this.tileset) this.tileset.maximumScreenSpaceError = this.moving ? this.sse * this.motion.detail.sse : this.sse
   }
 
   setShadows(enabled: boolean): void {

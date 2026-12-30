@@ -8,6 +8,7 @@ const fakeTileset = () => ({ loadProgress: new Event(), tileFailed: new Event() 
 function setup() {
   const shown: unknown[] = []
   const scene = {
+    preUpdate: new Event(),
     postRender: new Event(),
     primitives: { add: (p: unknown) => shown.push(p), remove: (p: unknown) => shown.splice(shown.indexOf(p), 1) }
   } as unknown as Scene
