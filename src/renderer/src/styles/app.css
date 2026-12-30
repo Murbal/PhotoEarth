@@ -2762,8 +2762,8 @@ input[type='checkbox']:disabled {
   display: none !important;
 }
 
-/* Too long for the bar: the logos stay, the rest is under "Data sources". */
-.credits[data-collapsed] .cesium-credit-textContainer > *:not(:has(img)) {
+/* Too long for the bar: the logos and the place names' credit stay, the rest is under "Data sources". */
+.credits[data-collapsed] .cesium-credit-textContainer > *:not(:has(img, .names-credit)) {
   /* Cesium sets display on the elements themselves. */
   display: none !important;
 }
@@ -2771,6 +2771,19 @@ input[type='checkbox']:disabled {
 .credits[data-collapsed] .cesium-credit-textContainer > * {
   /* Google asks for 10 px of space around its logo. */
   margin: 0 5px 0 10px;
+}
+
+/* Still too long: of the names' credit, only "© OpenStreetMap". */
+.credits[data-collapsed='short'] .names-credit {
+  font-size: 0;
+}
+
+.credits[data-collapsed='short'] .names-credit a[href*='openstreetmap.org'] {
+  font-size: 11px;
+}
+
+.credits[data-collapsed='short'] .names-credit a[href*='openstreetmap.org']::before {
+  content: '© ';
 }
 
 .data-sources-btn {

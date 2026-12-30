@@ -1,16 +1,9 @@
 import { classifyGoogleError, classifyIonError, MISSING, OK } from '@shared/apiErrors'
 import {
-  aggregateCities,
   AUTOCOMPLETE_FIELD_MASK,
   buildAutocompleteBody,
-  buildCitiesBody,
-  buildNearbyBody,
-  CITIES_FIELD_MASK,
-  CITY_QUERIES,
   DETAILS_FIELD_MASK,
-  NEARBY_FIELD_MASK,
   parseAutocomplete,
-  parseNearby,
   parsePlaceDetails,
   PLACES_ENDPOINT
 } from '@shared/places'
@@ -19,17 +12,17 @@ import type {
   ApiCheck,
   ApiKeys,
   AutocompleteRequest,
-  CitiesRequest,
-  NearbyPlace,
-  NearbyRequest,
   PlaceDetails,
   PlaceSuggestion,
+  PlaceTile,
+  PlaceTileRequest,
   Result,
   ValidationResult,
   ResolvedMapsLink,
   WeatherRequest,
   WeatherSeries
 } from '@shared/types'
+import { parsePlaceTile, parseTileJson, tileUrl, type TileSource } from './placeTiles'
 import { resolveShortLink, type ManualRedirectFetch } from './shortLinks'
 
 /**
@@ -39,6 +32,9 @@ import { resolveShortLink, type ManualRedirectFetch } from './shortLinks'
 export const GOOGLE_REFERER = 'https://photoearth.local/'
 
 export const MAP_TILES_SESSION_URL = 'https://tile.googleapis.com/v1/createSession'
+
+/** How long a TileJSON document is trusted. */
+const TILE_SOURCE_MAX_AGE_MS = 24 * 3600_000
 
 export interface RawResponse {
   /** 0 = network failure (offline, DNS, TLS, timeout). */
@@ -56,6 +52,8 @@ export interface HttpRequestInit {
 export interface HttpClient {
   /** Never rejects: a failed request resolves with status 0. */
   request(url: string, init: HttpRequestInit, timeoutMs: number): Promise<RawResponse>
+  /** Like `request`, for a binary body (a GET). */
+  requestBytes(url: string, timeoutMs: number): Promise<{ status: number; body: Uint8Array }>
   isOnline(): boolean
   /** One request that stops at the first redirect, without cookies or headers of ours. */
   singleHop: ManualRedirectFetch
@@ -65,13 +63,12 @@ export interface Network {
   validateKeys(keys: ApiKeys): Promise<ValidationResult>
   placesAutocomplete(key: string | null, req: AutocompleteRequest): Promise<Result<PlaceSuggestion[]>>
   placeDetails(key: string | null, placeId: string, sessionToken: string): Promise<Result<PlaceDetails>>
-  placesCities(key: string | null, req: CitiesRequest): Promise<Result<NearbyPlace[]>>
-  placesNearby(key: string | null, req: NearbyRequest): Promise<Result<NearbyPlace[]>>
+  placeTile(req: PlaceTileRequest): Promise<Result<PlaceTile>>
   weatherForecast(req: WeatherRequest): Promise<Result<WeatherSeries[]>>
   mapsShortLink(url: string): Promise<Result<ResolvedMapsLink>>
 }
 
-/** The app's outgoing API requests (Google, Cesium ion, Open-Meteo) on a platform's HTTP client. */
+/** The app's outgoing API requests (Google, Cesium ion, place name tiles, Open-Meteo) on a platform's HTTP client. */
 export function createNetwork(http: HttpClient): Network {
   const request = (url: string, init: HttpRequestInit = {}, timeoutMs = 10000): Promise<RawResponse> =>
     http.request(url, init, timeoutMs)
@@ -166,41 +163,56 @@ export function createNetwork(http: HttpClient): Network {
     }
   }
 
-  /** The main cities of a region, from Text Search (see CITY_QUERIES). */
-  async function placesCities(key: string | null, req: CitiesRequest): Promise<Result<NearbyPlace[]>> {
-    if (!key) return { ok: false, error: MISSING }
-    const responses = await Promise.all(
-      CITY_QUERIES.map((query) =>
-        request(`${PLACES_ENDPOINT}/places:searchText`, {
-          method: 'POST',
-          headers: googleHeaders(key, CITIES_FIELD_MASK),
-          body: JSON.stringify(buildCitiesBody(query, req))
-        })
-      )
-    )
-    const failed = responses.find((res) => !okStatus(res.status))
-    if (failed) return { ok: false, error: classifyGoogleError('Places API (New)', failed.status, failed.body, http.isOnline()) }
-    try {
-      return { ok: true, data: aggregateCities(responses.map((res) => JSON.parse(res.body) as unknown)) }
-    } catch {
-      return { ok: false, error: { status: 'error', message: 'Unexpected response from the Places API.' } }
+  const tileSources = new Map<string, { loaded: Promise<Result<TileSource>>; at: number }>()
+
+  function placeNamesError(status: number): ApiCheck {
+    if (status === 0) {
+      return http.isOnline()
+        ? { status: 'error', message: 'Could not reach the place name server. Check your connection or firewall.' }
+        : { status: 'offline', message: 'You appear to be offline. Place names can’t be loaded.' }
     }
+    if (status === 429) return { status: 'quota', message: 'The place name server’s request limit is reached. Try again later.' }
+    // Its outages pass; everything else needs another address (or key in it).
+    if (status >= 500) return { status: 'error', message: `The place name server returned HTTP ${status}.` }
+    return { status: 'forbidden', message: `The place name server returned HTTP ${status}. Check its address in Settings.` }
   }
 
-  async function placesNearby(key: string | null, req: NearbyRequest): Promise<Result<NearbyPlace[]>> {
-    if (!key) return { ok: false, error: MISSING }
-    const res = await request(`${PLACES_ENDPOINT}/places:searchNearby`, {
-      method: 'POST',
-      headers: googleHeaders(key, NEARBY_FIELD_MASK),
-      body: JSON.stringify(buildNearbyBody(req))
-    })
-    if (!okStatus(res.status)) {
-      return { ok: false, error: classifyGoogleError('Places API (New)', res.status, res.body, http.isOnline()) }
-    }
+  async function loadTileSource(url: string): Promise<Result<TileSource>> {
+    const res = await request(url)
+    if (!okStatus(res.status)) return { ok: false, error: placeNamesError(res.status) }
     try {
-      return { ok: true, data: parseNearby(JSON.parse(res.body)) }
+      const source = parseTileJson(JSON.parse(res.body))
+      if (source) return { ok: true, data: source }
     } catch {
-      return { ok: false, error: { status: 'error', message: 'Unexpected response from the Places API.' } }
+      /* fall through */
+    }
+    return { ok: false, error: { status: 'invalid', message: 'The place name address in Settings is not a TileJSON document.' } }
+  }
+
+  /** The current tile address of a source, asked for again once it's old: it changes with each data update. */
+  function tileSource(url: string): Promise<Result<TileSource>> {
+    const known = tileSources.get(url)
+    if (known && Date.now() - known.at < TILE_SOURCE_MAX_AGE_MS) return known.loaded
+    const entry = { loaded: loadTileSource(url), at: Date.now() }
+    tileSources.set(url, entry)
+    void entry.loaded.then((res) => {
+      if (!res.ok && tileSources.get(url) === entry) tileSources.delete(url)
+    })
+    return entry.loaded
+  }
+
+  async function placeTile(req: PlaceTileRequest): Promise<Result<PlaceTile>> {
+    const source = await tileSource(req.source)
+    if (!source.ok) return source
+    const { template, attribution } = source.data
+    const res = await http.requestBytes(tileUrl(template, req), 20000)
+    // Some servers answer this way where a tile would be empty.
+    if (res.status === 404 || res.status === 204) return { ok: true, data: { places: [], attribution } }
+    if (!okStatus(res.status)) return { ok: false, error: placeNamesError(res.status) }
+    try {
+      return { ok: true, data: { places: parsePlaceTile(res.body, req), attribution } }
+    } catch {
+      return { ok: false, error: { status: 'error', message: 'Unexpected response from the place name server.' } }
     }
   }
 
@@ -231,5 +243,5 @@ export function createNetwork(http: HttpClient): Network {
     return resolveShortLink(url, { fetch: http.singleHop, isOnline: () => http.isOnline() })
   }
 
-  return { validateKeys, placesAutocomplete, placeDetails, placesCities, placesNearby, weatherForecast, mapsShortLink }
+  return { validateKeys, placesAutocomplete, placeDetails, placeTile, weatherForecast, mapsShortLink }
 }

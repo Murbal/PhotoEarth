@@ -31,8 +31,7 @@ export const IPC = {
   shotsExport: 'shots:export',
   placesAutocomplete: 'places:autocomplete',
   placesDetails: 'places:details',
-  placesNearby: 'places:nearby',
-  placesCities: 'places:cities',
+  placesTile: 'places:tile',
   weatherForecast: 'weather:forecast',
   mapsResolveShortLink: 'maps:resolve-short-link'
 } as const

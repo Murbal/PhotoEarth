@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { EMPTY_OVERRIDES, QUALITY_PRESETS } from '@shared/settings'
+import { DEFAULT_PLACE_NAMES_URL, placeNamesUrl } from '@shared/placeNames'
 import type { ApiKeys, QualityOverrides, QualityPreset } from '@shared/types'
 import { PRESETS } from '../engine/quality'
 import { useAppInfo } from '../hooks/useAppInfo'
@@ -25,6 +26,41 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
+/** Applied when left or on Enter, so half-typed addresses are never requested. */
+function PlaceNamesUrl({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+  const shown = value === DEFAULT_PLACE_NAMES_URL ? '' : value
+  const [draft, setDraft] = useState(shown)
+  const [invalid, setInvalid] = useState(false)
+  const apply = () => {
+    const url = draft.trim() ? placeNamesUrl(draft) : DEFAULT_PLACE_NAMES_URL
+    setInvalid(!url)
+    if (url && url !== value) onChange(url)
+  }
+  return (
+    <div>
+      <input
+        className="input"
+        type="text"
+        spellCheck={false}
+        aria-label="Place names source"
+        aria-invalid={invalid}
+        placeholder={DEFAULT_PLACE_NAMES_URL}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          setInvalid(false)
+        }}
+        onBlur={apply}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') apply()
+        }}
+        style={{ width: 260 }}
+      />
+      {invalid && <div className="hint" role="alert">Enter a full https:// address.</div>}
+    </div>
+  )
+}
+
 export function SettingsDialog() {
   const open = useAppStore((s) => s.settingsOpen)
   return open ? <SettingsContent /> : null
@@ -35,8 +71,6 @@ function KeysSection({ keyFields, dirty }: { keyFields: KeyFieldsState; dirty: b
   const secrets = useAppStore((s) => s.secrets)
   const showToast = useAppStore((s) => s.showToast)
   const info = useAppInfo()
-  const googleNames = useAppStore((s) => s.settings.googleNames)
-  const patch = useAppStore((s) => s.patchSettings)
   const { keys, setKeys, result, validating, validate, setResult } = keyFields
   const [confirmClear, setConfirmClear] = useState(false)
   const hasAnyKey = !!(stored.googleApiKey || stored.cesiumIonToken || keys.googleApiKey || keys.cesiumIonToken)
@@ -50,9 +84,6 @@ function KeysSection({ keyFields, dirty }: { keyFields: KeyFieldsState; dirty: b
         </div>
       )}
       <KeyFields keys={keys} setKeys={setKeys} result={result} referer={info?.googleReferer ?? ''} />
-      <Field label="Google place names" hint="Names on the map and the horizon. They use most of the key’s Places quota; place search works without them.">
-        <input type="checkbox" checked={googleNames} onChange={(e) => patch((d) => void (d.googleNames = e.target.checked))} />
-      </Field>
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         {confirmClear ? (
           <>
@@ -259,6 +290,9 @@ function SettingsContent() {
                     </button>
                   </div>
                 </Field>
+                <Field label="Place names source" hint="TileJSON address of OpenMapTiles vector tiles. Leave it empty for OpenFreeMap, which is free and needs no key.">
+                  <PlaceNamesUrl value={settings.placeNamesUrl} onChange={(url) => patch((d) => void (d.placeNamesUrl = url))} />
+                </Field>
               </>
             )}
             {section === 'quality' && (
@@ -385,7 +419,7 @@ function SettingsContent() {
                   <strong>PhotoEarth {info?.version}</strong> is a 3D globe for photography location scouting.
                 </p>
                 <p className="muted">
-                  Map data: Google Photorealistic 3D Tiles (via Cesium ion), Google 2D Tiles (Map Tiles API) and Google Places API (New). Elevation: Cesium World
+                  Map data: Google Photorealistic 3D Tiles (via Cesium ion), Google 2D Tiles (Map Tiles API) and Google Places API (New). Place names: OpenStreetMap, via OpenFreeMap unless another source is set. Elevation: Cesium World
                   Terrain via Cesium ion. Sun positions: SunCalc. Time zones resolved offline. Geoid: EGM96.
                 </p>
                 <p className="muted">

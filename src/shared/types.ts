@@ -175,14 +175,10 @@ export interface Settings {
   navigation: NavigationSettings
   lastCamera: CameraView | null
   imagery: ImageryType
-  /** Google place names on the map (Places API Nearby / Text Search). */
+  /** Place names on the map. */
   placeLabels: boolean
-  /**
-   * Whether the app may ask Google for the names on the map and the horizon (Nearby / Text
-   * Search, by far the most requests the key is billed for). Off by default.
-   * Place search doesn't depend on it.
-   */
-  googleNames: boolean
+  /** TileJSON address of the vector tiles the names on the map and the horizon come from. */
+  placeNamesUrl: string
   /** Artificial night sky brightness overlay. */
   lightPollution: LightPollutionSettings
   verticalExaggeration: number
@@ -494,32 +490,37 @@ export interface PlaceDetails {
   viewport?: { low: LatLng; high: LatLng }
 }
 
-/** Place kinds shown as map labels (Places API (New) Nearby Search types). */
-export type NearbyKind = 'locality' | 'mountain_peak' | 'administrative_area_level_1' | 'country'
+/** Kinds of names on the map. `state` is any first-level area: a state, canton or province. */
+export type PlaceNameKind = 'country' | 'state' | 'city' | 'town' | 'village' | 'suburb' | 'hamlet' | 'peak'
 
-export interface NearbyRequest {
-  kind: NearbyKind
-  center: LatLng
-  /** Meters, at most 50 km. */
-  radius: number
-}
-
-export interface NearbyPlace {
+/** A named place from a vector tile. */
+export interface PlaceName {
   id: string
   name: string
+  kind: PlaceNameKind
   location: LatLng
-  /** 2: named like its state or canton, 1: like its county or district, 0: neither. */
-  seat: 0 | 1 | 2
-  /** Cities only: how many of the region's top stations and attractions are in it. */
-  fame?: number
+  /**
+   * 1 = most important. For countries, states, cities and towns, ranks up to 10 compare
+   * worldwide. Higher ones, and all ranks of summits, only compare places near each other in
+   * tiles of one zoom.
+   */
+  rank: number
+  /** Summits only: meters above sea level, where known. */
+  elevation: number | null
 }
 
-/** A region to find the main cities of (degrees). */
-export interface CitiesRequest {
-  south: number
-  west: number
-  north: number
-  east: number
+/** A web map tile, and the TileJSON address of the tiles it is from. */
+export interface PlaceTileRequest {
+  source: string
+  z: number
+  x: number
+  y: number
+}
+
+export interface PlaceTile {
+  places: PlaceName[]
+  /** The source's credit (HTML). */
+  attribution: string
 }
 
 export interface AutocompleteRequest {
@@ -640,9 +641,8 @@ export interface PhotoEarthApi {
   places: {
     autocomplete(request: AutocompleteRequest): Promise<Result<PlaceSuggestion[]>>
     details(placeId: string, sessionToken: string): Promise<Result<PlaceDetails>>
-    /** Up to 20 places of one kind in a circle, most popular first (for map labels). */
-    nearby(request: NearbyRequest): Promise<Result<NearbyPlace[]>>
-    cities(request: CitiesRequest): Promise<Result<NearbyPlace[]>>
+    /** The named places in one vector tile (for map labels and the horizon's peaks; no key). */
+    tile(request: PlaceTileRequest): Promise<Result<PlaceTile>>
   }
   weather: {
     /** Hourly forecast for the next 16 days at each point (Open-Meteo, no key). */

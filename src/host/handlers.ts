@@ -1,16 +1,15 @@
 import { IPC } from '@shared/ipc'
-import { ALL_NEARBY_KINDS, CITIES_MAX_SPAN_DEG } from '@shared/places'
+import { PLACE_TILE_MAX_ZOOM, placeNamesUrl } from '@shared/placeNames'
 import { sanitizeSettings } from '@shared/settings'
 import { buildShotRecipe, safeShotFilename } from '@shared/shots'
 import type {
   ApiKeys,
   AppInfo,
   AutocompleteRequest,
-  CitiesRequest,
   ExportShotResult,
-  NearbyRequest,
   PickedPhoto,
   PickedPhotoData,
+  PlaceTileRequest,
   SecretsStatus,
   Settings,
   WeatherRequest
@@ -59,10 +58,6 @@ const str = (v: unknown, max = 500): string => (typeof v === 'string' ? v.slice(
  */
 export function createHandlers(ctx: HostContext): Handlers {
   const { settings, secrets, bookmarks, network } = ctx
-
-  // Turned off in Settings: answer without a request so nothing counts toward the quota.
-  const namesOff = () => !settings.get().googleNames
-  const NAMES_OFF = { ok: false, error: { status: 'error', message: 'Google place names are turned off in Settings.' } } as const
 
   return {
     [IPC.info]: () => ctx.info(),
@@ -137,46 +132,14 @@ export function createHandlers(ctx: HostContext): Handlers {
     },
     [IPC.placesDetails]: (placeId, token) =>
       network.placeDetails(secrets.get().googleApiKey, str(placeId, 300), str(token, 100)),
-    [IPC.placesNearby]: (req) => {
-      if (namesOff()) return NAMES_OFF
-      const r = (req ?? {}) as Partial<NearbyRequest>
-      const { latitude, longitude } = r.center ?? {}
-      if (
-        !ALL_NEARBY_KINDS.includes(r.kind as NearbyRequest['kind']) ||
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude) ||
-        !Number.isFinite(r.radius)
-      ) {
-        return { ok: false, error: { status: 'error', message: 'Invalid nearby request.' } }
+    [IPC.placesTile]: (req) => {
+      const { source, z, x, y } = (req ?? {}) as Partial<PlaceTileRequest>
+      const url = placeNamesUrl(source)
+      const inRange = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < max
+      if (!url || !inRange(z, PLACE_TILE_MAX_ZOOM + 1) || !inRange(x, 2 ** z) || !inRange(y, 2 ** z)) {
+        return { ok: false, error: { status: 'error', message: 'Invalid place name request.' } }
       }
-      return network.placesNearby(secrets.get().googleApiKey, {
-        kind: r.kind as NearbyRequest['kind'],
-        center: { latitude: Math.max(-90, Math.min(90, latitude as number)), longitude: Math.max(-180, Math.min(180, longitude as number)) },
-        radius: r.radius as number
-      })
-    },
-    [IPC.placesCities]: (req) => {
-      if (namesOff()) return NAMES_OFF
-      const r = (req ?? {}) as Partial<CitiesRequest>
-      const { south, west, north, east } = r
-      if (
-        ![south, west, north, east].every(Number.isFinite) ||
-        (south as number) >= (north as number) ||
-        (west as number) >= (east as number) ||
-        (north as number) - (south as number) > CITIES_MAX_SPAN_DEG ||
-        // Longitude degrees shrink toward the poles, so cells span more of them there.
-        (east as number) - (west as number) > 60
-      ) {
-        return { ok: false, error: { status: 'error', message: 'Invalid cities request.' } }
-      }
-      const lat = (v: number) => Math.max(-90, Math.min(90, v))
-      const lon = (v: number) => Math.max(-180, Math.min(180, v))
-      return network.placesCities(secrets.get().googleApiKey, {
-        south: lat(south as number),
-        west: lon(west as number),
-        north: lat(north as number),
-        east: lon(east as number)
-      })
+      return network.placeTile({ source: url, z, x, y })
     },
     [IPC.weatherForecast]: (req) => {
       const points = ((req ?? {}) as Partial<WeatherRequest>).points

@@ -71,6 +71,14 @@ const electronHttp: HttpClient = {
       return { status: 0, body: '' }
     }
   },
+  async requestBytes(url, timeoutMs) {
+    try {
+      const res = await net.fetch(url, { signal: AbortSignal.timeout(timeoutMs), credentials: 'omit' })
+      return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) }
+    } catch {
+      return { status: 0, body: new Uint8Array() }
+    }
+  },
   isOnline: () => net.isOnline(),
   singleHop: singleHopFetch
 }

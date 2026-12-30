@@ -50,7 +50,6 @@ export function LayersPanel() {
   const sheet = useSheet('layers')
   const open = useAppStore((s) => s.panels.layers)
   const s = useAppStore((s) => s.settings)
-  const keys = useAppStore((st) => st.keys)
   const tilesetReady = useAppStore((st) => st.tilesetReady)
   const disable3dTiles = useAppStore((st) => st.disable3dTiles)
   const terrainShadows = useAppStore((st) => st.terrainShadows)
@@ -58,15 +57,6 @@ export function LayersPanel() {
   const togglePanel = useAppStore((st) => st.togglePanel)
   if (!open) return null
   const simulated = s.lighting === 'sun'
-  const hasGoogleKey = !!keys.googleApiKey
-  const placeNamesReason =
-    !hasGoogleKey && !s.googleNames
-      ? 'Add a Google Maps Platform API key and enable Google place names in Settings.'
-      : !hasGoogleKey
-        ? 'Add a Google Maps Platform API key in Settings to show place names.'
-        : !s.googleNames
-          ? 'Google place names are off in Settings.'
-          : null
 
   const resolvedDetailDistance = resolveQuality(s.quality.preset, s.quality.overrides).detailShadowDistance
   const detailShadowsReason = !tilesetReady
@@ -101,12 +91,9 @@ export function LayersPanel() {
           <Toggle
             label="Place names"
             keys="M"
-            title={placeNamesReason ?? undefined}
             checked={s.placeLabels}
-            disabled={!!placeNamesReason}
             onChange={(d, on) => void (d.placeLabels = on)}
           />
-          {placeNamesReason && <div className="hint">{placeNamesReason}</div>}
           <Toggle label="Saved locations and compositions" checked={s.showLocationMarkers} onChange={(d, on) => void (d.showLocationMarkers = on)} />
           <Toggle label="Light pollution" keys="K" checked={s.lightPollution.enabled} onChange={(d, on) => void (d.lightPollution.enabled = on)}>
             <LightPollutionOptions />

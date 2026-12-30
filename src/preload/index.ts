@@ -65,8 +65,7 @@ const api: PhotoEarthApi = {
   places: {
     autocomplete: (request) => ipcRenderer.invoke(IPC.placesAutocomplete, request),
     details: (placeId, sessionToken) => ipcRenderer.invoke(IPC.placesDetails, placeId, sessionToken),
-    nearby: (request) => ipcRenderer.invoke(IPC.placesNearby, request),
-    cities: (request) => ipcRenderer.invoke(IPC.placesCities, request)
+    tile: (request) => ipcRenderer.invoke(IPC.placesTile, request)
   },
   weather: {
     forecast: (request) => ipcRenderer.invoke(IPC.weatherForecast, request)

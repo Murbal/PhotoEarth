@@ -20,6 +20,14 @@ export interface Patch {
 }
 
 export const CESIUM_PATCHES: readonly Patch[] = [
+  // In some views the camera's axes flicker by a rounding error (~1e-15) every frame. Cesium's
+  // tolerance is as small, so it never raised moveEnd: the view stayed in its coarser moving
+  // detail, kept rendering, and never got its place names. 1e-12 is still only micrometers.
+  {
+    file: '/Scene/View.js',
+    find: 'if (!cameraEqual(camera, cameraClone, CesiumMath.EPSILON15)) {',
+    replace: 'if (!cameraEqual(camera, cameraClone, CesiumMath.EPSILON12)) {'
+  },
   // CPU picking (camera collision, surface height, ray casts) on WebGL 2 reads the vertex and
   // index buffers back from the GPU on every pick, which stalls until the GPU has finished all
   // queued work: a full pipeline flush per pick, every frame the camera moves. With

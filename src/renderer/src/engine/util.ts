@@ -23,6 +23,12 @@ export function cartographicDeg(position: Cartesian3): { longitude: number; lati
 }
 
 /**
+ * No real surface is lower than ~-450 m (Dead Sea shore). Coarse, not-yet-refined tiles sag far
+ * below the ellipsoid, so a height under this is not the ground.
+ */
+export const MIN_SURFACE_M = -1000
+
+/**
  * Surface height (terrain and/or 3D tiles with collision) at a position, from data that is
  * already loaded. Wraps Scene#getHeight, which Cesium marks private but keeps stable.
  */
@@ -32,9 +38,7 @@ export function surfaceHeight(scene: Scene, longitude: number, latitude: number)
   }).getHeight
   if (!getHeight) return undefined
   const h = getHeight.call(scene, Cartographic.fromDegrees(longitude, latitude), HeightReference.CLAMP_TO_GROUND)
-  // Coarse, not-yet-refined globe tiles sag far below the ellipsoid; no real surface is
-  // lower than ~-450 m (Dead Sea shore), so treat such values as unknown.
-  return h !== undefined && Number.isFinite(h) && h > -1000 ? h : undefined
+  return h !== undefined && Number.isFinite(h) && h > MIN_SURFACE_M ? h : undefined
 }
 
 /** The real height of a point on the drawn surface, which vertical exaggeration stretches. */
@@ -117,7 +121,13 @@ export function cameraTarget(scene: Scene, fast = false): Cartesian3 {
   const x = canvas.clientWidth / 2
   const y = canvas.clientHeight / 2
   const hit = fast ? pickSurfaceCpu(scene, x, y) : pickSurface(scene, x, y)
-  if (hit) return hit
+  if (hit) {
+    // Before the real ground loads, the view's line can end kilometres down on a coarse tile and
+    // so kilometres away from the place looked at: sea level is far closer.
+    const height = Cartographic.fromCartesian(hit)?.height ?? 0
+    if (height > MIN_SURFACE_M) return hit
+    return scene.camera.pickEllipsoid(new Cartesian2(x, y), scene.ellipsoid) ?? hit
+  }
   const c = Cartographic.fromCartesian(scene.camera.positionWC)
   return Cartesian3.fromRadians(c.longitude, c.latitude, 0)
 }
