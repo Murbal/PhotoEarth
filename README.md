@@ -4,6 +4,12 @@
 
 A desktop 3D globe for photography location scouting: explore photorealistic terrain, read elevation, and simulate the sun, moon and Milky Way for any date and time to see where light and shadow fall, when the moon rises, and when the Galactic Core clears the skyline in dark skies.
 
+*A 29-second tour, no download or API keys needed. Map data © Google and its data providers, credited on screen.*
+
+https://github.com/user-attachments/assets/1b3ec6e6-b9c6-404b-9c83-880da5392b10
+
+
+
 > **Status:** a personal project, shared as is under the [MIT License](LICENSE). It isn't maintained for others: issues and pull requests won't be answered, and there are no prebuilt releases. Fork it freely. You'll need your own Google Maps Platform key and Cesium ion token (see [API keys](#api-keys)).
 
 > **Fully vibe coded:** all of the code in this project was written by AI. Expect rough edges, and review it yourself before relying on it.
