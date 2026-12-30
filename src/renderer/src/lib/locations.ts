@@ -20,10 +20,11 @@ function replaceBookmark(updated: Bookmark): void {
 export async function saveCurrentView(opts: { name?: string; edit?: boolean } = {}): Promise<Bookmark | null> {
   const engine = getEngine()
   if (!engine) return null
-  const { settings, destination, bookmarks, set, togglePanel, showToast, target } = appState()
+  const { settings, inspect, destination, bookmarks, set, togglePanel, showToast, target } = appState()
+  // Named after the spot it is saved at (Engine.locationSpot): an inspected point comes before the search pin.
   const label =
     opts.name ??
-    destination?.name ??
+    (inspect ? formatLatLon(inspect.latitude, inspect.longitude, settings.coordFormat) : destination?.name) ??
     (target ? `View ${formatLatLon(target.latitude, target.longitude, 'decimal')}` : `View ${bookmarks.length + 1}`)
   const saved = await window.photoearth.bookmarks.create(engine.bookmarkFromView(label, settings.bookmarkIncludeTime))
   // Opens on the new location, or on the list where it now is: never on another location's

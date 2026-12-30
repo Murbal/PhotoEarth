@@ -175,17 +175,23 @@ function SettingsContent() {
     if (key !== normalizeKey(storedKeys[name])) changedKeys[name] = key
   }
   const keysDirty = Object.keys(changedKeys).length > 0
-  // However the dialog closes, keys typed but not saved yet are saved.
+  // However the dialog closes, also by quitting, keys typed but not saved yet are saved.
   const unsavedKeys = useRef<Partial<ApiKeys> | null>(null)
   useEffect(() => {
     unsavedKeys.current = keysDirty ? changedKeys : null
   })
-  useEffect(
-    () => () => {
-      if (unsavedKeys.current) void saveKeys(unsavedKeys.current).then(() => appState().showToast('Keys saved'))
-    },
-    []
-  )
+  useEffect(() => {
+    const save = () => {
+      const keys = unsavedKeys.current
+      unsavedKeys.current = null
+      if (keys) void saveKeys(keys).then(() => appState().showToast('Keys saved'))
+    }
+    window.addEventListener('beforeunload', save)
+    return () => {
+      window.removeEventListener('beforeunload', save)
+      save()
+    }
+  }, [])
   const close = () => set({ settingsOpen: false })
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef)

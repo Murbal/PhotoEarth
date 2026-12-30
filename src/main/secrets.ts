@@ -34,6 +34,8 @@ export class SecretStore {
   /** Keys supplied by the dev environment: used for the session, never written to disk. */
   private readonly fromEnv = new Set<KeyName>()
   private available = false
+  /** The last change still being encrypted and written, if any. */
+  private writing: Promise<void> | null = null
 
   private constructor() {
     this.file = new JsonFile(join(app.getPath('userData'), 'secrets.json'), sanitize, 0)
@@ -95,8 +97,17 @@ export class SecretStore {
       this.cache[name] = typeof value === 'string' && value.trim() ? value.trim() : null
       this.fromEnv.delete(name)
     }
-    await this.persist()
+    const writing = this.persist().finally(() => {
+      if (this.writing === writing) this.writing = null
+    })
+    this.writing = writing
+    await writing
     return this.status()
+  }
+
+  /** A change that isn't on disk yet: quitting waits for it. Null when there is none. */
+  get pending(): Promise<void> | null {
+    return this.writing
   }
 
   private async persist(): Promise<void> {

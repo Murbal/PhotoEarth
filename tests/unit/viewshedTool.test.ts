@@ -8,6 +8,7 @@ const GROUND = 500
 
 describe('ViewshedTool target height', () => {
   let tool: ViewshedTool
+  let scene: { verticalExaggeration: number }
   const spot = Cartesian3.fromDegrees(7.9, 46.5, GROUND)
   const height = () => appState().viewshed.target!.groundEllipsoidal
   const settle = () => vi.waitFor(() => expect(appState().viewshed.status).toBe('ready'))
@@ -16,8 +17,9 @@ describe('ViewshedTool target height', () => {
     vi.spyOn(HeightField.prototype, 'loadLevel').mockImplementation(async (_frame, cx, cy, half) => ({
       cx, cy, half, n: 4, heights: new Float32Array(16).fill(GROUND), minHeight: GROUND, maxHeight: GROUND
     }))
-    const scene = { requestRender: () => undefined, primitives: { add: () => undefined }, preRender: new Event() }
-    const widget = { scene, entities: { add: (e: object) => e, remove: () => true } }
+    const drawn = { requestRender: () => undefined, verticalExaggeration: 1, verticalExaggerationRelativeHeight: 0, primitives: { add: () => undefined }, preRender: new Event() }
+    scene = drawn
+    const widget = { scene: drawn, entities: { add: (e: object) => e, remove: () => true } }
     tool = new ViewshedTool(widget as unknown as CesiumWidget, () => ({}) as TerrainProvider, () => undefined)
   })
 
@@ -42,5 +44,15 @@ describe('ViewshedTool target height', () => {
     tool.setResolution(1024)
     await settle()
     expect(height()).toBe(GROUND)
+  })
+
+  it('checks a point from its real height when the surface is drawn stretched', async () => {
+    await tool.open(spot)
+    await settle()
+    const at = (h: number) => tool.checkPoint(Cartesian3.fromDegrees(7.91, 46.5, h))!
+    const real = at(GROUND + 60)
+    scene.verticalExaggeration = 2
+    expect(at(2 * (GROUND + 60)).pitchToTarget).toBeCloseTo(real.pitchToTarget, 6)
+    expect(at(GROUND + 60).pitchToTarget).not.toBeCloseTo(real.pitchToTarget, 2)
   })
 })
