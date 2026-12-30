@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { AIR_FS } from '@renderer/engine/airShaders'
 import { GLOBE_SHADER } from '@renderer/engine/GlobeMaterial'
 import { LIGHT_POLLUTION_RECEIVER_GLSL } from '@renderer/engine/LightPollution'
 import {
@@ -39,7 +38,6 @@ function declaredNames(source: string): string[] {
 
 describe('GLSL sources', () => {
   const sources = {
-    AIR_FS,
     GLOBE_SHADER,
     COMPUTE_VS,
     COMPUTE_FS,

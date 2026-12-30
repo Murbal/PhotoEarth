@@ -179,7 +179,7 @@ export function createHandlers(ctx: HostContext): Handlers {
       })
     },
     [IPC.weatherForecast]: (req) => {
-      const { points, levels } = (req ?? {}) as Partial<WeatherRequest>
+      const points = ((req ?? {}) as Partial<WeatherRequest>).points
       if (
         !Array.isArray(points) ||
         points.length === 0 ||
@@ -196,8 +196,7 @@ export function createHandlers(ctx: HostContext): Handlers {
           latitude: Math.max(-90, Math.min(90, p.latitude)),
           // Open-Meteo wants −180…180.
           longitude: ((((p.longitude + 180) % 360) + 360) % 360) - 180
-        })),
-        levels: levels === true
+        }))
       })
     },
     // Validated again in shortLinks.ts: only exact short-link hosts are requested.

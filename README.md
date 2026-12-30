@@ -129,25 +129,6 @@ It uses Cesium World Terrain, not the 3D Tiles. Where the terrain is too smooth 
 
 *Light on slopes* (under *Layers → Light*) shades the surface by its angle to the sun and warms the light when the sun is low. *Plain clay* swaps the photo for plain gray, so only the shape of the light is left. It is a preview, not an exposure: the photo already has shadows from the day it was taken, and clay shows the flat facets of the 3D model.
 
-### Fog, low cloud and haze
-
-*Fog and low cloud* and *Haze* (under *Layers → Air*, or in the palette) answer "will the valley fill with fog that morning, which ridges stand out of it, and am I above it?" and "will these ridges separate into layers?". They are drawn over everything in view, lit by the simulated sun, with mountain shadows falling across them and cloud shadows on the ground. The panel says how far above or below the layer you and the inspected point are.
-
-**Forecast** (the default) draws what [Open-Meteo](https://open-meteo.com/) forecasts for the date and time you set, today and the next 15 days, and changes as you move through the day. When there's nothing at that time, *Next fog* or *Next low cloud* goes to the next hour that has some.
-
-- **Where**: around the camera while it's within 4 km of the ground, else around the view center, for the lowest ground within about 8 km: fog gathers in the valley, not on the summit you look at.
-- **Fog** is drawn when the forecast has it, or visibility under 1 km without rain or snow. It reaches as high as the cloud above it, or as deep as the mixed air at the ground (100 to 300 m) where there is none.
-- **Low cloud** (based within 3 km of the ground) gets its base and top from the cloud cover at pressure levels, which are 200 to 1,000 m apart, and from the dew point where it starts near the ground. Its gaps match the forecast cover, but not where they are.
-- **Haze** uses the forecast visibility. There's none while fog is forecast, as that says nothing about the air above.
-
-It's one level layer for the whole view, the lowest one. Mid and high cloud aren't drawn, and thin valley fog can form below the model's resolution, so the panel also says when fog is merely possible.
-
-**By hand** starts from what is drawn and lets you change it: top, base (or *Down to the ground* for fog), cover and thickness, and how far one can see through the haze. *Below the camera* puts you right above the layer.
-
-Compositions keep the fog, cloud and haze they were captured with, whatever later forecasts say, so clear and foggy versions of a frame can be compared.
-
-*Visibility* is at the camera, or at 1,500 m for a camera higher up; above that the air gets clearer. Colors are chosen to look right, not measured, and Google's photos already contain some haze. Names and pins may be covered. Everything here is hidden while light pollution shows, and fades out for a camera above about 25 km.
-
 ### Home Range
 
 `Shift+H` (or *Home Range* in the Tools menu or the palette) answers "where can I get to from home without a car, and still get back?". It colors everything public transport reaches within a time limit (30 minutes to 3 hours) on the date set in the time panel: *Get there* leaves home at a time, *Get back* has you home by a time, and *There and back* shows only places where both work. Travel times include waiting and walking. The stops in range stand on the map with their names and travel times, the busiest first; zoom in for smaller ones (*Stop names* in the options turns them off). The panel lists the saved locations in range, and inspecting a point shows its travel time, the stop to use and the walk from there.
@@ -232,7 +213,7 @@ The *Weather* tab of the time panel (`T`) shows the [Open-Meteo](https://open-me
 - **The rating** is a heuristic: colour needs mid or high cloud overhead to catch the light (scattered to broken is best, overcast is dull), little low cloud overhead, and a clear path for the light. That path is judged from the forecast 150 km toward where the sun sets (or rises), so "high cloud plus a clear western horizon" comes out as *Great*, and the same sky with a bank of low cloud to the west as *Poor*. Rain chance lowers it.
 - **At the selected hour**: high, mid and low cloud, visibility, wind and gusts (with what they mean for drones and long exposures in the tooltip), rain chance and fog risk. Open-Meteo has no fog probability, so fog is estimated: *likely* when the model forecasts fog or visibility under 1 km, *possible* in near-saturated, still air or mist. Valley radiation fog forms below the model's resolution, so treat *possible* on a calm, clear night as worth a look.
 
-Each request sends only coordinates to Open-Meteo: the view center and the two points 150 km toward the sunset and sunrise. It's made from the main process once the view settles, only while the *Weather* or *Milky Way* tab is open, and at most once an hour per place (forecasts are reused within 3 km). Fog, low cloud and haze from the forecast ask in the same way for one point, the lowest ground nearby, while they are switched on. Switch it off with *Turn off* in the *Weather* tab.
+Each request sends only coordinates to Open-Meteo: the view center and the two points 150 km toward the sunset and sunrise. It's made from the main process once the view settles, only while the *Weather* or *Milky Way* tab is open, and at most once an hour per place (forecasts are reused within 3 km). Switch it off with *Turn off* in the *Weather* tab.
 
 ### Milky Way and dark sky
 
@@ -258,7 +239,7 @@ src/
                TilesetManager, TerrainManager, GoogleImagery, CameraController,
                SunController, MoonController, MilkyWayController, GlobeMaterial, ProfileTool, HorizonTool,
                ViewshedTool, AlignmentTool, StandFinder, FaceLightTool, HomeRangeTool, StopLabels, PointInspector, Readouts,
-               MapPins, Air (fog and haze), TerrainShadows, quality presets
+               MapPins, TerrainShadows, quality presets
     components/ React overlay UI (the canvas belongs to Cesium)
     store/     Zustand app state; React writes it, the engine subscribes to it
     lib/       pure, unit-tested logic: time zones, sun, moon, milky way & astro windows, alignment, seasons, coordinates, geoid,

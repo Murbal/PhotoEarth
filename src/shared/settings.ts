@@ -1,7 +1,4 @@
 import type {
-  AirSettings,
-  AirSource,
-  FogDensity,
   CameraView,
   CompositionGuide,
   FrameAspect,
@@ -47,16 +44,6 @@ export const LIGHT_POLLUTION_ORIGINS: readonly string[] = ['https://djlorenz.git
 export const LIGHT_PREVIEW_MODES: readonly LightPreviewMode[] = ['off', 'photo', 'clay']
 export const IMAGERY_TYPES: readonly ImageryType[] = ['roadmap', 'terrain']
 export const SENSOR_IDS: readonly SensorId[] = ['ff', 'apsc', 'apsc-canon', 'm43', '1in', 'mf44', 'phone', 'custom']
-export const FOG_DENSITIES: readonly FogDensity[] = ['thin', 'medium', 'dense']
-export const AIR_SOURCES: readonly AirSource[] = ['forecast', 'manual']
-/** The thinnest layer, meters, and the least cover worth drawing. */
-export const FOG_MIN_DEPTH = 100
-export const FOG_MIN_COVER = 0.1
-/** Meters above sea level: from the Dead Sea's shore to above Everest. */
-export const FOG_TOP_RANGE = { min: -500, max: 9000 } as const
-/** Kilometers. */
-export const HAZE_VISIBILITY_RANGE = { min: 3, max: 150 } as const
-
 export const FRAME_ASPECTS: readonly FrameAspect[] = ['native', '3:2', '4:3', '1:1', '4:5', '5:4', '16:9', '65:24']
 export const COMPOSITION_GUIDES: readonly CompositionGuide[] = ['none', 'thirds', 'phi', 'center', 'diagonals']
 /** Focal length range of the viewfinder, mm. */
@@ -142,7 +129,6 @@ export function defaultSettings(): Settings {
     shadows: true,
     detailShadows: true,
     lightPreview: 'off',
-    air: defaultAir(),
     showSunIndicator: false,
     showMoonIndicator: false,
     showMilkyWayIndicator: false,
@@ -157,10 +143,6 @@ export function defaultSettings(): Settings {
     showLocationMarkers: true,
     onboardingComplete: false
   }
-}
-
-export function defaultAir(): AirSettings {
-  return { source: 'forecast', fog: false, fogBase: null, fogTop: 800, fogCover: 1, fogDensity: 'medium', haze: false, visibility: 30 }
 }
 
 type Json = unknown
@@ -209,22 +191,6 @@ export function sanitizeCameraView(v: Json): CameraView | null {
     heading: heading as number,
     pitch: clamp(pitch as number, -90, 90),
     roll: roll as number
-  }
-}
-
-export function sanitizeAir(raw: Json): AirSettings {
-  const d = defaultAir()
-  const r = isObject(raw) ? raw : {}
-  const fogTop = num(r.fogTop, d.fogTop, FOG_TOP_RANGE.min, FOG_TOP_RANGE.max)
-  return {
-    source: oneOf(r.source, AIR_SOURCES, d.source),
-    fog: bool(r.fog, d.fog),
-    fogBase: typeof r.fogBase === 'number' && Number.isFinite(r.fogBase) ? Math.min(Math.max(r.fogBase, FOG_TOP_RANGE.min - FOG_MIN_DEPTH), fogTop - FOG_MIN_DEPTH) : null,
-    fogTop,
-    fogCover: num(r.fogCover, d.fogCover, FOG_MIN_COVER, 1),
-    fogDensity: oneOf(r.fogDensity, FOG_DENSITIES, d.fogDensity),
-    haze: bool(r.haze, d.haze),
-    visibility: num(r.visibility, d.visibility, HAZE_VISIBILITY_RANGE.min, HAZE_VISIBILITY_RANGE.max)
   }
 }
 
@@ -322,7 +288,6 @@ export function sanitizeSettings(raw: Json): Settings {
     shadows: bool(r.shadows, d.shadows),
     detailShadows: bool(r.detailShadows, d.detailShadows),
     lightPreview: oneOf(r.lightPreview, LIGHT_PREVIEW_MODES, d.lightPreview),
-    air: sanitizeAir(r.air),
     showSunIndicator: bool(r.showSunIndicator, d.showSunIndicator),
     showMoonIndicator: bool(r.showMoonIndicator, d.showMoonIndicator),
     showMilkyWayIndicator: bool(r.showMilkyWayIndicator, d.showMilkyWayIndicator),
