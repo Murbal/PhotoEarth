@@ -254,6 +254,14 @@ export function nightSkyVisibility(sunAltitudeDeg: number, flatLighting: boolean
   }
 }
 
+/**
+ * Whether the Milky Way map should be loaded: from sunset on, 3° before the Milky Way starts to
+ * fade in, so it is there in time also when the time is playing.
+ */
+export function milkyWayNeeded(sunAltitudeDeg: number, flatLighting: boolean): boolean {
+  return !flatLighting && sunAltitudeDeg < 0
+}
+
 // ───────────────────────────── Curated Sky Targets ─────────────────────────────
 
 export type SkyTargetCategory = 'milky-way' | 'constellation' | 'dso' | 'pole' | 'planet'

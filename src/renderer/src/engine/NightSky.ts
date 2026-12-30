@@ -4,7 +4,6 @@ import {
   BufferUsage,
   Cartesian3,
   ComponentDatatype,
-  ContextLimits,
   Credit,
   DrawCommand,
   Matrix3,
@@ -25,13 +24,13 @@ import {
   type Scene
 } from 'cesium'
 import type { NightSkySettings } from '@shared/types'
-import milkyWayUrl from '../assets/milkyway-gal-8k.jpg'
 import { moonEarthFixed } from '../lib/moon'
 import {
   bvToRgb,
   directionToEcefPoint,
   eqjToFixedMatrix,
   fixedToGalacticMatrix,
+  milkyWayNeeded,
   nakedEyePlanets,
   nightSkyVisibility,
   raDecToEqj,
@@ -44,6 +43,7 @@ import {
   getConstellationSegments,
   getStarCatalog
 } from '../lib/starCatalog'
+import { MilkyWayTexture } from './MilkyWayTexture'
 import {
   LABELS_FS,
   LABELS_VS,
@@ -144,9 +144,7 @@ export class NightSky {
   private darkGuidesAlpha = 0
 
   // Background skybox resources (Milky Way + Stars + Planets)
-  private mwImage: HTMLImageElement | null = null
-  private mwImageReady = false
-  private mwTexture: Texture | null = null
+  private readonly mwMap: MilkyWayTexture
   private mwCommand: DrawCommand | null = null
   private starsCommand: DrawCommand | null = null
   private planetsBuffer: Buffer | null = null
@@ -182,6 +180,7 @@ export class NightSky {
 
   constructor(scene: Scene) {
     this.scene = scene
+    this.mwMap = new MilkyWayTexture(() => scene.requestRender())
 
     this.skyBoxComposite = {
       derivedCommands: {},
@@ -206,8 +205,6 @@ export class NightSky {
     const previous = scene.skyBox
     ;(scene as unknown as { skyBox: unknown }).skyBox = this.skyBoxAdapter
     if (previous && !previous.isDestroyed()) previous.destroy()
-
-    this.loadMilkyWayImage()
   }
 
   configure(settings: NightSkySettings): void {
@@ -247,12 +244,7 @@ export class NightSky {
     this.destroyed = true
     this.overlayComposite.shaderProgram = undefined
     this.skyBoxComposite.shaderProgram = undefined
-    if (this.mwImage) {
-      this.mwImage.onload = null
-      this.mwImage.onerror = null
-      this.mwImage = null
-    }
-    this.mwTexture?.destroy()
+    this.mwMap.destroy()
     this.labelAtlas?.destroy()
     this.destroyCommand(this.mwCommand, false)
     this.destroyCommand(this.starsCommand, true)
@@ -261,7 +253,6 @@ export class NightSky {
     this.destroyCommand(this.coreGuideCommand, true)
     this.destroyCommand(this.moonGuideCommand, true)
     this.destroyCommand(this.labelsCommand, true)
-    this.mwTexture = null
     this.labelAtlas = null
     this.mwCommand = null
     this.starsCommand = null
@@ -298,21 +289,6 @@ export class NightSky {
     this.guidesAlpha = vis.guides
   }
 
-  private loadMilkyWayImage(): void {
-    const img = new Image()
-    img.decoding = 'async'
-    img.onload = () => {
-      if (this.destroyed) return
-      this.mwImageReady = true
-      this.scene.requestRender()
-    }
-    img.onerror = () => {
-      this.mwImageReady = false
-    }
-    img.src = milkyWayUrl
-    this.mwImage = img
-  }
-
   private updatePlanets(utcMs: number): void {
     const planets = nakedEyePlanets(utcMs)
     for (let i = 0; i < planets.length && i < PLANET_COUNT; i++) {
@@ -343,12 +319,7 @@ export class NightSky {
     const context = frameState.context
     if (!this.initialized) this.initResources(context)
 
-    if (this.mwImageReady && !this.mwTexture && this.mwImage) {
-      this.uploadMilkyWayTexture(context, this.mwImage)
-      this.mwImage.onload = null
-      this.mwImage.onerror = null
-      this.mwImage = null
-    }
+    if (this.settings.enabled && milkyWayNeeded(this.sunAltitude, this.flatLighting)) this.mwMap.update(context)
 
     if (this.planetsDirty && this.planetsBuffer) {
       this.planetsBuffer.copyFromArrayView(this.planetsData)
@@ -371,37 +342,6 @@ export class NightSky {
     }
 
     return this.skyBoxComposite
-  }
-
-  private uploadMilkyWayTexture(context: CesiumContext, img: HTMLImageElement): void {
-    const maxDim = ContextLimits.maximumTextureSize || 4096
-    let source: HTMLImageElement | HTMLCanvasElement = img
-    if (img.naturalWidth > maxDim || img.naturalHeight > maxDim) {
-      const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight)
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(256, Math.round(img.naturalWidth * scale))
-      canvas.height = Math.max(128, Math.round(img.naturalHeight * scale))
-      const ctx = canvas.getContext('2d')
-      if (ctx) {
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-        source = canvas
-      }
-    }
-    const maxAnisotropy = Math.max(1, Math.min(ContextLimits.maximumTextureFilterAnisotropy || 1, 8))
-    const tex = new Texture({
-      context,
-      source,
-      flipY: true,
-      sampler: new Sampler({
-        wrapS: TextureWrap.REPEAT,
-        wrapT: TextureWrap.CLAMP_TO_EDGE,
-        minificationFilter: TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,
-        magnificationFilter: TextureMagnificationFilter.LINEAR,
-        maximumAnisotropy: maxAnisotropy
-      })
-    })
-    tex.generateMipmap()
-    this.mwTexture = tex
   }
 
   // ───────────────────────────── GPU resource setup ─────────────────────────────
@@ -438,12 +378,12 @@ export class NightSky {
       renderState: noDepthOpaque,
       shaderProgram: mwShader,
       uniformMap: {
-        u_milkyWay: () => this.mwTexture ?? context.defaultTexture,
+        u_milkyWay: () => this.mwMap.texture ?? context.defaultTexture,
         u_fixedToGal: () => this.fixedToGal,
         u_cameraUp: () => this.cameraUp,
         u_alpha: () => this.mwAlpha,
         u_brightness: () => this.settings.brightness,
-        u_hasTexture: () => (this.mwTexture ? 1.0 : 0.0)
+        u_hasTexture: () => (this.mwMap.texture ? 1.0 : 0.0)
       },
       owner: this
     })
