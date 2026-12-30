@@ -53,6 +53,17 @@ async function boot(): Promise<void> {
     onboardingOpen: !settings.onboardingComplete,
     booted: true
   })
+  if (info.bookmarksUnreadable) {
+    appState().postBanner({
+      id: 'bookmarks-unreadable',
+      level: 'warning',
+      title: 'Saved locations couldn’t be read',
+      message:
+        info.bookmarksUnreadable === 'set-aside'
+          ? 'The file was set aside as bookmarks.json.corrupt-… in the app’s data folder, and a new list was started. Your photos were kept.'
+          : 'bookmarks.json couldn’t be set aside either, so it was left untouched and your photos were kept. New locations are saved only once the file can be moved.'
+    })
+  }
 }
 
 function usePersistence(): void {
@@ -66,6 +77,8 @@ function usePersistence(): void {
       }
     )
     const flush = () => {
+      // Text fields save when they lose focus, which closing the window doesn't cause.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       const engine = getEngine()
       const settings = structuredClone(appState().settings)
       if (engine) settings.lastCamera = engine.currentView()

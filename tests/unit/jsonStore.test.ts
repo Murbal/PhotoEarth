@@ -1,8 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { HostFs } from '../../src/host/fs'
+import { JsonFile as HostJsonFile } from '../../src/host/jsonStore'
 import { JsonFile } from '../../src/main/jsonStore'
+import { nodeFs } from '../../src/main/nodeFs'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -43,5 +46,44 @@ describe('JsonFile', () => {
     rmSync(join(dir, 'blocked'))
     vi.advanceTimersByTime(2000)
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ n: 5 })
+  })
+
+  it('writes on flush only when something changed', () => {
+    const path = join(tempDir(), 'store.json')
+    const store = new JsonFile(path, asObject)
+    store.flush()
+    expect(existsSync(path)).toBe(false)
+    store.set({ n: 1 })
+    store.flush()
+    writeFileSync(path, '{"n":2}')
+    store.flush()
+    expect(readFileSync(path, 'utf8')).toBe('{"n":2}')
+  })
+
+  it('never overwrites an unreadable file that cannot be renamed', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const dir = tempDir()
+    const path = join(dir, 'store.json')
+    writeFileSync(path, '{ nope')
+    let locked = true
+    const fs: HostFs = {
+      ...nodeFs,
+      rename: (from, to) => {
+        if (locked) throw new Error('EBUSY')
+        nodeFs.rename(from, to)
+      }
+    }
+    const store = new HostJsonFile(fs, path, asObject)
+    expect([store.recovered, store.stuck]).toEqual([true, true])
+    store.set({ n: 3 })
+    expect(() => store.flush()).toThrow('EBUSY')
+    expect(readFileSync(path, 'utf8')).toBe('{ nope')
+    // Once it can be moved, the change that was waiting is saved.
+    locked = false
+    store.flush()
+    expect(store.stuck).toBe(false)
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ n: 3 })
+    const aside = readdirSync(dir).find((f) => f.startsWith('store.json.corrupt-'))!
+    expect(readFileSync(join(dir, aside), 'utf8')).toBe('{ nope')
   })
 })

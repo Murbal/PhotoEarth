@@ -578,6 +578,8 @@ export interface AppInfo {
   googleReferer: string
   /** Dev-only toggle (PHOTOEARTH_NO_3D_TILES=1): skip loading Photorealistic 3D Tiles. */
   disable3dTiles?: boolean
+  /** bookmarks.json couldn't be read on this start: renamed aside, or left in place because that failed too. */
+  bookmarksUnreadable?: 'set-aside' | 'in-place' | null
 }
 
 /** Commands sent from the main-process menu to the renderer. */

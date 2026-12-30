@@ -177,6 +177,7 @@ export class PlaceLabels {
     this.collection.show = this.active
     this.dirty = true
     if (this.active) this.plan()
+    else this.stopQueries()
     this.scene.requestRender()
   }
 
@@ -228,21 +229,30 @@ export class PlaceLabels {
 
   // ───────────────────────────── queries ─────────────────────────────
 
+  private stopQueries(): void {
+    this.queue = []
+    if (this.limitTimer !== null) window.clearTimeout(this.limitTimer)
+    this.limitTimer = null
+  }
+
+  /** Queues what the current view needs; cells of views already left are dropped. */
   private plan(): void {
+    this.queue = []
     const { target, camera } = appState()
     if (!this.active || !target || !camera) return
     // Distance to the view's center, from the height above ground and the pitch.
     const agl = Math.max(50, camera.heightAgl ?? camera.heightMsl)
     const down = Math.sin((Math.min(-10, camera.pitch) * -Math.PI) / 180)
     const distance = agl / down
-    // Most urgent first: the view center's cells go to the front of the queue.
-    const cells = cellsForView(target, distance, NEARBY_KINDS).filter((c) => !this.requested.has(c.key))
-    this.queue = [...cells, ...this.queue.filter((q) => !cells.some((c) => c.key === q.key))].slice(0, 24)
+    // Most urgent first: the view center's cells lead.
+    this.queue = cellsForView(target, distance, NEARBY_KINDS)
+      .filter((c) => !this.requested.has(c.key))
+      .slice(0, 24)
     this.pump()
   }
 
   private pump(): void {
-    while (this.inflight < MAX_CONCURRENT && this.queue.length && !this.blocked) {
+    while (this.active && this.inflight < MAX_CONCURRENT && this.queue.length && !this.blocked) {
       // A region city query is one Text Search request per CITY_QUERIES entry.
       const cost = this.queue[0].rect ? CITY_QUERIES.length : 1
       const wait = this.limiter.wait(cost, performance.now())

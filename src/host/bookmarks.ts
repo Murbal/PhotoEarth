@@ -10,7 +10,7 @@ import {
   type BookmarksFile
 } from '@shared/locations'
 import { applyShotPatch, MAX_SHOTS, sanitizeSavedShot } from '@shared/shots'
-import type { Bookmark, PhotoResult, SavedProfile, SavedShot, ShotResult } from '@shared/types'
+import type { AppInfo, Bookmark, PhotoResult, SavedProfile, SavedShot, ShotResult } from '@shared/types'
 import { joinPath, type HostFs } from './fs'
 import { JsonFile } from './jsonStore'
 import { PhotoError, PhotoStore, type PhotoInput } from './photos'
@@ -44,8 +44,10 @@ export class BookmarkStore {
     if (version !== null && version !== BOOKMARKS_FILE_VERSION) this.file.set(this.file.get())
     this.photos = new PhotoStore(fs, joinPath(dir, 'photos'))
     // Orphans are only safe to delete when every location was read. An unreadable file (kept as
-    // bookmarks.json.corrupt-*) or one from a newer version may still refer to the photos.
-    if (this.file.recovered || (version !== null && version > BOOKMARKS_FILE_VERSION)) {
+    // bookmarks.json.corrupt-*, on this start or an earlier one) or one from a newer version may
+    // still refer to the photos.
+    const setAside = fs.list(dir).some((name) => name.startsWith('bookmarks.json.corrupt-'))
+    if (this.file.recovered || setAside || (version !== null && version > BOOKMARKS_FILE_VERSION)) {
       console.error('[photoearth] Keeping all stored photos: bookmarks.json was not fully read.')
     } else {
       try {
@@ -54,6 +56,12 @@ export class BookmarkStore {
         console.error('[photoearth] Could not clean up the photo directory:', err)
       }
     }
+  }
+
+  /** What became of a bookmarks.json that couldn't be read on this start (null: it was fine). */
+  get unreadable(): AppInfo['bookmarksUnreadable'] {
+    if (!this.file.recovered) return null
+    return this.file.stuck ? 'in-place' : 'set-aside'
   }
 
   list(): Bookmark[] {

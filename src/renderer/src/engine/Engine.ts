@@ -143,7 +143,6 @@ export class Engine {
   private pendingMove: Cartesian2 | null = null
   private terrainOnGlobe: unknown = null
   private keys: ApiKeys = { googleApiKey: null, cesiumIonToken: null }
-  private tilesTokenLoaded: string | null = null
   /** Changes when another link is opened or the user takes over, which ends placing the last one. */
   private viewLinkToken = 0
   private failed = { tiles: false, terrain: false, imagery: false, labels: false }
@@ -380,7 +379,11 @@ export class Engine {
     if (Object.values(this.failed).some(Boolean)) void this.retryProviders()
   }
 
-  async setKeys(keys: ApiKeys): Promise<void> {
+  /**
+   * Loads the providers whose key changed and, with `retry`, those that failed. Nothing else loads
+   * them: every load of the 3D Tiles costs a Cesium ion session.
+   */
+  async setKeys(keys: ApiKeys, retry = false): Promise<void> {
     const changed = {
       google: keys.googleApiKey !== this.keys.googleApiKey,
       ion: keys.cesiumIonToken !== this.keys.cesiumIonToken
@@ -397,28 +400,27 @@ export class Engine {
       })
     }
     const jobs: Array<Promise<void>> = []
-    if (changed.ion || this.failed.tiles) {
+    if (changed.ion || (retry && this.failed.tiles)) {
+      this.failed.tiles = false
       if (keys.cesiumIonToken || disable3dTiles) dismissBanner('tiles')
       if (changed.ion) {
-        this.tilesTokenLoaded = null
-        if (!keys.cesiumIonToken) {
-          this.tiles.unload()
-          set({ tilesetReady: false })
-        }
+        this.tiles.unload()
+        set({ tilesetReady: false })
       }
-      jobs.push(this.ensure3dTiles())
+      // The dev toggle PHOTOEARTH_NO_3D_TILES=1 never loads them.
+      if (!disable3dTiles) jobs.push(this.tiles.load(keys.cesiumIonToken).then(() => this.applyMode()))
     }
-    if (changed.google || this.failed.imagery) {
+    if (changed.google || (retry && this.failed.imagery)) {
       this.failed.imagery = false
       dismissBanner('imagery')
       jobs.push(this.imagery.configure(keys.googleApiKey, appState().settings.imagery).then(() => this.applyMode()))
     }
-    if (changed.google || this.failed.labels) {
+    if (changed.google || (retry && this.failed.labels)) {
       dismissBanner('labels')
       this.labels.configure(keys.googleApiKey, labelsOn(appState().settings), this.failed.labels)
       this.failed.labels = false
     }
-    if (changed.ion || this.failed.terrain) {
+    if (changed.ion || (retry && this.failed.terrain)) {
       this.failed.terrain = false
       dismissBanner('terrain')
       set({ terrainReady: false })
@@ -427,35 +429,20 @@ export class Engine {
     await Promise.all(jobs)
   }
 
-  /**
-   * Loads Google Photorealistic 3D Tiles via Cesium ion, unless the dev toggle
-   * `PHOTOEARTH_NO_3D_TILES=1` is active.
-   */
-  private async ensure3dTiles(): Promise<void> {
-    const { disable3dTiles, set } = appState()
-    if (disable3dTiles) return
-    const token = this.keys.cesiumIonToken
-    if (!token) return
-    if (this.tilesTokenLoaded === token && !this.failed.tiles) return
-    this.tilesTokenLoaded = token
-    this.failed.tiles = false
-    set({ tilesetReady: false })
-    await this.tiles.load(token)
-    this.applyMode()
-  }
-
+  /** Loads the providers that failed again; the working ones are left alone. */
   retryProviders(): Promise<void> {
-    this.failed = { tiles: true, terrain: true, imagery: true, labels: true }
-    return this.setKeys(this.keys)
+    return this.setKeys(this.keys, true)
   }
 
   private reportFailure(key: ProviderKey, title: string, check: ApiCheck): void {
     this.failed[key] = true
-    if (key === 'tiles') appState().set({ tilesetReady: false })
+    // Tiles that fail later on, or a failed retry, leave the loaded scene in place.
+    const sceneKept = key === 'tiles' && this.tiles.tileset !== null
+    if (key === 'tiles') appState().set({ tilesetReady: sceneKept })
     appState().postBanner({
       id: key,
       level: check.status === 'offline' || check.status === 'quota' ? 'warning' : 'error',
-      title,
+      title: sceneKept ? 'Some 3D Tiles couldn’t load' : title,
       message: check.message,
       actions: [
         { label: 'Retry', command: 'retry-providers' },
@@ -605,7 +592,6 @@ export class Engine {
   private applyMode(): void {
     if (this.destroyed) return
     const { tilesetReady, settings } = appState()
-    void this.ensure3dTiles()
     const globe = this.scene.globe
     this.tiles.setVisible(true)
     // The globe is hidden under the 3D Tiles so it never z-fights with the mesh; it only

@@ -133,6 +133,19 @@ export interface TilesetEvents {
   onProgress: (pending: number) => void
 }
 
+/** This many failed tiles within the window are an outage; fewer are normal on flaky networks. */
+const OUTAGE_FAILURES = 8
+const OUTAGE_WINDOW_MS = 30_000
+
+/** What to tell the user when tiles stop loading while the scene is up. */
+function classifyTileFailure(status: number): ApiCheck {
+  if (status === 429) return { status: 'quota', message: 'The 3D Tiles server is limiting requests. Wait a while, then retry.' }
+  if (status) return { status: 'forbidden', message: 'The 3D Tiles server refused a request; the session may have expired. Retry starts a new one.' }
+  return navigator.onLine
+    ? { status: 'error', message: 'Several tiles failed to load. Check your connection, then retry.' }
+    : { status: 'offline', message: 'You appear to be offline. What has already loaded stays on screen.' }
+}
+
 /** Cesium ion asset ID for Google Photorealistic 3D Tiles. */
 const GOOGLE_3D_TILES_ION_ASSET = 2275207
 
@@ -146,7 +159,9 @@ const MOVING_SSE_FACTOR = 1.5
 export class TilesetManager {
   tileset: Cesium3DTileset | null = null
   private generation = 0
-  private failures = 0
+  /** When recent tiles failed, and which problems were already reported since the last load. */
+  private failedAt: number[] = []
+  private readonly reported = new Set<ApiCheck['status']>()
   private visible = true
   private sse = 16
   private moving = false
@@ -165,11 +180,10 @@ export class TilesetManager {
     this.gate = new ContentGate(scene)
   }
 
+  /** Starts a new Cesium ion session. The tileset already on screen stays until the new one is ready. */
   async load(token: string | null): Promise<void> {
+    if (!token) return this.unload()
     const generation = ++this.generation
-    this.unload()
-    if (!token) return
-    this.failures = 0
     try {
       const resource = await IonResource.fromAssetId(GOOGLE_3D_TILES_ION_ASSET, { accessToken: token })
       if (generation !== this.generation) return
@@ -199,7 +213,12 @@ export class TilesetManager {
       tileset.loadProgress.addEventListener((pending: number, processing: number) => {
         this.events.onProgress(pending + processing)
       })
-      tileset.tileFailed.addEventListener((err: { message?: string }) => this.onTileFailed(err))
+      tileset.tileFailed.addEventListener((err: { message?: string }) => {
+        if (generation === this.generation) this.onTileFailed(err.message ?? '')
+      })
+      this.removeTileset()
+      this.failedAt = []
+      this.reported.clear()
       this.scene.primitives.add(tileset)
       this.tileset = tileset
       this.events.onReady()
@@ -209,17 +228,26 @@ export class TilesetManager {
     }
   }
 
-  private onTileFailed(err: { message?: string }): void {
-    this.failures++
-    const message = err.message ?? ''
-    // Individual tile failures are normal on flaky networks; report persistent ones.
-    if (this.failures === 8 || /401|403|429/.test(message)) {
-      const status = /429/.test(message) ? 429 : /401/.test(message) ? 401 : /403/.test(message) ? 403 : 0
-      this.events.onError(classifyIonError(status || undefined, message, navigator.onLine))
-    }
+  /** Reports an outage once per problem; the scene stays, with holes where tiles are missing. */
+  private onTileFailed(message: string): void {
+    const now = performance.now()
+    this.failedAt = this.failedAt.filter((t) => now - t < OUTAGE_WINDOW_MS)
+    this.failedAt.push(now)
+    const status = Number(/\b(?:401|403|429)\b/.exec(message)?.[0] ?? 0)
+    if (!status && this.failedAt.length < OUTAGE_FAILURES) return
+    const check = classifyTileFailure(status)
+    if (this.reported.has(check.status)) return
+    this.reported.add(check.status)
+    this.events.onError(check)
   }
 
+  /** Removes the tileset and drops a load still under way. */
   unload(): void {
+    this.generation++
+    this.removeTileset()
+  }
+
+  private removeTileset(): void {
     if (this.tileset) {
       this.scene.primitives.remove(this.tileset)
       this.tileset = null
