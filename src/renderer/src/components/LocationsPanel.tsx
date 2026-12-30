@@ -188,7 +188,7 @@ function LocationRow({ location: b }: { location: Bookmark }) {
       title="Fly there and restore its time"
       onClick={() => flyToBookmark(b)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault()
           flyToBookmark(b)
         }
@@ -521,7 +521,7 @@ function LocationShotRow({ shot, onOpenCompositions }: { shot: SavedShot; onOpen
       title="Reconstruct this exact view in the viewfinder"
       onClick={() => restoreShot(shot)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault()
           restoreShot(shot)
         }
@@ -560,7 +560,19 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
     setEditing(false)
   }
   return (
-    <div className="bookmark profile-row" role="button" tabIndex={0} title="Reopen this profile" onClick={() => !editing && !confirmDelete && openProfile(p)} onKeyDown={(e) => !editing && !confirmDelete && e.key === 'Enter' && openProfile(p)}>
+    <div
+      className="bookmark profile-row"
+      role="button"
+      tabIndex={0}
+      title="Reopen this profile"
+      onClick={() => !editing && !confirmDelete && openProfile(p)}
+      onKeyDown={(e) => {
+        if (!editing && !confirmDelete && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          openProfile(p)
+        }
+      }}
+    >
       <Icon name="profile" size={15} style={{ flex: 'none', opacity: 0.7 }} />
       {editing ? (
         <input

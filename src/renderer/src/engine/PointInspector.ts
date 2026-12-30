@@ -20,6 +20,11 @@ export class PointInspector {
     return this.position
   }
 
+  /** Leaves the marker out of a captured picture. */
+  setVisible(visible: boolean): void {
+    if (this.marker) this.marker.show = visible
+  }
+
   async inspect(position: Cartesian3): Promise<void> {
     const id = ++this.request
     this.position = position

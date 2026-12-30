@@ -24,6 +24,11 @@ export class SearchMarker {
     return this.entity?.position?.getValue(JulianDate.now()) ?? null
   }
 
+  /** Leaves the pin out of a captured picture. */
+  setVisible(visible: boolean): void {
+    if (this.entity) this.entity.show = visible
+  }
+
   /** Shows the pin at an approximate ground height; `refine` moves it onto the detailed surface. */
   show(destination: Destination, groundHeight: number): number {
     const id = ++this.request

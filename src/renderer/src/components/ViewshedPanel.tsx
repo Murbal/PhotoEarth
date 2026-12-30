@@ -11,6 +11,7 @@ import {
 } from '../lib/viewshed'
 import { useAppStore, appState } from '../store/appStore'
 import { Icon } from './Icon'
+import { NumberField } from './NumberField'
 import { useSheet } from '../hooks/useSheets'
 
 function formatRadiusLabel(meters: number, units: Units): string {
@@ -30,39 +31,17 @@ function OffsetField({
   label: string
   onCommit: (meters: number) => void
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
   const factor = units === 'imperial' ? FEET_PER_METER : 1
-  const display = Math.round(meters * factor * 10) / 10
-  const maxDisplay = Math.round(VIEWSHED_OFFSET_RANGE.max * factor)
-  const commit = (text: string) => {
-    const v = Number(text.replace(',', '.'))
-    if (text.trim() === '' || !Number.isFinite(v)) return
-    const m = v / factor
-    if (m >= VIEWSHED_OFFSET_RANGE.min && m <= VIEWSHED_OFFSET_RANGE.max) onCommit(Math.round(m * 10) / 10)
-  }
   return (
-    <input
+    <NumberField
       className="input vs-num"
-      type="number"
-      inputMode="decimal"
-      min={0}
-      max={maxDisplay}
+      label={label}
+      value={meters * factor}
+      min={VIEWSHED_OFFSET_RANGE.min}
+      max={Math.floor(VIEWSHED_OFFSET_RANGE.max * factor)}
       step={units === 'imperial' ? 1 : 0.5}
-      aria-label={label}
-      value={draft ?? String(display)}
-      onFocus={(e) => setDraft(e.target.value)}
-      onChange={(e) => {
-        setDraft(e.target.value)
-        commit(e.target.value)
-      }}
-      onBlur={() => setDraft(null)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-        if (e.key === 'Escape') {
-          setDraft(null)
-          ;(e.target as HTMLInputElement).blur()
-        }
-      }}
+      commitOn="blur"
+      onCommit={(v) => onCommit(Math.round((v / factor) * 10) / 10)}
     />
   )
 }

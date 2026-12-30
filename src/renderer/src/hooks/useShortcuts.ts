@@ -2,14 +2,9 @@ import { useEffect } from 'react'
 import { closeSheet, runCommand } from '../commands'
 import { getEngine } from '../engine/instance'
 import { isSheetOpen } from './useSheets'
+import { isTypingTarget, usesSpace } from '../lib/focusKeys'
 import { hasPrimaryModifier } from '../lib/platform'
 import { appState, type AppState } from '../store/appStore'
-
-export function isTypingTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null
-  if (!el) return false
-  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
-}
 
 export const CLOSED_MODALS: Partial<AppState> = {
   paletteOpen: false,
@@ -157,7 +152,7 @@ export function useShortcuts(): void {
         else runCommand(longer ? 'focal-longer' : 'focal-shorter')
         return
       }
-      if (e.key === ' ' && s.panels.time) {
+      if (e.key === ' ' && s.panels.time && !usesSpace(e.target)) {
         e.preventDefault()
         runCommand('play-pause')
         return

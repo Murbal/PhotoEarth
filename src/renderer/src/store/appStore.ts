@@ -530,7 +530,6 @@ export interface AppState {
   resetHorizon: () => void
   patchAlignment: (patch: Partial<AlignmentState>) => void
   patchAlignmentFilters: (patch: Partial<AlignmentFilters>) => void
-  resetAlignment: () => void
   patchStand: (patch: Partial<StandState>) => void
   patchViewshed: (patch: Partial<ViewshedState>) => void
   resetViewshed: () => void
@@ -644,14 +643,6 @@ export const useAppStore = create<AppState>()(
     patchAlignment: (patch) => set((s) => ({ alignment: { ...s.alignment, ...patch } })),
     patchAlignmentFilters: (patch) =>
       set((s) => ({ alignment: { ...s.alignment, filters: { ...s.alignment.filters, ...patch } } })),
-    resetAlignment: () =>
-      set((s) => ({
-        alignment: {
-          ...emptyAlignment(s.sim.date),
-          filters: { ...s.alignment.filters },
-          eyeHeight: s.alignment.eyeHeight
-        }
-      })),
     patchStand: (patch) => set((s) => ({ alignment: { ...s.alignment, stand: { ...s.alignment.stand, ...patch } } })),
     patchViewshed: (patch) => set((s) => ({ viewshed: { ...s.viewshed, ...patch } })),
     resetViewshed: () => set({ viewshed: emptyViewshed, inspectViewshed: null }),

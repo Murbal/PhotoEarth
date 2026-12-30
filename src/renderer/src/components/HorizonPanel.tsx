@@ -439,6 +439,7 @@ function HorizonPanelBody() {
             role="img"
             aria-label="Skyline altitude by compass direction, with the sun, moon and Milky Way paths"
             tabIndex={0}
+            data-arrow-keys=""
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId)
               drag.current = { x: e.clientX, center: view.center, moved: false }

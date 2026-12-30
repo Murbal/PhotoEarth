@@ -23,7 +23,7 @@ import {
 import { toMsl } from '../lib/geoid'
 import { densifyPath, type GeoPoint } from '../lib/profile'
 import { addDays } from '../lib/time'
-import { appState, type AlignmentPickMode } from '../store/appStore'
+import { appState, type AlignmentPickMode, type AlignmentState } from '../store/appStore'
 import { toDeg } from './util'
 
 export interface AlignmentDeps {
@@ -39,6 +39,12 @@ const CLEAR_COLOR = Color.fromCssColorString('#4cd18a')
 const BLOCKED_COLOR = Color.fromCssColorString('#ff6b6b')
 const TRACK_COLOR = Color.fromCssColorString('#4fd1ff').withAlpha(0.35)
 const LABEL_FONT = '600 11px "Segoe UI", system-ui, sans-serif'
+
+/** The pin to ask for on opening: none when a direction or "Where to stand" takes its place. */
+export function missingPin({ camera, subject, manualDirection, stand }: AlignmentState): AlignmentPickMode {
+  if (!camera) return subject && stand.on ? null : 'camera'
+  return subject || manualDirection ? null : 'subject'
+}
 
 /**
  * Two-pin Camera → Subject shot alignment tool on the 3D globe.
@@ -89,7 +95,7 @@ export class AlignmentTool {
       const days = s.alignment.filters.rangePreset === '30d' ? 30 : s.alignment.filters.rangePreset === '90d' ? 90 : s.alignment.filters.rangePreset === '2y' ? 730 : 365
       s.patchAlignmentFilters({ startDate: start, endDate: addDays(start, days) })
     }
-    const nextPick = pick !== undefined ? pick : !s.alignment.camera ? 'camera' : !s.alignment.subject ? 'subject' : null
+    const nextPick = pick !== undefined ? pick : missingPin(s.alignment)
     if (nextPick !== null) this.deps.onPickStart?.()
     s.patchAlignment({ open: true, pickMode: nextPick })
     // In front, if it was already open behind another side panel.
@@ -97,17 +103,10 @@ export class AlignmentTool {
     this.syncEntities()
   }
 
+  /** Hides the panel and its drawings. The pins, filters and selection stay for reopening (`clearPins` drops them). */
   close(): void {
-    this.losRequest++
-    this.invalidatePins()
-    this.removeEntities()
-    this.cameraGround = null
-    this.cameraEye = null
-    this.subjectPos = null
-    this.obstructionPos = null
-    this.cachedSamples = []
-    appState().resetAlignment()
-    this.widget.scene.requestRender()
+    appState().patchAlignment({ open: false, pickMode: null })
+    this.syncEntities()
   }
 
   clearPins(): void {
@@ -118,7 +117,8 @@ export class AlignmentTool {
     this.subjectPos = null
     this.obstructionPos = null
     this.cachedSamples = []
-    this.deps.onPickStart?.()
+    const { open } = appState().alignment
+    if (open) this.deps.onPickStart?.()
     appState().patchAlignment({
       camera: null,
       subject: null,
@@ -128,7 +128,7 @@ export class AlignmentTool {
       losLoading: false,
       losSource: null,
       selectedMatchId: null,
-      pickMode: 'camera'
+      pickMode: open ? 'camera' : null
     })
     this.syncEntities()
   }
