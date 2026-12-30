@@ -5,6 +5,7 @@ import {
   eqjToFixedMatrix,
   eqjToHorizon,
   fixedToGalacticMatrix,
+  milkyWayNeeded,
   mulMat3,
   mulMat3Vec,
   nakedEyePlanets,
@@ -252,5 +253,15 @@ describe('planets, star colors, visibility & sky targets', () => {
 
     const missing = sanitizeSettings({})
     expect(missing.nightSky).toEqual(defaults)
+  })
+})
+
+describe('milkyWayNeeded', () => {
+  it('is false by day and with flat lighting, and true before the Milky Way can be seen', () => {
+    expect(milkyWayNeeded(45, false)).toBe(false)
+    expect(milkyWayNeeded(-30, true)).toBe(false)
+    for (let altitude = 20; altitude >= -90; altitude -= 0.25) {
+      if (nightSkyVisibility(altitude, false).milkyWay > 0) expect(milkyWayNeeded(altitude + 2.5, false), `${altitude}`).toBe(true)
+    }
   })
 })

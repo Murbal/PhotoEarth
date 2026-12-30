@@ -101,7 +101,7 @@ declare module 'cesium' {
     readonly height: number
     generateMipmap(hint?: number): void
     copyFrom(options: {
-      source: { arrayBufferView: ArrayBufferView; width: number; height: number }
+      source: { arrayBufferView: ArrayBufferView; width: number; height: number } | ImageBitmap
       xOffset?: number
       yOffset?: number
       skipColorSpaceConversion?: boolean
