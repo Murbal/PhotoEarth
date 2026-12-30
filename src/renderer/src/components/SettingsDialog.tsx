@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { EMPTY_OVERRIDES, QUALITY_PRESETS } from '@shared/settings'
-import type { QualityOverrides, QualityPreset } from '@shared/types'
+import type { ApiKeys, QualityOverrides, QualityPreset } from '@shared/types'
 import { PRESETS } from '../engine/quality'
 import { useAppInfo } from '../hooks/useAppInfo'
 import { useDialogFocus } from '../hooks/useDialogFocus'
@@ -169,9 +169,23 @@ function SettingsContent() {
   const set = useAppStore((s) => s.set)
   const info = useAppInfo()
   const keyFields = useKeyFields(storedKeys)
-  const keysDirty =
-    normalizeKey(keyFields.keys.googleApiKey) !== normalizeKey(storedKeys.googleApiKey) ||
-    normalizeKey(keyFields.keys.cesiumIonToken) !== normalizeKey(storedKeys.cesiumIonToken)
+  const changedKeys: Partial<ApiKeys> = {}
+  for (const name of ['googleApiKey', 'cesiumIonToken'] as const) {
+    const key = normalizeKey(keyFields.keys[name])
+    if (key !== normalizeKey(storedKeys[name])) changedKeys[name] = key
+  }
+  const keysDirty = Object.keys(changedKeys).length > 0
+  // However the dialog closes, keys typed but not saved yet are saved.
+  const unsavedKeys = useRef<Partial<ApiKeys> | null>(null)
+  useEffect(() => {
+    unsavedKeys.current = keysDirty ? changedKeys : null
+  })
+  useEffect(
+    () => () => {
+      if (unsavedKeys.current) void saveKeys(unsavedKeys.current).then(() => appState().showToast('Keys saved'))
+    },
+    []
+  )
   const close = () => set({ settingsOpen: false })
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef)

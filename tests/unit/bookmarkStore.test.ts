@@ -169,6 +169,31 @@ describe('BookmarkStore', () => {
     }
   })
 
+  it('keeps every photo over later restarts too, while the unreadable file is there', () => {
+    const dir = tempDir()
+    let store = new BookmarkStore(dir)
+    expect(store.unreadable).toBeNull()
+    const loc = store.create({ name: 'A', camera })
+    expect(store.addPhoto(loc.id, photo()).ok).toBe(true)
+    store.flush()
+    const photos = join(dir, 'photos')
+    const before = readdirSync(photos).sort()
+    writeFileSync(join(dir, 'bookmarks.json'), '{ not json')
+
+    store = new BookmarkStore(dir)
+    expect(store.unreadable).toBe('set-aside')
+    store = reopen(store, dir)
+    // Nothing changed, so no empty file took the unreadable one's place.
+    expect(existsSync(join(dir, 'bookmarks.json'))).toBe(false)
+    expect(store.unreadable).toBeNull()
+    expect(readdirSync(photos).sort()).toEqual(before)
+
+    store.create({ name: 'B', camera })
+    store = reopen(store, dir)
+    expect(store.list().map((b) => b.name)).toEqual(['B'])
+    expect(readdirSync(photos).sort()).toEqual(before)
+  })
+
   it('saves profiles on their own or with a location, and drops them with it', () => {
     const dir = tempDir()
     let store = new BookmarkStore(dir)
