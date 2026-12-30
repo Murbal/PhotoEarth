@@ -103,7 +103,8 @@ export class StandFinder {
       if (stand.spots.length || stand.status !== 'idle') appState().patchStand({ status: 'idle', spots: [] })
       return
     }
-    appState().patchStand({ status: 'loading' })
+    // The old spots belong to another date or subject: clicking one would bring those back.
+    appState().patchStand({ status: 'loading', spots: [] })
     this.timer = window.setTimeout(() => {
       this.timer = null
       void this.search()

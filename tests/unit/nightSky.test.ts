@@ -200,6 +200,21 @@ describe('planets, star colors, visibility & sky targets', () => {
     expect(atTransit.altitude).toBeCloseTo(90 - (lat - orion.dec!), 0)
   })
 
+  it('goes on to the following transit when called again from one', () => {
+    const lat = 46.5
+    const lon = 7.9
+    for (const target of SKY_TARGETS) {
+      let t = nextTargetTransit(target, Date.UTC(2026, 0, 15, 16, 0, 0), lat, lon)!
+      for (let i = 0; i < 40; i++) {
+        // The clock can come back a little early or late from local minutes of the day.
+        const next = nextTargetTransit(target, t + ((i % 3) - 1) * 500, lat, lon)!
+        expect((next - t) / 3_600_000, `${target.id} #${i}`).toBeGreaterThan(23.8)
+        expect((next - t) / 3_600_000, `${target.id} #${i}`).toBeLessThan(24.2)
+        t = next
+      }
+    }
+  })
+
   it('aligns topocentric Moon ECEF direction from camera with moonPosition parallax', () => {
     const utc = Date.UTC(2026, 6, 28, 22, 0, 0)
     const lat = 46.5
