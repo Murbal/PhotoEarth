@@ -1,7 +1,7 @@
 import { Cartesian2, Cartesian3, Cartographic, Color, SceneTransforms, type CesiumWidget, type Entity } from 'cesium'
 import { toMsl } from '../lib/geoid'
 import { appState } from '../store/appStore'
-import { toDeg } from './util'
+import { realHeight, toDeg } from './util'
 
 /** Click a point to drop a temporary marker with its coordinates and elevation. */
 export class PointInspector {
@@ -11,6 +11,7 @@ export class PointInspector {
 
   constructor(
     private readonly widget: CesiumWidget,
+    /** Real ground height, without vertical exaggeration. */
     private readonly sampleGround: (longitude: number, latitude: number) => Promise<number | undefined>
   ) {}
 
@@ -40,7 +41,7 @@ export class PointInspector {
       this.marker.position = position as never
     }
     appState().set({
-      inspect: { longitude, latitude, elevation: toMsl(latitude, longitude, c.height), loading: true, screen: null }
+      inspect: { longitude, latitude, elevation: toMsl(latitude, longitude, realHeight(this.widget.scene, c.height)), loading: true, screen: null }
     })
     this.updateScreen()
     this.widget.scene.requestRender()

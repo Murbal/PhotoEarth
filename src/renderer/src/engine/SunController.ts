@@ -65,6 +65,8 @@ export class SunController {
   private shadowMapSize = 4096
   private altitude = 45
   private cascades: 1 | 4 = 4
+  /** Until the first target or a time set before it, the simulated time is only a placeholder. */
+  private timeSet = false
   private readonly unsubscribe: Array<() => void> = []
 
   constructor(
@@ -83,7 +85,13 @@ export class SunController {
     shadowMap.normalOffset = true
 
     this.unsubscribe.push(
-      useAppStore.subscribe((s) => s.sim, () => this.update()),
+      useAppStore.subscribe(
+        (s) => s.sim,
+        (sim, prev) => {
+          if (sim.date !== prev.date || sim.minutes !== prev.minutes) this.timeSet = true
+          this.update()
+        }
+      ),
       useAppStore.subscribe(
         (s) => s.target,
         (t) => this.onTarget(t)
@@ -107,8 +115,12 @@ export class SunController {
     if (!target) return
     const zone = lookupTimeZone(target.latitude, target.longitude)
     const { sim, patchSim } = appState()
+    const opening = !this.timeSet
+    this.timeSet = true
+    // The app opens at the current time where the camera looks.
+    if (opening && isValidTimeZone(zone)) patchSim({ ...utcToZoned(Date.now(), zone), timeZone: zone })
     // Keep the local wall-clock time when crossing into another zone.
-    if (zone !== sim.timeZone && isValidTimeZone(zone)) patchSim({ timeZone: zone })
+    else if (zone !== sim.timeZone && isValidTimeZone(zone)) patchSim({ timeZone: zone })
     else this.update()
   }
 

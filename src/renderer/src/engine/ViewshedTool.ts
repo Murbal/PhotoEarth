@@ -74,6 +74,8 @@ export class ViewshedTool {
   private readonly drawing: AreaDrawing
   private wasReady = false
   private targetGroundEllipsoidal = 0
+  /** Height of a point target's surface (a roof or tower), kept for when its terrain is reloaded. */
+  private surface: Promise<number | undefined> | undefined
   private targetPoint: Cartesian3 | null = null
   private targetBasePoint: Cartesian3 | null = null
   private entities: Entity[] = []
@@ -251,7 +253,7 @@ export class ViewshedTool {
 
   private async openAt(c: Cartographic, frame: LocalFrame, surface?: Promise<number | undefined>): Promise<void> {
     const id = ++this.request
-    const cancelled = () => id !== this.request
+    this.surface = surface?.catch(() => undefined)
     this.setPicking(null)
     this.applyStyleUniforms()
     const longitude = toDeg(c.longitude)
@@ -302,11 +304,12 @@ export class ViewshedTool {
       error: null
     })
     this.onVisibilityChange()
-    await this.loadLevelsForCurrentSpot(id, surface, cancelled)
+    await this.loadLevelsForCurrentSpot(id)
   }
 
   clear(): void {
     this.request++
+    this.surface = undefined
     this.setPicking(null)
     this.area = null
     this.outline = null
@@ -387,16 +390,11 @@ export class ViewshedTool {
     this.compute.setStyle(s.viewerOffset, s.opacity, ringStep, this.area ? 2 : s.colorMode === 'distance' ? 1 : 0)
   }
 
-  private async loadLevelsForCurrentSpot(
-    existingId?: number,
-    surface?: Promise<number | undefined>,
-    existingCancelled?: () => boolean
-  ): Promise<void> {
+  private async loadLevelsForCurrentSpot(id = ++this.request): Promise<void> {
     const spot = this.spot
     const frame = this.frame
     if (!spot || !frame) return
-    const id = existingId ?? ++this.request
-    const cancelled = existingCancelled ?? (() => id !== this.request)
+    const cancelled = () => id !== this.request
     const provider = this.getProvider()
     if (!provider) return
 
@@ -432,9 +430,6 @@ export class ViewshedTool {
       error: null
     })
 
-    let surfaceHeight: number | undefined
-    let surfaceKnown = !surface
-
     // Coarse first: L2 covers the entire analysis circle immediately, then L1 and L0 sharpen.
     for (let k = VIEWSHED_LEVEL_COUNT - 1; k >= 0; k--) {
       if (this.levels[k]) continue
@@ -455,11 +450,8 @@ export class ViewshedTool {
         continue
       }
       this.levels[k] = level
-      if (!surfaceKnown) {
-        surfaceHeight = await surface!.catch(() => undefined)
-        surfaceKnown = true
-        if (cancelled()) return
-      }
+      const surfaceHeight = await this.surface
+      if (cancelled()) return
       if (this.area) {
         this.samples = this.samples.map((p) => ({ ...p, height: heightAt(this.levels, p.x, p.y)?.height ?? p.height }))
       }

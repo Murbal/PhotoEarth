@@ -46,7 +46,7 @@ import { galacticCorePosition } from '../lib/milkyWay'
 import { formatDistance } from '../lib/units'
 import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
-import { appState, useAppStore, type AppState, type ViewshedPicking } from '../store/appStore'
+import { appState, useAppStore, type AppState, type Destination, type ViewshedPicking } from '../store/appStore'
 import type { StandSpot } from '../lib/standFinder'
 import { AlignmentTool } from './AlignmentTool'
 import { CameraController, EYE_LEVEL_MAX_AGL } from './CameraController'
@@ -78,7 +78,7 @@ import { setUploadBudgets } from './uploadBudget'
 import { Viewfinder } from './Viewfinder'
 import { HomeRangeTool } from './HomeRangeTool'
 import { ViewshedTool } from './ViewshedTool'
-import { cameraTarget, cartographicDeg, currentView, pickSurface, surfaceHeight, toDeg } from './util'
+import { cameraTarget, cartographicDeg, currentView, pickSurface, realHeight, surfaceHeight, toDeg } from './util'
 
 type ProviderKey = 'tiles' | 'terrain' | 'imagery' | 'labels'
 
@@ -294,8 +294,8 @@ export class Engine {
       () => this.labels.poke()
     )
     this.labels.avoid = () => this.homeRange.stopLabels.boxes
-    this.inspector = new PointInspector(this.widget, (lon, lat) => this.preciseGround(lon, lat))
-    this.spotSun = new SpotSun(() => this.terrain?.provider ?? null)
+    this.inspector = new PointInspector(this.widget, (lon, lat) => this.preciseGround(lon, lat, true))
+    this.spotSun = new SpotSun(scene, () => this.terrain?.provider ?? null)
     this.searchMarker = new SearchMarker(this.widget, (lon, lat) => this.preciseGround(lon, lat))
     this.readouts = new Readouts(scene, (target) => this.onTarget(target))
     this.shotMarkers = new MapPins(scene, (points) => this.sampleTerrainHeights(points), 20_000)
@@ -718,7 +718,7 @@ export class Engine {
     if (appState().flyMode) return
     if (this.profile.drawing) {
       const hit = pickSurface(this.scene, position.x, position.y)
-      if (hit) this.profile.addPoint(hit)
+      if (hit) this.profile.addPoint(hit, position)
       return
     }
     if (this.alignment.isOpen && this.alignment.pickMode !== null) {
@@ -881,12 +881,15 @@ export class Engine {
 
   // ───────────────────────────── sampling ─────────────────────────────
 
-  /** Ellipsoidal ground height from the active surface (3D tiles or terrain). */
-  async preciseGround(longitude: number, latitude: number): Promise<number | undefined> {
+  /**
+   * Ellipsoidal ground height from the active surface (3D tiles or terrain). Heights read from
+   * the scene include vertical exaggeration, unless `real`; the terrain source's never do.
+   */
+  async preciseGround(longitude: number, latitude: number, real = false): Promise<number | undefined> {
     if (this.tiles.tileset && appState().tilesetReady) {
       try {
         const [c] = await withTimeout(this.scene.sampleHeightMostDetailed([Cartographic.fromDegrees(longitude, latitude)]), 8000, [])
-        if (c && Number.isFinite(c.height)) return c.height
+        if (c && Number.isFinite(c.height)) return real ? realHeight(this.scene, c.height) : c.height
       } catch {
         /* fall through */
       }
@@ -895,7 +898,8 @@ export class Engine {
       const [h] = await this.terrain.sample([{ longitude, latitude }])
       if (h !== null) return h
     }
-    return surfaceHeight(this.scene, longitude, latitude)
+    const h = surfaceHeight(this.scene, longitude, latitude)
+    return real && h !== undefined ? realHeight(this.scene, h) : h
   }
 
   /** Terrain heights (ellipsoidal) for marker placement; null without a terrain source. */
@@ -1159,6 +1163,12 @@ export class Engine {
     await this.camera.flyToLocation(c.latitude, c.longitude, { range: Math.max(sphere.radius * 2.6, 1500), groundHeight: ground, pitch: -45 })
   }
 
+  /** Pins where a search landed. It takes over from an inspected point as the spot the tools use. */
+  private showSearchPin(destination: Destination, groundHeight: number): number {
+    this.inspector.clear()
+    return this.searchMarker.show(destination, groundHeight)
+  }
+
   /** Flies to a searched place and pins it, labeled with the name the user picked. */
   async goToPlace(place: PlaceDetails, label: { name: string; detail: string }): Promise<void> {
     const { latitude, longitude } = place.location
@@ -1171,7 +1181,7 @@ export class Engine {
       range = Math.min(4.0e6, Math.max(1200, diag * 1.1))
     }
     const groundHeight = await this.groundHeight(longitude, latitude)
-    const marker = this.searchMarker.show(
+    const marker = this.showSearchPin(
       {
         name: label.name || formatLatLon(latitude, longitude, appState().settings.coordFormat),
         detail: label.detail,
@@ -1186,7 +1196,7 @@ export class Engine {
 
   async goToCoordinates(loc: ParsedLocation, detail = 'Coordinates'): Promise<void> {
     const groundHeight = await this.groundHeight(loc.longitude, loc.latitude)
-    const marker = this.searchMarker.show(
+    const marker = this.showSearchPin(
       {
         name: formatLatLon(loc.latitude, loc.longitude, appState().settings.coordFormat),
         detail,
@@ -1242,7 +1252,7 @@ export class Engine {
     const { latitude, longitude, accuracy } = res.location
     const groundHeight = await this.groundHeight(longitude, latitude)
     const detail = `within ${formatDistance(accuracy, appState().settings.units)}`
-    const marker = this.searchMarker.show({ name: 'Your location', detail, latitude, longitude }, groundHeight)
+    const marker = this.showSearchPin({ name: 'Your location', detail, latitude, longitude }, groundHeight)
     await this.camera.flyToLocation(latitude, longitude, { range: locationRange(res.location), groundHeight })
     await this.searchMarker.refine(marker)
     return res.location
