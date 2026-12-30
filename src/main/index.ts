@@ -145,7 +145,7 @@ void app.whenReady().then(async () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow()
   })
 
-  app.on('before-quit', () => {
+  const save = (): void => {
     for (const store of [settings, bookmarks]) {
       try {
         store.flush()
@@ -153,7 +153,10 @@ void app.whenReady().then(async () => {
         console.error('[photoearth] Could not save on quit:', err)
       }
     }
-  })
+  }
+  app.on('before-quit', save)
+  // The window closes after before-quit, and the page sends its last edits as it unloads.
+  app.on('will-quit', save)
 })
 
 app.on('window-all-closed', () => {

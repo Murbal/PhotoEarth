@@ -49,7 +49,13 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
   }
 
   const handlers = createHandlers({
-    info: () => ({ version: app.getVersion(), platform: process.platform, googleReferer: GOOGLE_REFERER, disable3dTiles: !!disable3dTiles }),
+    info: () => ({
+      version: app.getVersion(),
+      platform: process.platform,
+      googleReferer: GOOGLE_REFERER,
+      disable3dTiles: !!disable3dTiles,
+      bookmarksUnreadable: bookmarks.unreadable
+    }),
     settings,
     secrets,
     bookmarks,

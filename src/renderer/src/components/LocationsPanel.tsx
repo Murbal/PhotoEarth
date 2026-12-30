@@ -454,6 +454,8 @@ function TagEditor({ location: b }: { location: Bookmark }) {
 function PhotoGrid({ location: b }: { location: Bookmark }) {
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+  const confirming = b.photos.find((p) => p.id === confirmId)
   const run = (job: () => Promise<void>) => {
     setBusy(true)
     void job().finally(() => setBusy(false))
@@ -483,11 +485,22 @@ function PhotoGrid({ location: b }: { location: Bookmark }) {
               <button className="photo-open" title={p.name} aria-label={`Show ${p.name}`} onClick={() => appState().set({ photoViewer: { locationId: b.id, photoId: p.id } })}>
                 <img src={photoUrl(thumbFile(p))} alt={p.name} loading="lazy" decoding="async" />
               </button>
-              <button className="photo-remove" title="Remove photo" aria-label={`Remove ${p.name}`} onClick={() => void removePhoto(b.id, p.id)}>
+              <button className="photo-remove" title="Remove photo" aria-label={`Remove ${p.name}`} onClick={() => setConfirmId(p.id)}>
                 <Icon name="close" size={11} />
               </button>
             </div>
           ))}
+        </div>
+      )}
+      {confirming && (
+        <div className="row" style={{ marginBottom: 6 }}>
+          <span className="small grow">Remove {confirming.name}?</span>
+          <button className="btn danger" onClick={() => void removePhoto(b.id, confirming.id)}>
+            Remove
+          </button>
+          <button className="btn ghost" onClick={() => setConfirmId(null)}>
+            Keep
+          </button>
         </div>
       )}
       <button className="btn" disabled={busy} onClick={() => run(() => pickPhotos(b.id))}>
@@ -540,6 +553,7 @@ function LocationShotRow({ shot, onOpenCompositions }: { shot: SavedShot; onOpen
 
 function ProfileRow({ profile: p }: { profile: SavedProfile }) {
   const [editing, setEditing] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [draft, setDraft] = useState(p.name)
   const commit = () => {
     if (draft.trim() && draft.trim() !== p.name) void renameProfile(p.id, draft.trim())
@@ -551,9 +565,9 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
       role="button"
       tabIndex={0}
       title="Reopen this profile"
-      onClick={() => !editing && openProfile(p)}
+      onClick={() => !editing && !confirmDelete && openProfile(p)}
       onKeyDown={(e) => {
-        if (!editing && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+        if (!editing && !confirmDelete && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault()
           openProfile(p)
         }
@@ -578,10 +592,26 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
       ) : (
         <div className="name">
           {p.name}
-          <div className="small faint">{p.points.length} points</div>
+          <div className="small faint">{confirmDelete ? 'Delete this profile?' : `${p.points.length} points`}</div>
         </div>
       )}
-      {!editing && (
+      {confirmDelete && (
+        <>
+          <button className="btn danger" onClick={() => void deleteProfile(p.id)}>
+            Delete
+          </button>
+          <button
+            className="btn ghost"
+            onClick={(e) => {
+              e.stopPropagation()
+              setConfirmDelete(false)
+            }}
+          >
+            Keep
+          </button>
+        </>
+      )}
+      {!editing && !confirmDelete && (
         <div className="actions">
           <button
             className="icon-btn small"
@@ -601,7 +631,7 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
             aria-label={`Delete ${p.name}`}
             onClick={(e) => {
               e.stopPropagation()
-              void deleteProfile(p.id)
+              setConfirmDelete(true)
             }}
           >
             <Icon name="trash" size={14} />
