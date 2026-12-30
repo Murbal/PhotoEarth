@@ -23,6 +23,8 @@ export interface RenderLoopOptions {
   cooldownMs?: number
   /** Clock function (ms). Defaults to `() => performance.now()`. */
   now?: () => number
+  /** Called once if rendering fails or the graphics context is lost: the loop has stopped for good. */
+  onHalt?: (error: unknown) => void
 }
 
 /**
@@ -43,6 +45,7 @@ export class RenderLoop {
   private readonly scene: Scene
   private readonly cooldownMs: number
   private readonly now: () => number
+  private readonly onHalt?: (error: unknown) => void
   private readonly disposers: Array<() => void> = []
   private readonly activePointers = new Set<number>()
   private raf: number | null = null
@@ -58,6 +61,7 @@ export class RenderLoop {
     this.scene = widget.scene
     this.cooldownMs = options.cooldownMs ?? IDLE_COOLDOWN_MS
     this.now = options.now ?? (() => performance.now())
+    this.onHalt = options.onHalt
     this.attach()
     this.wake()
   }
@@ -86,6 +90,17 @@ export class RenderLoop {
     this.disposers.length = 0
   }
 
+  private halt(error: unknown): void {
+    if (this.halted) return
+    this.halted = true
+    if (this.raf !== null) {
+      cancelAnimationFrame(this.raf)
+      this.raf = null
+    }
+    console.error('[photoearth] render error', error)
+    this.onHalt?.(error)
+  }
+
   private schedule(): void {
     if (this.destroyed || this.halted || this.raf !== null) return
     this.raf = requestAnimationFrame(this.tick)
@@ -99,8 +114,7 @@ export class RenderLoop {
       this.widget.resize()
       this.widget.render()
     } catch (error) {
-      this.halted = true
-      console.error('[photoearth] render loop error', error)
+      this.halt(error)
     } finally {
       this.inTick = false
     }
@@ -171,13 +185,7 @@ export class RenderLoop {
     // rather than calling `scene.requestRender()` directly, so they must wake a parked loop.
     this.disposers.push(
       scene.postRender.addEventListener(() => this.wake()),
-      scene.renderError.addEventListener(() => {
-        this.halted = true
-        if (this.raf !== null) {
-          cancelAnimationFrame(this.raf)
-          this.raf = null
-        }
-      }),
+      scene.renderError.addEventListener((_scene: Scene, error: unknown) => this.halt(error)),
       RequestScheduler.requestCompletedEvent.addEventListener(this.wake),
       TaskProcessor.taskCompletedEvent.addEventListener(this.wake),
       scene.primitives.primitiveAdded.addEventListener(this.wake),
@@ -281,6 +289,12 @@ export class RenderLoop {
         () => document.removeEventListener('visibilitychange', onVisibility),
         () => document.removeEventListener('pointerlockchange', onPointerLock)
       )
+    }
+
+    if (canvas instanceof EventTarget) {
+      const onLost = () => this.halt(new Error('the graphics context was lost'))
+      canvas.addEventListener('webglcontextlost', onLost)
+      this.disposers.push(() => canvas.removeEventListener('webglcontextlost', onLost))
     }
 
     if (typeof ResizeObserver !== 'undefined' && canvas instanceof Element) {

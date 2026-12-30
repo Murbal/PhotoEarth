@@ -291,6 +291,28 @@ describe('RenderLoop', () => {
     loop.destroy()
   })
 
+  it('reports once that it has stopped, for a render error or a lost graphics context', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const env = createFakeEnv()
+    const onHalt = vi.fn()
+    const failed = new RenderLoop(env.widget, { now: () => env.now, onHalt })
+    const error = new Error('shader')
+    env.scene.renderError.raiseEvent(env.scene, error)
+    env.scene.renderError.raiseEvent(env.scene, new Error('again'))
+    expect(onHalt.mock.calls).toEqual([[error]])
+    failed.destroy()
+
+    const lost = createFakeEnv()
+    const canvas = new EventTarget()
+    lost.scene.canvas = canvas
+    const onLost = vi.fn()
+    const loop = new RenderLoop(lost.widget, { now: () => lost.now, onHalt: onLost })
+    canvas.dispatchEvent(new globalThis.Event('webglcontextlost'))
+    expect(onLost).toHaveBeenCalledOnce()
+    expect(loop.running).toBe(false)
+    loop.destroy()
+  })
+
   it('halts on scene.renderError and restores wrapped methods on destroy', () => {
     const env = createFakeEnv()
     const origRequestRender = env.scene.requestRender

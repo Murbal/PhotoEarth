@@ -27,9 +27,17 @@ const SUFFIXED = String.raw`()${BODY}([NSEW])?`
 const SEPARATOR = String.raw`(?:\s*[,;/]\s*|\s+|(?<=[NSEW°'"]))`
 const PAIRS = [PREFIXED, SUFFIXED].map((c) => new RegExp(String.raw`^\s*${c}${SEPARATOR}${c}\s*$`))
 
+/** Drops what copied text leaves around coordinates: a pair of brackets and a final period. */
+function unwrap(input: string): string {
+  const text = input.trim().replace(/\.$/, '')
+  const inner = /^(?:\((.*)\)|\[(.*)\])$/s.exec(text)
+  return inner ? (inner[1] ?? inner[2]).trim().replace(/\.$/, '') : text
+}
+
 function normalize(input: string): string {
-  return input
+  return unwrap(input)
     .toUpperCase()
+    .replace(/\u2212/g, '-')
     .replace(/[º˚]/g, '°')
     .replace(/[′’‘`´]/g, "'")
     .replace(/[″“”]/g, '"')

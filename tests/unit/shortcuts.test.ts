@@ -2,10 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runCommand, toggleSheet } from '@renderer/commands'
 import type { Engine } from '@renderer/engine/Engine'
 import { setEngine } from '@renderer/engine/instance'
-import { handleEscape, isTypingTarget } from '@renderer/hooks/useShortcuts'
+import { handleEscape } from '@renderer/hooks/useShortcuts'
+import { isTypingTarget, usesArrows, usesSpace } from '@renderer/lib/focusKeys'
 import { appState, useAppStore } from '@renderer/store/appStore'
 
 const initialState = useAppStore.getState()
+
+function control(tagName: string, { type, role }: { type?: string; role?: string } = {}): EventTarget {
+  return { tagName, type, getAttribute: (name: string) => (name === 'role' ? (role ?? null) : null) } as unknown as EventTarget
+}
 
 function mockEngine() {
   const engine = {
@@ -160,5 +165,23 @@ describe('shortcuts, Escape priority, and commands', () => {
     expect(isTypingTarget({ tagName: 'DIV', isContentEditable: true } as unknown as EventTarget)).toBe(true)
     expect(isTypingTarget({ tagName: 'BUTTON', isContentEditable: false } as unknown as EventTarget)).toBe(false)
     expect(isTypingTarget(null)).toBe(false)
+    for (const type of ['text', 'search', 'number', 'date']) expect(isTypingTarget(control('INPUT', { type }))).toBe(true)
+    for (const type of ['checkbox', 'radio', 'range', 'file']) expect(isTypingTarget(control('INPUT', { type }))).toBe(false)
+  })
+
+  it('leaves Space and the arrow keys to the controls that use them', () => {
+    expect(usesSpace(control('BUTTON'))).toBe(true)
+    expect(usesSpace(control('INPUT', { type: 'checkbox' }))).toBe(true)
+    expect(usesSpace(control('DIV', { role: 'button' }))).toBe(true)
+    expect(usesSpace(control('INPUT', { type: 'range' }))).toBe(false)
+    expect(usesSpace(control('DIV', { role: 'slider' }))).toBe(false)
+    expect(usesSpace(control('BODY'))).toBe(false)
+    expect(usesSpace(null)).toBe(false)
+
+    const closest = vi.fn((selector: string) => (selector.includes('[role="menu"]') ? {} : null))
+    expect(usesArrows({ closest } as unknown as EventTarget)).toBe(true)
+    expect(usesArrows({ closest: () => null } as unknown as EventTarget)).toBe(false)
+    // The window itself has no `closest`.
+    expect(usesArrows({} as EventTarget)).toBe(false)
   })
 })

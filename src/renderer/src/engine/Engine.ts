@@ -46,6 +46,7 @@ import { galacticCorePosition } from '../lib/milkyWay'
 import { formatDistance } from '../lib/units'
 import type { GeoPoint } from '../lib/profile'
 import { haversine } from '../lib/profile'
+import { isCovered } from '../hooks/useSheets'
 import { appState, useAppStore, type AppState, type ViewshedPicking } from '../store/appStore'
 import type { StandSpot } from '../lib/standFinder'
 import { AlignmentTool } from './AlignmentTool'
@@ -165,17 +166,16 @@ export class Engine {
       contextOptions: { webgl: { alpha: false, powerPreference: 'high-performance' } }
     })
     const scene = (this.scene = this.widget.scene)
-    this.renderLoop = new RenderLoop(this.widget)
     scene.rethrowRenderErrors = false
-    scene.renderError.addEventListener((_s: Scene, error: unknown) => {
-      console.error('[photoearth] render error', error)
-      appState().postBanner({
-        id: 'render',
-        level: 'error',
-        title: 'Rendering error',
-        message: `The 3D view hit a GPU error (${String((error as Error)?.message ?? error).slice(0, 160)}). Try a lower quality preset.`,
-        actions: [{ label: 'Settings', command: 'open-settings' }]
-      })
+    this.renderLoop = new RenderLoop(this.widget, {
+      onHalt: (error) =>
+        appState().postBanner({
+          id: 'render',
+          level: 'error',
+          title: 'The 3D view has stopped',
+          message: `It hit a graphics error (${String((error as Error)?.message ?? error).slice(0, 160)}). Reload the window to start it again. If this keeps happening, choose a lower quality preset in Settings.`,
+          actions: [{ label: 'Reload', command: 'reload-window' }]
+        })
     })
     const globe = scene.globe
     globe.show = false
@@ -569,7 +569,7 @@ export class Engine {
     )
     s.push(
       useAppStore.subscribe(
-        (st) => [st.bookmarks, st.locationFilter, st.activeLocation, st.panels.bookmarks, st.settings.showLocationMarkers] as const,
+        (st) => [st.bookmarks, st.locationFilter, st.activeLocation, st.panels.bookmarks, st.viewfinder, st.settings.showLocationMarkers] as const,
         () => this.updateMarkers(),
         { equalityFn: (a, b) => a.every((v, i) => v === b[i]) }
       )
@@ -584,18 +584,18 @@ export class Engine {
     s.push(useAppStore.subscribe((st) => st.terrainReady, (ready) => ready && this.markers.resample()))
   }
 
-  /** Pins for the locations the panel's filter shows, plus the one being edited. */
+  /** Pins for the locations the panel's filter shows, plus the one being edited. Not in the viewfinder, where they'd stand in the picture. */
   private updateMarkers(): void {
-    const { bookmarks, locationFilter, panels, settings } = appState()
+    const { bookmarks, locationFilter, panels, settings, viewfinder } = appState()
     const activeLocation = panels.bookmarks ? appState().activeLocation : null
-    this.markers.setVisible(settings.showLocationMarkers)
+    this.markers.setVisible(settings.showLocationMarkers && !viewfinder)
     this.markers.update(
       bookmarks.filter((b) => b.id === activeLocation || matchesFilter(b, locationFilter)).map(locationPin),
       activeLocation
     )
   }
 
-  /** Pins where the saved compositions were captured. Not in the viewfinder, where they'd stand in the picture. */
+  /** Pins where the saved compositions were captured. Not in the viewfinder either. */
   private updateShotMarkers(): void {
     const { shots, viewfinder, settings } = appState()
     this.shotMarkers.setVisible(settings.showLocationMarkers && !viewfinder)
@@ -773,8 +773,8 @@ export class Engine {
         void this.openViewshed(hit)
         return
       }
-      // With the horizon panorama open, a click moves its observer.
-      if (this.horizon.isOpen) void this.openHorizon(hit)
+      // With the horizon panorama open and in front, a click moves its observer.
+      if (this.horizon.isOpen && !isCovered(appState().sheetStack, 'horizon')) void this.openHorizon(hit)
       else {
         void this.inspector.inspect(hit)
         void this.spotSun.inspect(hit)
@@ -988,8 +988,13 @@ export class Engine {
     this.viewfinder.snap(vf)
     // With preserveDrawingBuffer: false and requestRenderMode: true, render synchronously
     // and read the canvas in the exact same turn before the browser composites it.
+    // The search and inspect pins stay on the map, but out of the picture.
+    const pins = [this.searchMarker, this.inspector]
+    pins.forEach((p) => p.setVisible(false))
     this.scene.requestRender()
     this.widget.render()
+    pins.forEach((p) => p.setVisible(true))
+    this.scene.requestRender()
 
     const src = this.scene.canvas
     const cssW = src.clientWidth

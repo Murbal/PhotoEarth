@@ -18,6 +18,7 @@ import {
 } from 'cesium'
 import type { CameraView, NavigationSettings } from '@shared/types'
 import { dragLooks } from '../lib/dragLook'
+import { isTypingTarget, usesArrows } from '../lib/focusKeys'
 import { LockedMouse } from '../lib/lockedMouse'
 import { MovementSpeed } from './MovementSpeed'
 import { cameraTarget, clamp, pickSurface, pickSurfaceCpu, raycastSurface, surfaceHeight, toDeg, toRad } from './util'
@@ -100,13 +101,6 @@ export interface FlyToLocationOptions {
   pitch?: number
   /** Ground height above the ellipsoid if known. */
   groundHeight?: number
-}
-
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null
-  if (!el) return false
-  const tag = el.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable
 }
 
 const scratchMatrix = new Matrix3()
@@ -287,7 +281,8 @@ export class CameraController {
     this.shift = e.shiftKey
     this.alt = e.altKey
     if (!MOVEMENT_KEYS.has(e.code)) return
-    if (down && (isTyping(e.target) || !this.callbacks.keyboardEnabled() || e.ctrlKey || e.metaKey)) return
+    if (down && (isTypingTarget(e.target) || !this.callbacks.keyboardEnabled() || e.ctrlKey || e.metaKey)) return
+    if (down && e.code.startsWith('Arrow') && usesArrows(e.target)) return
     if (down) {
       e.preventDefault()
       if (!this.keys.has(e.code)) {
