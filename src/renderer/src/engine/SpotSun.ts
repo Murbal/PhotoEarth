@@ -1,10 +1,10 @@
-import { Cartographic, type Cartesian3, type TerrainProvider } from 'cesium'
+import { Cartographic, type Cartesian3, type Scene, type TerrainProvider } from 'cesium'
 import { HORIZON_BINS, horizonProfile, receiverHeight, sunlitDay, type HorizonOptions } from '../lib/horizon'
 import { sunDay } from '../lib/sun'
 import { heightAt, LEVEL_COUNT, LEVEL_HALF, levelResolutions, type ShadowLevel } from '../lib/terrainShadow'
 import { appState, useAppStore, type SpotSunInfo } from '../store/appStore'
 import { HeightField, LocalFrame, yieldToMain } from './shadows/HeightField'
-import { toDeg } from './util'
+import { realHeight, toDeg } from './util'
 
 /** Grid size for the point's levels: ~20 m cells within 5 km, as the High shadow preset. */
 const RESOLUTION = 512
@@ -14,7 +14,7 @@ const BINS_PER_SLICE = 90
 interface Spot {
   longitude: number
   latitude: number
-  /** Ellipsoidal height of the clicked surface (a roof or tree top can sit above the terrain). */
+  /** Real ellipsoidal height of the clicked surface (a roof or tree top can sit above the terrain). */
   height: number
 }
 
@@ -31,7 +31,10 @@ export class SpotSun {
   private request = 0
   private readonly unsubscribe: Array<() => void>
 
-  constructor(private readonly getProvider: () => TerrainProvider | null) {
+  constructor(
+    private readonly scene: Scene,
+    private readonly getProvider: () => TerrainProvider | null
+  ) {
     this.unsubscribe = [
       useAppStore.subscribe(
         (s) => `${s.sim.date}|${s.sim.timeZone}`,
@@ -60,7 +63,7 @@ export class SpotSun {
   inspect(position: Cartesian3): Promise<void> {
     const c = Cartographic.fromCartesian(position)
     if (!c) return Promise.resolve()
-    this.spot = { longitude: c.longitude, latitude: c.latitude, height: c.height }
+    this.spot = { longitude: c.longitude, latitude: c.latitude, height: realHeight(this.scene, c.height) }
     return this.load()
   }
 

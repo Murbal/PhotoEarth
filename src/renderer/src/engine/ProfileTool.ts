@@ -14,6 +14,7 @@ import { toMsl } from '../lib/geoid'
 import { densifyPath, profileStats, type GeoPoint, type ProfileSample } from '../lib/profile'
 import { appState } from '../store/appStore'
 import { toDeg } from './util'
+import { RepeatGuard } from './viewshed/AreaDrawing'
 
 export type ElevationSampler = (
   points: GeoPoint[]
@@ -33,6 +34,7 @@ export class ProfileTool {
   private entities: Entity[] = []
   private hoverEntity: Entity | null = null
   private request = 0
+  private readonly clicks = new RepeatGuard()
 
   constructor(
     private readonly widget: CesiumWidget,
@@ -81,8 +83,8 @@ export class ProfileTool {
     this.widget.scene.requestRender()
   }
 
-  addPoint(position: Cartesian3): void {
-    if (!this.drawing) return
+  addPoint(position: Cartesian3, window: Cartesian2): void {
+    if (!this.drawing || this.clicks.isRepeat(window)) return
     this.addVertex(position)
     this.syncPoints()
     if (this.vertices.length > 1) void this.compute()
@@ -130,11 +132,16 @@ export class ProfileTool {
   undo(): void {
     if (!this.drawing || this.vertices.length === 0) return
     this.vertices.pop()
+    this.clicks.reset()
     const marker = this.entities.pop()
     if (marker && marker !== this.hoverEntity) this.widget.entities.remove(marker)
     this.syncPoints()
     if (this.vertices.length > 1) void this.compute()
-    else appState().patchProfile({ samples: [], stats: null })
+    else {
+      this.request++
+      this.samplePositions = []
+      appState().patchProfile({ samples: [], stats: null, loading: false, error: null, source: null, hoverIndex: null })
+    }
     this.widget.scene.requestRender()
   }
 
@@ -177,6 +184,7 @@ export class ProfileTool {
     this.vertices = []
     this.rubber = null
     this.samplePositions = []
+    this.clicks.reset()
     appState().resetProfile()
     this.widget.scene.requestRender()
   }

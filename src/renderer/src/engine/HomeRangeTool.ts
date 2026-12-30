@@ -47,8 +47,10 @@ export class HomeRangeTool {
   private markerRequest = 0
   private timer: number | null = null
   private searching = false
-  /** Something changed while a search ran. */
-  private stale = false
+  /** The next search waits for the running one. */
+  private queued = false
+  /** Changes with everything a search depends on, so a result for older settings is dropped. */
+  private generation = 0
   private destroyed = false
   private readonly unsubscribe: Array<() => void>
 
@@ -102,6 +104,8 @@ export class HomeRangeTool {
   }
 
   close(): void {
+    this.generation++
+    this.queued = false
     // Imports go on, and the list is still right the next time.
     const { timetables, importing } = appState().homeRange
     appState().resetHomeRange()
@@ -167,6 +171,8 @@ export class HomeRangeTool {
   // ───────────────────────────── search ─────────────────────────────
 
   private refresh(error: string | null = null): void {
+    this.generation++
+    this.queued = false
     const { homeRange } = appState().settings
     this.showMarker(homeRange.home)
     const ready = !!homeRange.home && !!appState().homeRange.timetables?.length
@@ -180,28 +186,27 @@ export class HomeRangeTool {
   private async search(): Promise<void> {
     this.timer = null
     if (this.searching) {
-      this.stale = true
+      this.queued = true
       return
     }
     const { settings, sim } = appState()
     const { home, maxMinutes, walkMinutes } = settings.homeRange
     if (!home || !this.isOpen) return
     this.searching = true
-    this.stale = false
+    this.queued = false
+    const generation = this.generation
     try {
       const trips = planTrips(settings.homeRange, sim.date, lookupTimeZone(home.latitude, home.longitude))
       const { grid, stops } = await this.client.search(home, trips, { maxMinutes, walkMinutes })
-      // Closed, or home or the timetables removed meanwhile.
-      if (this.destroyed || appState().homeRange.status !== 'searching') return
-      if (!this.stale) {
-        appState().patchHomeRange({ grid, stops, status: 'ready' })
-        this.showGrid(grid, settings.homeRange)
-      }
+      // Closed, or the settings, home or the timetables changed meanwhile.
+      if (this.destroyed || generation !== this.generation) return
+      appState().patchHomeRange({ grid, stops, status: 'ready' })
+      this.showGrid(grid, settings.homeRange)
     } catch (error) {
-      if (!this.stale) this.fail(error)
+      if (generation === this.generation) this.fail(error)
     } finally {
       this.searching = false
-      if (this.stale && !this.destroyed) void this.search()
+      if (this.queued && !this.destroyed) void this.search()
     }
   }
 
