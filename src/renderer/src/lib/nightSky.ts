@@ -313,10 +313,13 @@ export function skyTargetReadings(utcMs: number, latitude: number, longitude: nu
   })
 }
 
+/** A transit this close counts as the one we are at: transit times are only good to about a minute. */
+const TRANSIT_MARGIN_MS = 60_000
+
 /** Finds the next upper culmination (highest point in the sky) of a fixed J2000 target or planet after `utcMs`. */
 export function nextTargetTransit(target: SkyTargetDef, utcMs: number, latitude: number, longitude: number): number | null {
   const observer = new Observer(latitude, longitude, 0)
-  const from = new Date(utcMs)
+  const from = new Date(utcMs + TRANSIT_MARGIN_MS)
   if (target.planet) {
     return SearchHourAngle(target.planet, observer, 0, from, +1).time.date.getTime()
   }
@@ -328,5 +331,5 @@ export function nextTargetTransit(target: SkyTargetDef, utcMs: number, latitude:
   const deltaDeg = norm360(target.ra - lstDeg)
   // Sidereal day = 86164.0905 s
   const msToTransit = (deltaDeg / 360) * 86_164_090.5
-  return Math.round(utcMs + msToTransit)
+  return Math.round(from.getTime() + msToTransit)
 }

@@ -18,6 +18,22 @@ const CLOSE_PX = 12
 const REPEAT_PX = 6
 const REPEAT_MS = 500
 
+/** Tells the second click of a double-click, which must not add a point, from a click of its own. */
+export class RepeatGuard {
+  private last: { x: number; y: number; time: number } | null = null
+
+  isRepeat(window: Cartesian2): boolean {
+    const now = performance.now()
+    const { last } = this
+    this.last = { x: window.x, y: window.y, time: now }
+    return !!last && now - last.time < REPEAT_MS && Math.hypot(window.x - last.x, window.y - last.y) <= REPEAT_PX
+  }
+
+  reset(): void {
+    this.last = null
+  }
+}
+
 /** Outline of an area on the ground, from its corners. */
 export function outlineEntity(positions: Cartesian3[] | CallbackProperty, color: Color): Entity.ConstructorOptions {
   return {
@@ -61,7 +77,7 @@ export class AreaDrawing {
   private rubber: Cartesian3 | null = null
   private line: Entity | null = null
   private dots: Entity[] = []
-  private last: { x: number; y: number; time: number } | null = null
+  private readonly clicks = new RepeatGuard()
 
   constructor(
     private readonly widget: CesiumWidget,
@@ -87,10 +103,7 @@ export class AreaDrawing {
 
   /** Adds a corner. Returns 'closed' instead when the click was on the first one. */
   add(position: Cartesian3, window: Cartesian2): 'added' | 'closed' | 'ignored' {
-    const now = performance.now()
-    const repeat = this.last && now - this.last.time < REPEAT_MS && Math.hypot(window.x - this.last.x, window.y - this.last.y) <= REPEAT_PX
-    this.last = { x: window.x, y: window.y, time: now }
-    if (repeat) return 'ignored'
+    if (this.clicks.isRepeat(window)) return 'ignored'
     if (this.corners.length >= 3) {
       const first = SceneTransforms.worldToWindowCoordinates(this.widget.scene, this.corners[0], new Cartesian2())
       if (first && Cartesian2.distance(first, window) <= CLOSE_PX) return 'closed'
@@ -108,7 +121,7 @@ export class AreaDrawing {
 
   undo(): void {
     this.corners.pop()
-    this.last = null
+    this.clicks.reset()
     const dot = this.dots.pop()
     if (dot) this.widget.entities.remove(dot)
     this.widget.scene.requestRender()
@@ -131,7 +144,7 @@ export class AreaDrawing {
     this.dots = []
     this.corners = []
     this.rubber = null
-    this.last = null
+    this.clicks.reset()
     this.widget.scene.requestRender()
   }
 }
