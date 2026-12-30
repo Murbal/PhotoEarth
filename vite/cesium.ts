@@ -273,6 +273,394 @@ export const CESIUM_PATCHES: readonly Patch[] = [
         tryAndCatchError(this, updateRequestRenderModeDeferCheckPass);
       }
     }`
+  },
+  // Google's tileset is a box around the Earth's center, which Cesium's distance-based level of
+  // detail (dynamicScreenSpaceError) takes for a small model standing on the Earth's axis: "up"
+  // is the north pole and the camera "height" its distance from the equator plane, so the
+  // reduction is random and mostly off. `tileset.distanceLodDensity(camera)` may supply the
+  // density instead (TilesetManager does while the camera moves).
+  {
+    file: '/Scene/Cesium3DTileset.js',
+    find: `  const camera = frameState.camera;
+  const root = tileset._root;
+  const tileBoundingVolume = root.contentBoundingVolume;
+`,
+    replace: `  const camera = frameState.camera;
+  const root = tileset._root;
+  const tileBoundingVolume = root.contentBoundingVolume;
+  if (typeof tileset.distanceLodDensity === "function") {
+    const density = tileset.distanceLodDensity(camera);
+    if (defined(density)) {
+      tileset._dynamicScreenSpaceErrorComputedDensity = density;
+      return;
+    }
+  }
+`
+  },
+  // A tile casts into a cascade when its bounding sphere touches it: for the near cascades
+  // (tens of meters wide) that was several times too many. `scene.casterVisible` may rule a
+  // command out more tightly (FastTiles tests the tile's oriented box).
+  {
+    file: '/Scene/Scene.js',
+    find: `        if (scene.isVisible(cascadeVolume, command)) {
+          passes[j].commandList.push(command);
+          wasVisible = true;`,
+    replace: `        if (scene.isVisible(cascadeVolume, command)) {
+          if (
+            typeof scene.casterVisible !== "function" ||
+            scene.casterVisible(cascadeVolume, command)
+          ) {
+            passes[j].commandList.push(command);
+          }
+          wasVisible = true;`
+  },
+  // Uniforms. Every draw evaluated and compared all of its program's uniforms (62 for a tile),
+  // though between two tiles only the model matrices and the tile's own texture differ. Now a
+  // draw re-evaluates only what can have changed since the program's previous draw:
+  // - automatic uniforms that don't depend on the model: once per `_epoch`, which moves on when
+  //   the frame, camera, frustum or pass changes;
+  // - uniform functions with a `sharedKey` (their value doesn't depend on the command): once
+  //   per epoch and key. The tileset's shader and the shadow map tag theirs;
+  // - everything else, and automatic textures (some are swapped mid-frame): every draw.
+  {
+    file: '/Renderer/UniformState.js',
+    find: `UniformState.prototype.updateCamera = function (camera) {`,
+    replace: `UniformState.prototype.updateCamera = function (camera) {
+  this._epoch = (this._epoch ?? 0) + 1;`
+  },
+  {
+    file: '/Renderer/UniformState.js',
+    find: `UniformState.prototype.updateFrustum = function (frustum) {`,
+    replace: `UniformState.prototype.updateFrustum = function (frustum) {
+  this._epoch = (this._epoch ?? 0) + 1;`
+  },
+  {
+    file: '/Renderer/UniformState.js',
+    find: `UniformState.prototype.updatePass = function (pass) {
+  this._pass = pass;`,
+    replace: `UniformState.prototype.updatePass = function (pass) {
+  if (this._pass !== pass) {
+    this._epoch = (this._epoch ?? 0) + 1;
+  }
+  this._pass = pass;`
+  },
+  {
+    file: '/Renderer/ShaderProgram.js',
+    find: `ShaderProgram.prototype._setUniforms = function (
+  uniformMap,
+  uniformState,
+  validate,
+) {
+  let len;
+  let i;
+`,
+    replace: `const perDrawUniform = /model|normal|viewport|encodedCameraPositionMC/i;
+const sharedSignatures = new Map();
+
+// The program's uniforms that must be looked at on every draw.
+function createDrawPlan(program) {
+  return {
+    uniforms: program._uniforms,
+    epoch: undefined,
+    signature: undefined,
+    automatic: program._automaticUniforms.filter(
+      (au) =>
+        perDrawUniform.test(au.uniform.name) ||
+        defined(au.uniform.textureUnitIndex) ||
+        Array.isArray(au.uniform.value),
+    ),
+    samplers: program._uniforms.filter(
+      (u) => defined(u.textureUnitIndex) || typeof u._setSampler === "function",
+    ),
+  };
+}
+
+// Which of a uniform map's functions the program needs per draw, and which are shared.
+function createMapPlan(program, uniformMap) {
+  const own = [];
+  let signature = "";
+  for (const mu of program._manualUniforms) {
+    const key = uniformMap[mu.name].sharedKey;
+    if (defined(key)) {
+      signature += key + ";";
+    } else {
+      own.push(mu);
+    }
+  }
+  if (!sharedSignatures.has(signature)) {
+    sharedSignatures.set(signature, signature);
+  }
+  return {
+    uniforms: program._uniforms,
+    own: own,
+    signature: sharedSignatures.get(signature),
+  };
+}
+
+const mapPlans = new WeakMap();
+
+ShaderProgram.prototype._setUniforms = function (
+  uniformMap,
+  uniformState,
+  validate,
+) {
+  let len;
+  let i;
+
+  let plan = this._drawPlan;
+  if (!defined(plan) || plan.uniforms !== this._uniforms) {
+    plan = this._drawPlan = createDrawPlan(this);
+  }
+  let mapPlan;
+  if (defined(uniformMap)) {
+    mapPlan = mapPlans.get(uniformMap);
+    if (!defined(mapPlan) || mapPlan.uniforms !== this._uniforms) {
+      mapPlan = createMapPlan(this, uniformMap);
+      mapPlans.set(uniformMap, mapPlan);
+    }
+  }
+  const signature = defined(mapPlan) ? mapPlan.signature : undefined;
+  if (
+    !validate &&
+    defined(uniformState._epoch) &&
+    plan.epoch === uniformState._epoch &&
+    plan.signature === signature
+  ) {
+    if (defined(mapPlan)) {
+      const own = mapPlan.own;
+      for (i = 0; i < own.length; ++i) {
+        const mu = own[i];
+        mu.value = uniformMap[mu.name]();
+        if (!defined(mu.textureUnitIndex)) {
+          mu.set();
+        }
+      }
+    }
+    const automatic = plan.automatic;
+    for (i = 0; i < automatic.length; ++i) {
+      const au = automatic[i];
+      au.uniform.value = au.automaticUniform.getValue(uniformState);
+      if (!defined(au.uniform.textureUnitIndex)) {
+        au.uniform.set();
+      }
+    }
+    // Other programs may have used the texture units since.
+    const samplers = plan.samplers;
+    for (i = 0; i < samplers.length; ++i) {
+      samplers[i].set();
+    }
+    return;
+  }
+  plan.epoch = uniformState._epoch;
+  plan.signature = signature;
+`
+  },
+  // Re-binding the texture a unit already holds, up to ten times per tile. `gl.boundTextures`
+  // is kept by the engine's trackTextureUnits (textureUnits.ts); without it nothing changes.
+  {
+    file: '/Renderer/createUniform.js',
+    find: `    const gl = this._gl;
+    gl.activeTexture(gl.TEXTURE0 + this.textureUnitIndex);
+
+    const v = this.value;
+    gl.bindTexture(v._target, v._texture);`,
+    replace: `    const gl = this._gl;
+    const v = this.value;
+    const bound = gl.boundTextures;
+    if (defined(bound) && bound[this.textureUnitIndex] === v._texture) {
+      return;
+    }
+    gl.activeTexture(gl.TEXTURE0 + this.textureUnitIndex);
+    gl.bindTexture(v._target, v._texture);`
+  },
+  // The shadow map's receive uniforms are new functions for every command but read the same
+  // shadow map: mark them as shared (see the uniforms patch).
+  {
+    file: '/Scene/ShadowMap.js',
+    find: `  return combine(uniforms, mapUniforms, false);
+}`,
+    replace: `  shadowMap._sharedId ??= ++shadowMapCount;
+  const prefix = "shadow" + shadowMap._sharedId + (isTerrain ? "t:" : "p:");
+  for (const name of Object.keys(mapUniforms)) {
+    if (typeof mapUniforms[name] === "function") {
+      mapUniforms[name].sharedKey = prefix + name;
+    }
+  }
+
+  return combine(uniforms, mapUniforms, false);
+}
+let shadowMapCount = 0;`
+  },
+  // Early depth test for the 3D tiles. Writing the logarithmic depth in the fragment shader
+  // turns the GPU's early depth test off, so terrain hidden behind a nearer ridge was fully
+  // shaded. With `context.earlyDepth` (EarlyDepth.ts), tiles are rasterized at a depth that is
+  // never beyond the one they write: the tangent, at the tile's distance, to the logarithmic
+  // depth as a function of 1/w. That function is convex, so the tangent stays below it, and it
+  // is linear in 1/w, so it interpolates exactly. `depth_greater` lets the GPU reject on it.
+  {
+    file: '/Scene/DerivedCommand.js',
+    find: 'import ShaderSource from "../Renderer/ShaderSource.js";',
+    replace: 'import ShaderSource from "../Renderer/ShaderSource.js";\nimport Pass from "../Renderer/Pass.js";'
+  },
+  {
+    file: '/Scene/DerivedCommand.js',
+    find: 'function getLogDepthShaderProgram(context, shaderProgram) {',
+    replace: 'function getLogDepthShaderProgram(context, shaderProgram, earlyDepth) {'
+  },
+  {
+    file: '/Scene/DerivedCommand.js',
+    find: `  fs.defines.push("LOG_DEPTH");
+
+  let writesLogDepth = false;
+  let sources = vs.sources;`,
+    replace: `  fs.defines.push("LOG_DEPTH");
+  if (earlyDepth) {
+    vs.defines.push("EARLY_DEPTH");
+    fs.defines.push("EARLY_DEPTH");
+    fs.sources.unshift("#extension GL_EXT_conservative_depth : require\\n");
+  }
+
+  let writesLogDepth = false;
+  let sources = vs.sources;`
+  },
+  {
+    file: '/Scene/DerivedCommand.js',
+    find: `    result.command.shaderProgram = getLogDepthShaderProgram(
+      context,
+      command.shaderProgram,
+    );`,
+    replace: `    result.command.shaderProgram = getLogDepthShaderProgram(
+      context,
+      command.shaderProgram,
+      defined(context.earlyDepth) &&
+        command.pass === Pass.CESIUM_3D_TILE &&
+        !command.renderState?.polygonOffset?.enabled,
+    );`
+  },
+  {
+    file: '/Shaders/Builtin/Functions/writeLogDepth.js',
+    find: 'in float v_depthFromNearPlusOne;\\n\\\n',
+    replace: `in float v_depthFromNearPlusOne;\\n\\
+#ifdef EARLY_DEPTH\\n\\
+layout(depth_greater) out highp float gl_FragDepth;\\n\\
+#endif\\n\\
+`
+  },
+  {
+    file: '/Shaders/Builtin/Functions/vertexLogDepth.js',
+    find: `    gl_Position = czm_updatePositionDepth(gl_Position);\\n\\
+`,
+    replace: `    gl_Position = czm_updatePositionDepth(gl_Position);\\n\\
+#ifdef EARLY_DEPTH\\n\\
+    float near = czm_currentFrustum.x;\\n\\
+    float perLog = 1.4426950408889634 * czm_oneOverLog2FarDepthFromNearPlusOne;\\n\\
+    // Not so close to the near plane that the curve (convex from 2 near on) dips below the tangent.\\n\\
+    float at = max(-czm_modelView[3].z, near * (2.0 + 2.0 / perLog));\\n\\
+    float atDepth = at - near + 1.0;\\n\\
+    float limit = perLog * (log(atDepth) + at / atDepth) - 1e-6;\\n\\
+    gl_Position.z = 2.0 * (limit * gl_Position.w - perLog * at * at / atDepth) - gl_Position.w;\\n\\
+#endif\\n\\
+`
+  },
+  // That depth goes below 0 in front of the tile's distance: clamp it instead of clipping there.
+  {
+    file: '/Renderer/Context.js',
+    find: `  shaderProgram._bind();
+
+  context._maxFrameTextureUnitIndex`,
+    replace: `  shaderProgram._bind();
+  const earlyDepth = context.earlyDepth;
+  if (defined(earlyDepth)) {
+    const clamp = (shaderProgram._earlyDepth ??=
+      shaderProgram._fragmentShaderText.includes("#define EARLY_DEPTH"));
+    if (clamp !== earlyDepth.clamping) {
+      earlyDepth.clamping = clamp;
+      if (clamp) {
+        context._gl.enable(earlyDepth.DEPTH_CLAMP);
+      } else {
+        context._gl.disable(earlyDepth.DEPTH_CLAMP);
+      }
+    }
+  }
+
+  context._maxFrameTextureUnitIndex`
+  },
+  // Google's nested tileset files hold hundreds of tiles each, all created in one go, and most
+  // of that time (20 ms and more per file) went into parsing and combining every tile's URL.
+  // Most of those tiles are never requested: derive the URL when it is first read.
+  {
+    file: '/Scene/Cesium3DTile.js',
+    find: `      contentResource = baseResource.getDerivedResource({
+        url: contentHeaderUri,
+      });
+      serverKey = RequestScheduler.getServerKey(
+        contentResource.getUrlComponent(),
+      );`,
+    replace: `      contentUri = contentHeaderUri;`
+  },
+  {
+    file: '/Scene/Cesium3DTile.js',
+    find: `  let contentResource;
+  let serverKey;
+
+  baseResource = Resource.createIfNeeded(baseResource);`,
+    replace: `  let contentResource;
+  let contentUri;
+
+  // This would copy the parent's resource for every tile.
+  if (!(baseResource instanceof Resource)) {
+    baseResource = Resource.createIfNeeded(baseResource);
+  }`
+  },
+  {
+    file: '/Scene/Cesium3DTile.js',
+    find: `  this._contentResource = contentResource;
+`,
+    replace: `  this._contentUri = contentUri;
+  this._contentBase = defined(contentUri) ? baseResource : undefined;
+  this._contentResource = contentResource;
+`
+  },
+  {
+    file: '/Scene/Cesium3DTile.js',
+    find: `  this._serverKey = serverKey;
+`,
+    replace: `  this._contentServerKey = undefined;
+`
+  },
+  {
+    file: '/Scene/Cesium3DTile.js',
+    find: `Object.defineProperties(Cesium3DTile.prototype, {
+`,
+    replace: `Object.defineProperties(Cesium3DTile.prototype, {
+  _contentResource: {
+    get: function () {
+      if (defined(this._contentBase)) {
+        this._contentDerived = this._contentBase.getDerivedResource({
+          url: this._contentUri,
+        });
+        this._contentBase = undefined;
+      }
+      return this._contentDerived;
+    },
+    set: function (value) {
+      if (defined(value)) {
+        this._contentBase = undefined;
+      }
+      this._contentDerived = value;
+    },
+  },
+  _serverKey: {
+    get: function () {
+      if (!defined(this._contentServerKey) && defined(this._contentUri)) {
+        this._contentServerKey = RequestScheduler.getServerKey(
+          this._contentResource.getUrlComponent(),
+        );
+      }
+      return this._contentServerKey;
+    },
+  },
+`
   }
 ]
 
@@ -297,7 +685,7 @@ export function cesiumOptimizations(): CesiumTransformPlugin {
         if (!out.includes(patch.find)) {
           throw new Error(`photoearth:cesium-optimizations: Cesium changed, patch no longer applies to ${patch.file}:\n${patch.find}`)
         }
-        out = out.replace(patch.find, patch.replace)
+        out = out.replace(patch.find, () => patch.replace)
       }
       return out === code ? null : { code: out, map: null }
     }
