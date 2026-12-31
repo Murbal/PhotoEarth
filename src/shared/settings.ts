@@ -141,6 +141,7 @@ export function defaultSettings(): Settings {
     viewshed: defaultViewshed(),
     homeRange: defaultHomeRange(),
     trees: true,
+    paths: false,
     bookmarkIncludeTime: true,
     showLocationMarkers: true,
     onboardingComplete: false
@@ -321,6 +322,7 @@ export function sanitizeSettings(raw: Json): Settings {
     },
     homeRange: sanitizeHomeRange(r.homeRange),
     trees: bool(r.trees, d.trees),
+    paths: bool(r.paths, d.paths),
     bookmarkIncludeTime: bool(r.bookmarkIncludeTime, d.bookmarkIncludeTime),
     showLocationMarkers: bool(r.showLocationMarkers, d.showLocationMarkers),
     onboardingComplete: bool(r.onboardingComplete, d.onboardingComplete)

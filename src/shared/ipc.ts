@@ -32,6 +32,7 @@ export const IPC = {
   placesAutocomplete: 'places:autocomplete',
   placesDetails: 'places:details',
   placesTile: 'places:tile',
+  placesPaths: 'places:paths',
   weatherForecast: 'weather:forecast',
   mapsResolveShortLink: 'maps:resolve-short-link',
   canopyBlock: 'canopy:block'

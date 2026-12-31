@@ -210,6 +210,8 @@ export interface Settings {
    * to Meta's AWS bucket (and Land Tirol's map server).
    */
   trees: boolean
+  /** Footpaths and tracks near the camera, on the ground and, more faintly, behind trees. */
+  paths: boolean
   bookmarkIncludeTime: boolean
   /** Markers for the saved locations on the map. */
   showLocationMarkers: boolean
@@ -530,6 +532,22 @@ export interface PlaceTile {
   attribution: string
 }
 
+/** Kinds of ways drawn on the 3D view: footpaths (and steps, cycle and bridle paths), and forest or farm tracks. */
+export type PathKind = 'path' | 'track'
+
+export interface PathLine {
+  kind: PathKind
+  bridge: boolean
+  /** Longitude, latitude, longitude, latitude, … in degrees. */
+  points: number[]
+}
+
+export interface PathTile {
+  lines: PathLine[]
+  /** The source's credit (HTML). */
+  attribution: string
+}
+
 export interface AutocompleteRequest {
   input: string
   sessionToken: string
@@ -650,6 +668,8 @@ export interface PhotoEarthApi {
     details(placeId: string, sessionToken: string): Promise<Result<PlaceDetails>>
     /** The named places in one vector tile (for map labels and the horizon's peaks; no key). */
     tile(request: PlaceTileRequest): Promise<Result<PlaceTile>>
+    /** The footpaths and tracks in one vector tile of the same source. */
+    paths(request: PlaceTileRequest): Promise<Result<PathTile>>
   }
   weather: {
     /** Hourly forecast for the next 16 days at each point (Open-Meteo, no key). */

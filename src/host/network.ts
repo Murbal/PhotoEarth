@@ -14,6 +14,7 @@ import type {
   AutocompleteRequest,
   PlaceDetails,
   PlaceSuggestion,
+  PathTile,
   PlaceTile,
   PlaceTileRequest,
   Result,
@@ -22,6 +23,7 @@ import type {
   WeatherRequest,
   WeatherSeries
 } from '@shared/types'
+import { parsePathTile } from './pathTiles'
 import { parsePlaceTile, parseTileJson, tileUrl, type TileSource } from './placeTiles'
 import { resolveShortLink, type ManualRedirectFetch } from './shortLinks'
 
@@ -64,6 +66,7 @@ export interface Network {
   placesAutocomplete(key: string | null, req: AutocompleteRequest): Promise<Result<PlaceSuggestion[]>>
   placeDetails(key: string | null, placeId: string, sessionToken: string): Promise<Result<PlaceDetails>>
   placeTile(req: PlaceTileRequest): Promise<Result<PlaceTile>>
+  pathTile(req: PlaceTileRequest): Promise<Result<PathTile>>
   weatherForecast(req: WeatherRequest): Promise<Result<WeatherSeries[]>>
   mapsShortLink(url: string): Promise<Result<ResolvedMapsLink>>
 }
@@ -201,20 +204,24 @@ export function createNetwork(http: HttpClient): Network {
     return entry.loaded
   }
 
-  async function placeTile(req: PlaceTileRequest): Promise<Result<PlaceTile>> {
+  /** A vector tile's content with its source's credit; `empty` where the source has no tile. */
+  async function vectorTile<T extends object>(req: PlaceTileRequest, empty: T, parse: (body: Uint8Array) => T): Promise<Result<T & { attribution: string }>> {
     const source = await tileSource(req.source)
     if (!source.ok) return source
     const { template, attribution } = source.data
     const res = await http.requestBytes(tileUrl(template, req), 20000)
     // Some servers answer this way where a tile would be empty.
-    if (res.status === 404 || res.status === 204) return { ok: true, data: { places: [], attribution } }
+    if (res.status === 404 || res.status === 204) return { ok: true, data: { ...empty, attribution } }
     if (!okStatus(res.status)) return { ok: false, error: placeNamesError(res.status) }
     try {
-      return { ok: true, data: { places: parsePlaceTile(res.body, req), attribution } }
+      return { ok: true, data: { ...parse(res.body), attribution } }
     } catch {
       return { ok: false, error: { status: 'error', message: 'Unexpected response from the place name server.' } }
     }
   }
+
+  const placeTile = (req: PlaceTileRequest): Promise<Result<PlaceTile>> => vectorTile(req, { places: [] }, (body) => ({ places: parsePlaceTile(body, req) }))
+  const pathTile = (req: PlaceTileRequest): Promise<Result<PathTile>> => vectorTile(req, { lines: [] }, (body) => ({ lines: parsePathTile(body, req) }))
 
   /** Open-Meteo hourly forecast (free, no key; the request carries only the coordinates). */
   async function weatherForecast(req: WeatherRequest): Promise<Result<WeatherSeries[]>> {
@@ -243,5 +250,5 @@ export function createNetwork(http: HttpClient): Network {
     return resolveShortLink(url, { fetch: http.singleHop, isOnline: () => http.isOnline() })
   }
 
-  return { validateKeys, placesAutocomplete, placeDetails, placeTile, weatherForecast, mapsShortLink }
+  return { validateKeys, placesAutocomplete, placeDetails, placeTile, pathTile, weatherForecast, mapsShortLink }
 }
