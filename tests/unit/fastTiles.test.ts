@@ -109,3 +109,32 @@ describe('FastTiles', () => {
     expect(casterVisible((makeFrame() as unknown as { cullingVolume: Parameters<typeof casterVisible>[0] }).cullingVolume, {})).toBe(true)
   })
 })
+
+describe('cached draw commands', () => {
+  it('are not replayed for a tile that was unloaded and loaded again', () => {
+    cesiumTileMethods()
+    const tile = makeTile(undefined, 500)
+    const tileset = { ...TILESET, _heatmap: {} } as unknown as Parameters<TileInternals['update']>[0]
+    const load = (command: object) => {
+      const _model = { _ready: true, _show: true, _drawCommandsBuilt: true, _texturesLoaded: true, _loader: { incrementallyLoadTextures: false }, _activeAnimations: [], _credits: [] }
+      const update = (_: unknown, frame: CesiumFrameState) => void frame.commandList.push(command)
+      tile._content = { _model, update, applyDebugSettings: () => undefined } as unknown as TileInternals['_content']
+    }
+    const before = { name: 'old' }
+    const after = { name: 'new' }
+    let frameNumber = 0
+    const drawn = (isRender = true) => {
+      const commandList: unknown[] = []
+      const frame = { ...makeFrame(), frameNumber: ++frameNumber, commandList, passes: { render: isRender, pick: false }, fog: { enabled: false, renderable: false } }
+      tile.update(tileset, frame as unknown as CesiumFrameState, { isRender })
+      return commandList
+    }
+    load(before)
+    expect(drawn()).toStrictEqual([before])
+    expect(drawn()).toStrictEqual([before])
+    // A height query's pass, not a render, is the first to see the new model.
+    load(after)
+    expect(drawn(false)).toStrictEqual([after])
+    expect(drawn()).toStrictEqual([after])
+  })
+})

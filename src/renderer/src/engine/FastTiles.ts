@@ -75,8 +75,9 @@ export interface TileInternals extends Internals {
   /** Ours: the box above (null: not an oriented box), and the transform epoch it was made in. */
   peBox?: Box | null
   peEpoch?: number
-  /** Ours: the draw commands of the last full update, and the settings it was made with. */
+  /** Ours: the draw commands of the last full update, and the model and settings it was made with. */
   peCommands?: unknown[]
+  peModel?: ModelInternals
   peSettings?: number
 }
 
@@ -354,7 +355,8 @@ function update(this: TileInternals, ts: TilesetInternals, frameState: CesiumFra
   if (!settings.supported || this._colorDirty || this._expiredContent !== undefined) return cesiumUpdate.call(this, ts, frameState, passOptions)
   const model = this._content?._model
   const list = fs.commandList
-  if (model && this.peSettings === settings.id && this.peCommands && model._drawCommandsBuilt && model._show) {
+  // A tile that was unloaded and loaded again has a new model; the old one's commands are destroyed.
+  if (model && this.peModel === model && this.peSettings === settings.id && this.peCommands && model._drawCommandsBuilt && model._show) {
     for (const command of this.peCommands) list.push(command)
     for (const credit of model._credits) fs.creditDisplay.addCreditToNextFrame(credit)
     this._commandsLength = this.peCommands.length
@@ -364,6 +366,7 @@ function update(this: TileInternals, ts: TilesetInternals, frameState: CesiumFra
   cesiumUpdate.call(this, ts, frameState, passOptions)
   const settled = model !== undefined && isSettled(model) && list.length > start
   this.peCommands = settled ? list.slice(start) : undefined
+  this.peModel = settled ? model : undefined
   this.peSettings = settings.id
 }
 
