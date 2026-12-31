@@ -60,7 +60,7 @@ The bar on the left holds the main tools:
 - **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
 - **Viewfinder**: the view through a real lens.
 - **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Face light*, *Home Range*, *Elevation profile* and *Fly mode*.
-- **Layers**: everything the map can show: place names, trees, light pollution, light and shadows, the night sky, direction lines and terrain height.
+- **Layers**: everything the map can show: place names, trees, footpaths and tracks, light pollution, light and shadows, the night sky, direction lines and terrain height.
 - **Saved**: your scouting locations.
 
 Side panels open one at a time beside the bar, and tool panels one at a time at the bottom, with tabs when several are open. The camera controls are at the bottom right.
@@ -303,12 +303,20 @@ In some regions Google's 3D tiles have modeled trees; in others the forest is on
 - **The shapes are rough** and the heights are estimates. Thin rows and single trees can be too low or missing, and the images behind the worldwide map are several years old. No trees in the app doesn't prove a free view.
 - They're for looking only: the horizon, visible area, sun times and place name tools don't take them into account.
 
+## Footpaths and tracks
+
+*Layers → Footpaths and tracks* (off by default) draws the paths within 3 km of a camera less than 3 km above the ground: footpaths in orange, forest and farm tracks in pale. Trees in front make them fainter instead of hiding them; hills hide them. Roads are left out.
+
+- **The lines** are OpenStreetMap's, from the same vector tiles as the place names, at zoom 14 (some 45 tiles for one place in the Alps). `lib/paths.ts` joins the pieces across tiles and rounds the corners.
+- **Their heights** are read from the loaded tiles while the camera rests, so in a new area they appear shortly after it stops. Where trees and roofs are modeled, the surface isn't the ground: it is estimated from the low points along each path. Under dense trees or next to cliffs a line can be some meters off.
+- Paths can also be some meters off the photo, and not every path is mapped. A line doesn't say that a path is open, passable or easy.
+
 ## Known limitations
 
 - It's developed and tested mainly on Windows (RTX 3060). The automated suite is unit tests only and runs without keys, so rendering with live Google and Cesium data is checked by hand.
 - The first time a new shader variant is needed (a new kind of tile, a setting change) Cesium compiles it synchronously, a 60–120 ms hitch with a cold GPU shader cache. Chromium's on-disk shader cache makes later sessions much faster.
 - Terrain shadows cover ±80 km around the view. Wider views (camera above ~100 km) get no cast shadows outside that area, where they'd be sub-pixel anyway. They follow Cesium World Terrain, so they're only as accurate as its heights (bare earth in most places, so forest canopy doesn't cast).
-- OpenFreeMap runs on donations and promises no uptime. Its terms don't allow collecting data in bulk, so the app only loads the tiles a view needs, at most 120 a minute (a guard against runaway requests). Coverage follows OpenStreetMap: dense in the Alps, thinner in remote regions.
+- OpenFreeMap runs on donations and promises no uptime. Its terms don't allow collecting data in bulk, so the app only loads the tiles a view needs, at most 120 a minute for names and as many for paths (a guard against runaway requests). Coverage follows OpenStreetMap: dense in the Alps, thinner in remote regions.
 - The forecast is Open-Meteo's "best match" blend of weather models: higher-resolution ones for the first days, coarser global ones further out, so the later days are rough and local effects (valley fog, a lake's own cloud) are missed. The sunrise/sunset rating is a heuristic from cloud cover, not a model of sky colour.
 - Google Maps short links (`maps.app.goo.gl`) can't be resolved offline; paste the full URL.
 - *Go to my location* asks the operating system, so it's only as accurate as its answer (Wi-Fi or a rough network position on most PCs), and location access must be allowed there. On Linux, Chromium uses Google's geolocation service instead, which needs a key with the Geolocation API in the `GOOGLE_API_KEY` environment variable; without one the button reports that there's no location.

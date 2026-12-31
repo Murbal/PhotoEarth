@@ -59,6 +59,7 @@ import { GoogleImagery } from './GoogleImagery'
 import { HorizonTool } from './HorizonTool'
 import { LightPollution, type OverlayView } from './LightPollution'
 import { locationPin, MapPins, shotPin } from './MapPins'
+import { PathLayer } from './paths/PathLayer'
 import { PlaceLabels } from './PlaceLabels'
 import { PlaceTiles } from './PlaceTiles'
 import { PointInspector } from './PointInspector'
@@ -101,6 +102,7 @@ function subscribeJson<T>(selector: (s: AppState) => T, listener: (value: T) => 
 
 /** Names from the place tiles are on the map or in the open horizon panel. */
 const namesShown = (st: AppState): boolean => st.settings.placeLabels || (st.horizon.open && st.settings.horizon.peakNames)
+const pathsOrNames = (st: AppState): boolean => namesShown(st) || st.settings.paths
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))])
@@ -126,6 +128,7 @@ export class Engine {
   readonly milkyWay: MilkyWayController
   readonly nightSky: NightSky
   readonly trees: TreeLayer
+  readonly paths: PathLayer
   readonly globeMaterial: GlobeMaterial
   readonly profile: ProfileTool
   readonly horizon: HorizonTool
@@ -284,6 +287,18 @@ export class Engine {
       () => this.tiles.tileset?.maximumScreenSpaceError ?? Infinity
     )
     scene.primitives.add(this.trees)
+    this.paths = new PathLayer(
+      scene,
+      (req) => window.photoearth.places.paths(req),
+      () => this.sun.daylight,
+      (position) => {
+        const { tileset } = this.tiles
+        return tileset && appState().tilesetReady ? tileset.getHeight(position, scene) : scene.globe.getHeight(position)
+      },
+      () => (appState().tilesetReady ? (this.tiles.tileset?.tilesLoaded ?? false) : scene.globe.tilesLoaded),
+      (attribution) => this.placeTiles.setAttribution(attribution)
+    )
+    scene.primitives.add(this.paths)
     this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed)
     this.profile = new ProfileTool(
       this.widget,
@@ -353,7 +368,8 @@ export class Engine {
     this.applyTrees(s.settings.trees)
     this.applyMode()
     this.configurePlaceNames()
-    this.placeTiles.setInUse(namesShown(s))
+    this.applyPaths()
+    this.placeTiles.setInUse(pathsOrNames(s))
     this.readouts.refresh()
     this.sun.update()
     this.moon.update()
@@ -497,6 +513,11 @@ export class Engine {
     this.creditTrees()
   }
 
+  private applyPaths(): void {
+    const { paths, placeNamesUrl } = appState().settings
+    this.paths.configure(placeNamesUrl, paths)
+  }
+
   private creditTrees(): void {
     const { trees } = appState()
     const shown = trees === 'loading' || trees === 'ready' || trees === 'unavailable'
@@ -519,6 +540,7 @@ export class Engine {
         () => {
           this.applyMode()
           this.trees.surfaceChanged()
+          this.paths.surfaceChanged()
         }
       )
     )
@@ -537,6 +559,7 @@ export class Engine {
     s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.detailShadows, st.settings.lightPreview], () => this.applyLighting()))
     s.push(subscribeJson((st) => st.settings.nightSky, (ns) => this.nightSky.configure(ns)))
     s.push(useAppStore.subscribe((st) => st.settings.trees, (on) => this.applyTrees(on)))
+    s.push(subscribeJson((st) => [st.settings.paths, st.settings.placeNamesUrl], () => this.applyPaths()))
     s.push(useAppStore.subscribe((st) => st.trees, () => this.creditTrees()))
     s.push(subscribeJson((st) => st.settings.showSunIndicator, () => this.sun.update()))
     s.push(subscribeJson((st) => st.settings.showMoonIndicator, () => this.moon.updateIndicator()))
@@ -563,7 +586,7 @@ export class Engine {
         }
       )
     )
-    s.push(subscribeJson((st) => namesShown(st), (shown) => this.placeTiles.setInUse(shown)))
+    s.push(subscribeJson((st) => pathsOrNames(st), (shown) => this.placeTiles.setInUse(shown)))
     s.push(
       subscribeJson(
         (st) => [st.settings.shadows, st.settings.lighting, st.terrainReady],
@@ -889,6 +912,7 @@ export class Engine {
   private onMoveStart(): void {
     this.moving = true
     this.trees.setMoving(true)
+    this.paths.setMoving(true)
     this.tiles.setMoving(true)
     this.terrainShadows.setMoving(true)
     setUploadBudgets(this.scene, true)
@@ -897,6 +921,7 @@ export class Engine {
   private onMoveEnd(): void {
     this.moving = false
     this.trees.setMoving(false)
+    this.paths.setMoving(false)
     this.tiles.setMoving(false)
     this.terrainShadows.setMoving(false)
     setUploadBudgets(this.scene, false)
@@ -935,6 +960,7 @@ export class Engine {
       this.readouts.refresh()
       this.labels.refresh()
       this.trees.settled()
+      this.paths.settled()
       this.homeRange.stopLabels.refresh()
     }, 300)
   }

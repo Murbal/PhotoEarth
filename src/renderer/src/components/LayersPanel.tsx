@@ -116,6 +116,14 @@ export function LayersPanel() {
                       : 'Heights are estimates, and single trees or new growth can be missing. A clear view here may not be clear on site.'}
             </div>
           </Toggle>
+          <Toggle
+            label="Footpaths and tracks"
+            title="From OpenStreetMap, within 3 km of a low camera. Fainter where trees hide them."
+            checked={s.paths}
+            onChange={(d, on) => void (d.paths = on)}
+          >
+            <div className="hint">Orange: footpaths. Pale: forest and farm tracks. They can be some meters off the photo, and not every path is mapped.</div>
+          </Toggle>
           <Toggle label="Light pollution" keys="K" checked={s.lightPollution.enabled} onChange={(d, on) => void (d.lightPollution.enabled = on)}>
             <LightPollutionOptions />
           </Toggle>

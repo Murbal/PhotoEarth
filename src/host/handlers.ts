@@ -1,5 +1,6 @@
 import { CANOPY_OVERVIEWS, canopyBlocksPerTile, isCanopyQuadkey, type CanopyBlockRequest } from '@shared/canopy'
 import { IPC } from '@shared/ipc'
+import { PATH_TILE_ZOOM } from '@shared/paths'
 import { PLACE_TILE_MAX_ZOOM, placeNamesUrl } from '@shared/placeNames'
 import { sanitizeSettings } from '@shared/settings'
 import { buildShotRecipe, safeShotFilename } from '@shared/shots'
@@ -146,6 +147,14 @@ export function createHandlers(ctx: HostContext): Handlers {
         return { ok: false, error: { status: 'error', message: 'Invalid place name request.' } }
       }
       return network.placeTile({ source: url, z, x, y })
+    },
+    [IPC.placesPaths]: (req) => {
+      const { source, z, x, y } = (req ?? {}) as Partial<PlaceTileRequest>
+      const url = placeNamesUrl(source)
+      if (!url || z !== PATH_TILE_ZOOM || !inRange(x, 2 ** z) || !inRange(y, 2 ** z)) {
+        return { ok: false, error: { status: 'error', message: 'Invalid path request.' } }
+      }
+      return network.pathTile({ source: url, z, x, y })
     },
     [IPC.weatherForecast]: (req) => {
       const points = ((req ?? {}) as Partial<WeatherRequest>).points

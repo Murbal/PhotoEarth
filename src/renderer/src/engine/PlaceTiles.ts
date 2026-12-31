@@ -54,7 +54,8 @@ export class PlaceTiles {
     this.updateCredit()
   }
 
-  private setAttribution(attribution: string): void {
+  /** The source's credit; the paths, which come from the same source, report it too. */
+  setAttribution(attribution: string): void {
     if (attribution === this.attribution) return
     this.attribution = attribution
     this.updateCredit(true)
@@ -69,7 +70,7 @@ export class PlaceTiles {
     if (show && !this.credit) {
       // Says what it is for, which keeps it apart from Google's credits. Cesium sanitizes the HTML.
       // The class lets the status bar shorten it instead of leaving it out.
-      this.credit = new Credit(`<span class="names-credit">Place names: ${this.attribution}</span>`, true)
+      this.credit = new Credit(`<span class="names-credit">Names and paths: ${this.attribution}</span>`, true)
       this.creditDisplay.addStaticCredit(this.credit)
     }
   }
