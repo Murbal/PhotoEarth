@@ -62,7 +62,7 @@ const singleHopFetch: ManualRedirectFetch = (url, { signal }) =>
   })
 
 /** Electron's network stack (Chromium's, with the system proxy and certificates). */
-const electronHttp: HttpClient = {
+export const electronHttp: HttpClient = {
   async request(url, init, timeoutMs) {
     try {
       const res = await net.fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
@@ -71,9 +71,9 @@ const electronHttp: HttpClient = {
       return { status: 0, body: '' }
     }
   },
-  async requestBytes(url, timeoutMs) {
+  async requestBytes(url, timeoutMs, headers) {
     try {
-      const res = await net.fetch(url, { signal: AbortSignal.timeout(timeoutMs), credentials: 'omit' })
+      const res = await net.fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs), credentials: 'omit' })
       return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) }
     } catch {
       return { status: 0, body: new Uint8Array() }

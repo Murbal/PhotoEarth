@@ -1,5 +1,6 @@
 // Types shared by the main, preload and renderer processes.
 
+import type { CanopyBlockRequest, CanopyBlockResult } from './canopy'
 import type { ParsedLocation } from './coords'
 
 export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra'
@@ -203,6 +204,12 @@ export interface Settings {
   horizon: HorizonSettings
   viewshed: ViewshedSettings
   homeRange: HomeRangeSettings
+  /**
+   * Trees drawn near a low camera where the 3D tiles are flat, from Meta / WRI tree heights; in
+   * Tyrol, trees and buildings from Land Tirol's laser scan. Sends the area around the camera
+   * to Meta's AWS bucket (and Land Tirol's map server).
+   */
+  trees: boolean
   bookmarkIncludeTime: boolean
   /** Markers for the saved locations on the map. */
   showLocationMarkers: boolean
@@ -651,6 +658,10 @@ export interface PhotoEarthApi {
   maps: {
     /** Follows a maps.app.goo.gl / goo.gl/maps link to its google.com/maps URL (online, no key). */
     resolveShortLink(url: string): Promise<Result<ResolvedMapsLink>>
+  }
+  canopy: {
+    /** One 512 × 512 block of tree (and building) heights. */
+    block(request: CanopyBlockRequest): Promise<CanopyBlockResult>
   }
   /** Asks the operating system where this device is (it may ask the user for permission first). */
   deviceLocation(): Promise<DeviceLocationResult>

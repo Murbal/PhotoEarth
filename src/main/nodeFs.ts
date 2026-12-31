@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { HostFs } from '../host/fs'
 
@@ -13,6 +13,11 @@ function atomicWrite(path: string, data: string | Uint8Array): void {
 export const nodeFs: HostFs = {
   exists: (path) => existsSync(path),
   readText: (path) => readFileSync(path, 'utf8'),
+  readBytes: (path) => readFileSync(path),
+  stat: (path) => {
+    const s = statSync(path, { throwIfNoEntry: false })
+    return s?.isFile() ? { size: s.size, modified: s.mtimeMs } : null
+  },
   writeText: (path, text) => atomicWrite(path, text),
   writeBytes: (path, bytes) => atomicWrite(path, bytes),
   copy: (from, to) => copyFileSync(from, to),

@@ -140,6 +140,7 @@ export function defaultSettings(): Settings {
     horizon: { moon: true, milkyWay: true, peakNames: true },
     viewshed: defaultViewshed(),
     homeRange: defaultHomeRange(),
+    trees: true,
     bookmarkIncludeTime: true,
     showLocationMarkers: true,
     onboardingComplete: false
@@ -319,6 +320,7 @@ export function sanitizeSettings(raw: Json): Settings {
       showRings: bool(vs.showRings, d.viewshed.showRings)
     },
     homeRange: sanitizeHomeRange(r.homeRange),
+    trees: bool(r.trees, d.trees),
     bookmarkIncludeTime: bool(r.bookmarkIncludeTime, d.bookmarkIncludeTime),
     showLocationMarkers: bool(r.showLocationMarkers, d.showLocationMarkers),
     onboardingComplete: bool(r.onboardingComplete, d.onboardingComplete)

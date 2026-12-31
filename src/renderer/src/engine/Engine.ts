@@ -6,6 +6,7 @@ import {
   CesiumWidget,
   Color,
   ContextLimits,
+  Credit,
   EllipsoidTerrainProvider,
   KeyboardEventModifier,
   PerspectiveFrustum,
@@ -13,10 +14,12 @@ import {
   ScreenSpaceEventType,
   type Scene
 } from 'cesium'
+import { CANOPY_CREDIT } from '@shared/canopy'
 import { locationRange } from '@shared/deviceLocation'
 import { estimateTarget, matchesFilter } from '@shared/locations'
 import { DEFAULT_VIEW } from '@shared/settings'
 import { shotSceneFromSettings } from '@shared/shots'
+import { TIROL_CREDIT } from '@shared/surface'
 import type {
   ApiCheck,
   ApiKeys,
@@ -77,6 +80,7 @@ import { TilePreloader } from './TilePreloader'
 import { TilesetManager } from './TilesetManager'
 import { enableEarlyDepth, type EarlyDepthContext } from './EarlyDepth'
 import { trackTextureUnits, type TrackedContext } from './textureUnits'
+import { TreeLayer } from './trees/TreeLayer'
 import { setUploadBudgets } from './uploadBudget'
 import { Viewfinder } from './Viewfinder'
 import { HomeRangeTool } from './HomeRangeTool'
@@ -121,6 +125,7 @@ export class Engine {
   readonly moon: MoonController
   readonly milkyWay: MilkyWayController
   readonly nightSky: NightSky
+  readonly trees: TreeLayer
   readonly globeMaterial: GlobeMaterial
   readonly profile: ProfileTool
   readonly horizon: HorizonTool
@@ -140,6 +145,7 @@ export class Engine {
   readonly shotMarkers: MapPins
   private readonly handler: ScreenSpaceEventHandler
   private readonly subs: Array<() => void> = []
+  private treesCredit: Credit | null = null
   private clickTimer: number | null = null
   private saveTimer: number | null = null
   private refreshTimer: number | null = null
@@ -265,6 +271,18 @@ export class Engine {
     this.moon = new MoonController(this.widget)
     this.milkyWay = new MilkyWayController(this.widget)
     this.nightSky = new NightSky(scene)
+    this.trees = new TreeLayer(
+      scene,
+      () => this.terrain?.provider ?? null,
+      this.terrainShadows.binding,
+      () => this.sun.daylight,
+      () => {
+        const { tileset } = this.tiles
+        return tileset && appState().tilesetReady ? (position) => tileset.getHeight(position, scene) : null
+      },
+      () => this.tiles.tileset?.tilesLoaded ?? false
+    )
+    scene.primitives.add(this.trees)
     this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed)
     this.profile = new ProfileTool(
       this.widget,
@@ -331,6 +349,7 @@ export class Engine {
     this.camera.configure(s.settings.navigation)
     this.viewshed.configure(s.settings.viewshed, s.settings.units)
     this.scene.verticalExaggeration = s.settings.verticalExaggeration
+    this.applyTrees(s.settings.trees)
     this.applyMode()
     this.configurePlaceNames()
     this.placeTiles.setInUse(namesShown(s))
@@ -471,9 +490,37 @@ export class Engine {
 
   // ───────────────────────────── store → scene ─────────────────────────────
 
+  /** The trees near a low camera, and the credit of their data while they show. */
+  private applyTrees(on: boolean): void {
+    this.trees.setEnabled(on)
+    this.creditTrees()
+  }
+
+  private creditTrees(): void {
+    const { trees } = appState()
+    const shown = trees === 'loading' || trees === 'ready' || trees === 'unavailable'
+    if (shown === (this.treesCredit !== null)) return
+    const { creditDisplay } = this.widget
+    if (this.treesCredit) {
+      creditDisplay.removeStaticCredit(this.treesCredit)
+      this.treesCredit = null
+    } else {
+      this.treesCredit = new Credit(`${CANOPY_CREDIT} · ${TIROL_CREDIT}`, false)
+      creditDisplay.addStaticCredit(this.treesCredit)
+    }
+  }
+
   private subscribe(): void {
     const s = this.subs
-    s.push(subscribeJson((st) => st.tilesetReady, () => this.applyMode()))
+    s.push(
+      subscribeJson(
+        (st) => st.tilesetReady,
+        () => {
+          this.applyMode()
+          this.trees.surfaceChanged()
+        }
+      )
+    )
     s.push(subscribeJson((st) => st.terrainReady, () => this.applyMode()))
     s.push(subscribeJson((st) => st.settings.quality, () => this.applyQuality()))
     s.push(subscribeJson((st) => st.settings.navigation, (n) => this.camera.configure(n)))
@@ -488,6 +535,8 @@ export class Engine {
     )
     s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.detailShadows, st.settings.lightPreview], () => this.applyLighting()))
     s.push(subscribeJson((st) => st.settings.nightSky, (ns) => this.nightSky.configure(ns)))
+    s.push(useAppStore.subscribe((st) => st.settings.trees, (on) => this.applyTrees(on)))
+    s.push(useAppStore.subscribe((st) => st.trees, () => this.creditTrees()))
     s.push(subscribeJson((st) => st.settings.showSunIndicator, () => this.sun.update()))
     s.push(subscribeJson((st) => st.settings.showMoonIndicator, () => this.moon.updateIndicator()))
     s.push(subscribeJson((st) => st.settings.showMilkyWayIndicator, () => this.milkyWay.updateIndicator()))
@@ -838,6 +887,7 @@ export class Engine {
   /** The camera started moving: trade a little detail for steady frames until it stops. */
   private onMoveStart(): void {
     this.moving = true
+    this.trees.setMoving(true)
     this.tiles.setMoving(true)
     this.terrainShadows.setMoving(true)
     setUploadBudgets(this.scene, true)
@@ -845,6 +895,7 @@ export class Engine {
 
   private onMoveEnd(): void {
     this.moving = false
+    this.trees.setMoving(false)
     this.tiles.setMoving(false)
     this.terrainShadows.setMoving(false)
     setUploadBudgets(this.scene, false)
@@ -882,6 +933,7 @@ export class Engine {
       if (this.moving) return this.scheduleRefresh()
       this.readouts.refresh()
       this.labels.refresh()
+      this.trees.settled()
       this.homeRange.stopLabels.refresh()
     }, 300)
   }
