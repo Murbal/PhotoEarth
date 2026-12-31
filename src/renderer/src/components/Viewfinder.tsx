@@ -38,7 +38,7 @@ function useViewportSize(): { width: number; height: number } {
 }
 
 /**
- * The crop frame: the window outside it dimmed, plus composition guides. Purely visual
+ * The crop frame: the 3D view outside it dimmed, plus composition guides. Purely visual
  * (pointer-events: none), so every navigation gesture still reaches the map. The engine's
  * Viewfinder sizes the field of view for the same rectangle (`fitFrame` with FRAME_INSET).
  */
@@ -47,15 +47,18 @@ export function ViewfinderFrame() {
   const settings = useAppStore((s) => s.settings.viewfinder)
   const shutterFlash = useAppStore((s) => s.shutterFlash)
   const initialFlash = useRef(shutterFlash)
-  const { width, height } = useViewportSize()
-  if (!on || width === 0 || height === 0) return null
+  const viewCut = useAppStore((s) => s.viewCut)
+  const { width, height: windowHeight } = useViewportSize()
+  const height = windowHeight - viewCut
+  if (!on || width === 0 || height <= 0) return null
   const lens = lensView(settings)
   const f = fitFrame(width, height, lens.ratio, FRAME_INSET)
   const lines = guideLines(settings.guide)
   const corner = Math.min(22, f.width / 6, f.height / 6)
   const px = (t: number, size: number, offset: number) => offset + t * size
   return (
-    <svg className="viewfinder" width={width} height={height} aria-hidden="true" data-frame={`${f.x} ${f.y} ${f.width} ${f.height}`}>
+    <svg className="viewfinder" width={width} height={windowHeight} aria-hidden="true" data-frame={`${f.x} ${f.y} ${f.width} ${f.height}`}>
+      {viewCut > 0 && <rect className="vf-below" y={height} width={width} height={viewCut} />}
       <path
         className="vf-mask"
         fillRule="evenodd"

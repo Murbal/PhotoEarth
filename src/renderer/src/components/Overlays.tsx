@@ -235,9 +235,10 @@ export function LoadingBar() {
 export function Crosshair() {
   const flyMode = useAppStore((s) => s.flyMode)
   const timeDetails = useAppStore((s) => s.panels.time && s.timeTab !== null)
-  if (flyMode) return <div className="crosshair" />
+  const top = useAppStore((s) => `calc(50% - ${s.viewCut / 2}px)`)
+  if (flyMode) return <div className="crosshair" style={{ top }} />
   // The point the times in the open tab are for (the view center).
-  return timeDetails ? <div className="sun-target" aria-hidden="true" /> : null
+  return timeDetails ? <div className="sun-target" style={{ top }} aria-hidden="true" /> : null
 }
 
 export function Toast() {

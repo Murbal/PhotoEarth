@@ -14,7 +14,9 @@ import {
   nudgeFocal,
   SENSORS,
   sliderToFocal,
-  stepFocal
+  stepFocal,
+  FRAME_INSET,
+  viewfinderCut
 } from '../../src/renderer/src/lib/lens'
 
 const DEG = 180 / Math.PI
@@ -135,6 +137,27 @@ describe('frame on screen', () => {
     expect(f.width).toBeCloseTo((1000 - 72) * 1.5, 9)
     expect(f.x + f.width / 2).toBeCloseTo(800, 9)
     expect(f.y + f.height / 2).toBeCloseTo(500, 9)
+  })
+})
+
+describe('view above the panels', () => {
+  const frame = (windowHeight: number, panelTop: number, ratio = 3 / 2) =>
+    fitFrame(1600, windowHeight - viewfinderCut(windowHeight, panelTop), ratio, FRAME_INSET)
+
+  it('ends the frame above the panels, for landscape and portrait', () => {
+    for (const ratio of [3 / 2, 2 / 3]) {
+      const f = frame(1000, 300, ratio)
+      expect(f.y).toBe(FRAME_INSET.y)
+      expect(f.y + f.height).toBeCloseTo(1000 - 300 - 12, 9)
+    }
+  })
+
+  it('leaves the view alone when nothing is in the way', () => {
+    expect(viewfinderCut(1000, 0)).toBe(0)
+  })
+
+  it('keeps a usable frame in a very low window', () => {
+    expect(frame(400, 390).height).toBe(160)
   })
 })
 

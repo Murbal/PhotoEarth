@@ -1074,6 +1074,12 @@ export class Engine {
     const wasActive = appState().viewfinder
     const vf = structuredClone(appState().settings.viewfinder)
     if (!wasActive) appState().set({ viewfinder: true })
+    // The panels shorten the view (`viewCut`), but the picture gets the window's full height.
+    // The framing is the same at any size, and nothing is painted before the view is restored.
+    const host = this.widget.container as HTMLElement
+    const bottom = host.style.bottom
+    host.style.bottom = '0px'
+    this.widget.resize()
     // Snap the exact lens FOV (no 300 ms ease) before rendering the captured frame.
     this.viewfinder.snap(vf)
     // With preserveDrawingBuffer: false and requestRenderMode: true, render synchronously
@@ -1086,6 +1092,34 @@ export class Engine {
     pins.forEach((p) => p.setVisible(true))
     this.scene.requestRender()
 
+    const out = this.cropFrame(vf)
+    host.style.bottom = bottom
+    this.widget.resize()
+    this.widget.render()
+    if (!out) return null
+    const { width: sw, height: sh } = out
+
+    const s = appState()
+    const camera = this.currentView()
+    const time: BookmarkTime = { utc: new Date(this.sun.utc).toISOString(), timeZone: s.sim.timeZone }
+    const scene = shotSceneFromSettings(s.settings)
+    const meta: ShotMeta = {
+      heightMsl: s.camera?.heightMsl ?? null,
+      heightAgl: s.camera?.heightAgl ?? null,
+      eyeLevel: s.eyeLevel,
+      target: s.target ? { latitude: s.target.latitude, longitude: s.target.longitude } : null,
+      sun: s.sun ? { azimuth: s.sun.azimuth, altitude: s.sun.altitude } : null,
+      moon: s.moon ? { azimuth: s.moon.azimuth, altitude: s.moon.altitude, illumination: s.moon.illumination } : null,
+      milkyWay: s.milkyWay ? { azimuth: s.milkyWay.azimuth, altitude: s.milkyWay.altitude } : null
+    }
+
+    const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
+    if (!blob) return null
+    return { blob, width: sw, height: sh, camera, viewfinder: vf, time, scene, meta }
+  }
+
+  /** Copies the viewfinder's frame out of the canvas, with the credits. Only valid right after rendering. */
+  private cropFrame(vf: ViewfinderSettings): HTMLCanvasElement | null {
     const src = this.scene.canvas
     const cssW = src.clientWidth
     const cssH = src.clientHeight
@@ -1106,24 +1140,7 @@ export class Engine {
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh)
     // Nothing to click in a picture, so also what the app keeps under "Data sources".
     drawCredits(ctx, readCredits(this.widget.creditDisplay.container), sw, sh, scaleX)
-
-    const s = appState()
-    const camera = this.currentView()
-    const time: BookmarkTime = { utc: new Date(this.sun.utc).toISOString(), timeZone: s.sim.timeZone }
-    const scene = shotSceneFromSettings(s.settings)
-    const meta: ShotMeta = {
-      heightMsl: s.camera?.heightMsl ?? null,
-      heightAgl: s.camera?.heightAgl ?? null,
-      eyeLevel: s.eyeLevel,
-      target: s.target ? { latitude: s.target.latitude, longitude: s.target.longitude } : null,
-      sun: s.sun ? { azimuth: s.sun.azimuth, altitude: s.sun.altitude } : null,
-      moon: s.moon ? { azimuth: s.moon.azimuth, altitude: s.moon.altitude, illumination: s.moon.illumination } : null,
-      milkyWay: s.milkyWay ? { azimuth: s.milkyWay.azimuth, altitude: s.milkyWay.altitude } : null
-    }
-
-    const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
-    if (!blob) return null
-    return { blob, width: sw, height: sh, camera, viewfinder: vf, time, scene, meta }
+    return out
   }
 
   /**

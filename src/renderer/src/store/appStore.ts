@@ -498,6 +498,8 @@ export interface AppState {
   eyeLevel: boolean
   /** Viewfinder mode: lens field of view and crop frame (settings.viewfinder). */
   viewfinder: boolean
+  /** Height at the window's bottom that the 3D view leaves to the panels, CSS px: 0 outside the viewfinder. */
+  viewCut: number
   /** Saved scouting locations. */
   bookmarks: Bookmark[]
   /** Saved elevation profile paths. */
@@ -601,6 +603,7 @@ export const useAppStore = create<AppState>()(
     flyMode: false,
     eyeLevel: false,
     viewfinder: false,
+    viewCut: 0,
     bookmarks: [],
     profiles: [],
     shots: [],

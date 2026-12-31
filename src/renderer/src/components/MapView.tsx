@@ -13,6 +13,7 @@ let pendingTeardown: { engine: Engine; container: HTMLElement; timer: number } |
 /** Hosts the Cesium canvas. The engine is created once and lives for the app's lifetime. */
 export function MapView({ creditContainer, inert }: { creditContainer: HTMLElement | null; inert?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
+  const viewCut = useAppStore((s) => s.viewCut)
 
   useEffect(() => {
     const container = ref.current
@@ -60,5 +61,5 @@ export function MapView({ creditContainer, inert }: { creditContainer: HTMLEleme
     }
   }, [creditContainer])
 
-  return <div className="map" ref={ref} inert={inert} />
+  return <div className="map" ref={ref} inert={inert} style={{ bottom: viewCut }} />
 }

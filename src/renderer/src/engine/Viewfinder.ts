@@ -6,7 +6,7 @@ import type { CameraController } from './CameraController'
 /**
  * Viewfinder mode (first slice): sets the camera's field of view so that the crop
  * frame drawn by the UI (`fitFrame` with the same inset) shows exactly the simulated lens's
- * angle of view. The field of view depends on the window shape, so it is recomputed whenever
+ * angle of view. The field of view depends on the canvas shape, so it is recomputed whenever
  * the canvas changes size. Switching off hands the field of view back to the camera
  * controller, which restores its default (orbit or fly mode) exactly.
  */
@@ -22,12 +22,13 @@ export class Viewfinder {
     private readonly camera: CameraController
   ) {
     // The widget resizes the canvas (and the frustum's aspect ratio) right before rendering a
-    // frame; correct the field of view before that frame is drawn.
+    // frame; correct the field of view before that frame is drawn. Opening the viewfinder also
+    // shortens the canvas (`viewCut`), which must not cut the easing short.
     this.disposers.push(
       scene.preUpdate.addEventListener(() => {
         if (!this.active) return
         const canvas = this.scene.canvas
-        if (canvas.clientWidth !== this.width || canvas.clientHeight !== this.height) this.apply(false)
+        if (canvas.clientWidth !== this.width || canvas.clientHeight !== this.height) this.apply(this.camera.fovEasing)
       })
     )
   }
