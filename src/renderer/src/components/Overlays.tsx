@@ -4,7 +4,7 @@ import { formatLatLon } from '@shared/coords'
 import { placeInspectCard, type InspectCardBounds } from '../lib/inspectCard'
 import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { formatClock, formatDuration, formatShortDate, utcToZoned } from '../lib/time'
-import { formatElevation, formatPointForClipboard } from '../lib/units'
+import { formatDistance, formatElevation, formatPointForClipboard } from '../lib/units'
 import { appState, useAppStore, type SpotSunInfo, type ViewshedPicking } from '../store/appStore'
 import { Icon } from './Icon'
 import { SkyReadout, skySummary } from './LightPollution'
@@ -16,6 +16,9 @@ export function StatusChips() {
   const lighting = useAppStore((s) => s.settings.lighting)
   const eyeLevel = useAppStore((s) => s.eyeLevel)
   const flyMode = useAppStore((s) => s.flyMode)
+  const trees = useAppStore((s) => s.trees)
+  const treesAhead = useAppStore((s) => s.treesAhead)
+  const units = useAppStore((s) => s.settings.units)
   const profileDrawing = useAppStore((s) => s.profile.active)
   const profilePoints = useAppStore((s) => s.profile.points.length)
   const patchSettings = useAppStore((s) => s.patchSettings)
@@ -50,6 +53,24 @@ export function StatusChips() {
           <button className="link-btn" title="Exit eye level (G)" onClick={() => void getEngine()?.toggleEyeLevel()}>
             Leave
           </button>
+        </span>
+      )}
+      {eyeLevel && !treesAhead && trees === 'loading' && (
+        <span className="panel chip" role="status">
+          Loading trees…
+        </span>
+      )}
+      {eyeLevel && !treesAhead && trees === 'unavailable' && (
+        <span className="panel chip warn" title="Trying again every half minute">
+          <Icon name="warning" size={14} /> Tree heights couldn’t be loaded: trees may be missing from this view
+        </span>
+      )}
+      {eyeLevel && treesAhead && (
+        <span className="panel chip warn" title="From tree height maps, which are estimates: check on site">
+          <Icon name="warning" size={14} />
+          {treesAhead.distance === 0
+            ? `Among trees about ${formatDistance(treesAhead.height, units)} tall`
+            : `Trees about ${formatDistance(treesAhead.height, units)} tall may block this view, ${formatDistance(treesAhead.distance, units)} ahead`}
         </span>
       )}
       {flyMode && <span className="panel chip">Fly mode: WASD to move · Q/E down/up · mouse to look · Esc to leave</span>}

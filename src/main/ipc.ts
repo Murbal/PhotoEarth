@@ -1,14 +1,16 @@
 import { readFile, writeFile } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { IPC } from '@shared/ipc'
 import { embedPngText, PHOTOEARTH_PNG_KEYWORD } from '@shared/pngMetadata'
 import type { ApiKeys, ExportShotResult, Settings } from '@shared/types'
 import type { BookmarkStore } from './bookmarks'
+import { SurfaceReader } from '../host/canopy'
 import { createHandlers, type HandledChannel } from '../host/handlers'
 import type { JsonFile } from './jsonStore'
+import { nodeFs } from './nodeFs'
 import { PhotoPicker } from './photoPicker'
-import { GOOGLE_REFERER, network } from './network'
+import { electronHttp, GOOGLE_REFERER, network } from './network'
 import type { SecretStore } from './secrets'
 import { openExternalSafely } from './security'
 
@@ -60,6 +62,8 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
     secrets,
     bookmarks,
     network,
+    // Classified laser-scan blocks are kept on disk (CC BY 4.0 data).
+    surface: new SurfaceReader(electronHttp, nodeFs, join(app.getPath('userData'), 'surface-cache')),
     openExternal: openExternalSafely,
     pickPhotos: (title) => picker.pick(title),
     readPickedPhoto: (token) => picker.read(token),

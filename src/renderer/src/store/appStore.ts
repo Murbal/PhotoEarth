@@ -19,6 +19,7 @@ import type { MoonState } from '../lib/moon'
 import type { Horizon, SkylinePeak } from '../lib/panorama'
 import type { ProfileSample, ProfileStats, GeoPoint } from '../lib/profile'
 import type { BandSegment } from '../lib/sun'
+import type { TreesAhead } from '../lib/treesAhead'
 import { addDays } from '../lib/time'
 import type { FaceFilters, FaceGrid } from '../lib/faceLight'
 import type { StandSpot } from '../lib/standFinder'
@@ -515,6 +516,10 @@ export interface AppState {
   disable3dTiles: boolean
   /** Heightmap terrain shadows. */
   terrainShadows: 'off' | 'loading' | 'ready' | 'unavailable'
+  /** Trees near a low camera: 'far' while the camera is too high for them. */
+  trees: 'off' | 'far' | 'loading' | 'ready' | 'unavailable' | 'no-terrain'
+  /** Drawn trees in the way of the eye-level view. */
+  treesAhead: TreesAhead | null
 
   set: (partial: Partial<AppState>) => void
   showToast: (message: string) => void
@@ -606,6 +611,8 @@ export const useAppStore = create<AppState>()(
     tilesetReady: false,
     disable3dTiles: false,
     terrainShadows: 'off',
+    trees: 'off',
+    treesAhead: null,
 
     set: (partial) => set(partial),
     showToast: (message) => {

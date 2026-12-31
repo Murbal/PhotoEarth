@@ -1,3 +1,4 @@
+import { CANOPY_OVERVIEWS, canopyBlocksPerTile, isCanopyQuadkey, type CanopyBlockRequest } from '@shared/canopy'
 import { IPC } from '@shared/ipc'
 import { PLACE_TILE_MAX_ZOOM, placeNamesUrl } from '@shared/placeNames'
 import { sanitizeSettings } from '@shared/settings'
@@ -16,6 +17,7 @@ import type {
 } from '@shared/types'
 import { MAX_FORECAST_POINTS } from '@shared/weather'
 import type { BookmarkStore } from './bookmarks'
+import type { SurfaceReader } from './canopy'
 import type { JsonFile } from './jsonStore'
 import type { Network } from './network'
 import type { PhotoInput } from './photos'
@@ -33,6 +35,8 @@ export interface HostContext {
   secrets: KeyStore
   bookmarks: BookmarkStore
   network: Network
+  /** Tree and building heights (host/canopy.ts). */
+  surface: Pick<SurfaceReader, 'block'>
   openExternal: (url: string) => void | Promise<void>
   /** The native photo picker; [] when cancelled. */
   pickPhotos: (title: string) => Promise<PickedPhoto[]>
@@ -48,6 +52,9 @@ type Channel = (typeof IPC)[keyof typeof IPC]
 export type HandledChannel = Exclude<Channel, typeof IPC.menuCommand | typeof IPC.viewLinkOpened | typeof IPC.viewLinkTake>
 export type Handler = (...args: unknown[]) => unknown
 export type Handlers = Record<HandledChannel, Handler>
+
+/** A whole number from 0 up to, but not including, `max`. */
+const inRange = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < max
 
 const str = (v: unknown, max = 500): string => (typeof v === 'string' ? v.slice(0, max) : '')
 
@@ -135,7 +142,6 @@ export function createHandlers(ctx: HostContext): Handlers {
     [IPC.placesTile]: (req) => {
       const { source, z, x, y } = (req ?? {}) as Partial<PlaceTileRequest>
       const url = placeNamesUrl(source)
-      const inRange = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < max
       if (!url || !inRange(z, PLACE_TILE_MAX_ZOOM + 1) || !inRange(x, 2 ** z) || !inRange(y, 2 ** z)) {
         return { ok: false, error: { status: 'error', message: 'Invalid place name request.' } }
       }
@@ -161,6 +167,13 @@ export function createHandlers(ctx: HostContext): Handlers {
           longitude: ((((p.longitude + 180) % 360) + 360) % 360) - 180
         }))
       })
+    },
+    [IPC.canopyBlock]: (req) => {
+      const { quadkey, overview, bx, by } = (req ?? {}) as Partial<CanopyBlockRequest>
+      if (!isCanopyQuadkey(quadkey) || !inRange(overview, CANOPY_OVERVIEWS)) return { status: 'error' }
+      const per = canopyBlocksPerTile(overview)
+      if (!inRange(bx, per) || !inRange(by, per)) return { status: 'error' }
+      return ctx.surface.block({ quadkey, overview, bx, by })
     },
     // Validated again in shortLinks.ts: only exact short-link hosts are requested.
     [IPC.mapsResolveShortLink]: (url) => network.mapsShortLink(str(url, 500))

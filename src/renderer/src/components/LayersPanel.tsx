@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { MAX_EXAGGERATION, MIN_EXAGGERATION, NIGHT_SKY_BRIGHTNESS_RANGE } from '@shared/settings'
 import type { Settings } from '@shared/types'
+import { TREES_MAX_AGL, TREES_REACH } from '../engine/trees/TreeLayer'
+import { formatDistance } from '../lib/units'
 import { resolveQuality } from '../engine/quality'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
@@ -53,6 +55,7 @@ export function LayersPanel() {
   const tilesetReady = useAppStore((st) => st.tilesetReady)
   const disable3dTiles = useAppStore((st) => st.disable3dTiles)
   const terrainShadows = useAppStore((st) => st.terrainShadows)
+  const trees = useAppStore((st) => st.trees)
   const patch = useAppStore((st) => st.patchSettings)
   const togglePanel = useAppStore((st) => st.togglePanel)
   if (!open) return null
@@ -95,6 +98,24 @@ export function LayersPanel() {
             onChange={(d, on) => void (d.placeLabels = on)}
           />
           <Toggle label="Saved locations and compositions" checked={s.showLocationMarkers} onChange={(d, on) => void (d.showLocationMarkers = on)} />
+          <Toggle
+            label="Trees where the 3D view is flat"
+            title="Rough shapes from Meta and WRI’s worldwide tree heights and, in Tyrol, the state’s laser scan, which also has buildings. Sends the area around the camera to their servers."
+            checked={s.trees}
+            onChange={(d, on) => void (d.trees = on)}
+          >
+            <div className="hint">
+              {trees === 'no-terrain'
+                ? 'Trees need terrain heights: add a Cesium ion token in Settings.'
+                : s.verticalExaggeration !== 1
+                  ? 'Hidden while heights are exaggerated.'
+                  : trees === 'far'
+                    ? `Shows within ${formatDistance(TREES_REACH, s.units)} of the camera, once it is less than ${formatDistance(TREES_MAX_AGL, s.units)} above the ground.`
+                    : trees === 'unavailable'
+                      ? 'Some tree heights couldn’t be loaded, so trees may be missing. Trying again shortly.'
+                      : 'Heights are estimates, and single trees or new growth can be missing. A clear view here may not be clear on site.'}
+            </div>
+          </Toggle>
           <Toggle label="Light pollution" keys="K" checked={s.lightPollution.enabled} onChange={(d, on) => void (d.lightPollution.enabled = on)}>
             <LightPollutionOptions />
           </Toggle>

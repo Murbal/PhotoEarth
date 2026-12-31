@@ -6,6 +6,10 @@ export interface HostFs {
   exists(path: string): boolean
   /** Throws when the file is missing or unreadable. */
   readText(path: string): string
+  /** Throws when the file is missing or unreadable. */
+  readBytes(path: string): Uint8Array
+  /** Size in bytes and time of the last change (ms); null when the file doesn't exist. */
+  stat(path: string): { size: number; modified: number } | null
   /** Atomic: written to a temporary file, then renamed over the target. Creates parent folders. */
   writeText(path: string, text: string): void
   /** Atomic, like writeText. */

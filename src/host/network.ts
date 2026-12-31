@@ -53,7 +53,7 @@ export interface HttpClient {
   /** Never rejects: a failed request resolves with status 0. */
   request(url: string, init: HttpRequestInit, timeoutMs: number): Promise<RawResponse>
   /** Like `request`, for a binary body (a GET). */
-  requestBytes(url: string, timeoutMs: number): Promise<{ status: number; body: Uint8Array }>
+  requestBytes(url: string, timeoutMs: number, headers?: Record<string, string>): Promise<{ status: number; body: Uint8Array }>
   isOnline(): boolean
   /** One request that stops at the first redirect, without cookies or headers of ours. */
   singleHop: ManualRedirectFetch

@@ -12,6 +12,7 @@ import {
   STARS_VS
 } from '@renderer/engine/nightSkyShaders'
 import { COMPUTE_FS, COMPUTE_VS, RECEIVER_GLSL } from '@renderer/engine/shadows/shaders'
+import { TREE_FS, TREE_VS } from '@renderer/engine/trees/shaders'
 import { VIEWSHED_COMPUTE_FS, VIEWSHED_RECEIVER_GLSL } from '@renderer/engine/viewshed/shaders'
 
 // GLSL ES 3.00 keywords and reserved words (§3.6): none may name a variable or function, or
@@ -52,7 +53,9 @@ describe('GLSL sources', () => {
     LINES_VS,
     LINES_FS,
     LABELS_VS,
-    LABELS_FS
+    LABELS_FS,
+    TREE_VS,
+    TREE_FS
   }
   it.each(Object.entries(sources))('%s names nothing with a reserved word', (_, source) => {
     const names = declaredNames(source)

@@ -60,7 +60,7 @@ The bar on the left holds the main tools:
 - **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
 - **Viewfinder**: the view through a real lens.
 - **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Face light*, *Home Range*, *Elevation profile* and *Fly mode*.
-- **Layers**: everything the map can show: place names, light pollution, light and shadows, the night sky, direction lines and terrain height.
+- **Layers**: everything the map can show: place names, trees, light pollution, light and shadows, the night sky, direction lines and terrain height.
 - **Saved**: your scouting locations.
 
 Side panels open one at a time beside the bar, and tool panels one at a time at the bottom, with tabs when several are open. The camera controls are at the bottom right.
@@ -294,6 +294,15 @@ Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lo
 - Without an ion token, shadow maps do everything (previous behavior, with the acne fix).
 - The CPU reference in `lib/terrainShadow.ts` mirrors the GPU pass. Unit tests cover its geometry.
 
+## Trees
+
+In some regions Google's 3D tiles have modeled trees; in others the forest is only a photo on flat ground, and a spot seems to have a free view that it doesn't have. *Layers → Trees where the 3D view is flat* (on by default) draws them there, within 3 km of a camera less than 2 km above the ground. At eye level a note says when they may block the view.
+
+- **Heights** come from Meta and WRI's [Canopy Height Map v2](https://registry.opendata.aws/dataforgood-fb-forests/) (worldwide, about 1 m pixels). In Tyrol they come from Land Tirol's 50 cm airborne laser scan, which also gives buildings. `host/canopy.ts` reads only the blocks a view needs, by HTTP range. This sends the area around the camera, not a precise position, to Meta's AWS bucket and Land Tirol's map server. Laser-scan blocks are cached on disk (up to 300 MB).
+- **Where they're drawn**: while the camera rests, rays cast onto the loaded tiles compare them with the terrain model at some of the trees (`lib/treeCoverage.ts`). Blocks whose trees the tiles already have are left alone; the others are drawn on the tiles' own ground.
+- **The shapes are rough** and the heights are estimates. Thin rows and single trees can be too low or missing, and the images behind the worldwide map are several years old. No trees in the app doesn't prove a free view.
+- They're for looking only: the horizon, visible area, sun times and place name tools don't take them into account.
+
 ## Known limitations
 
 - It's developed and tested mainly on Windows (RTX 3060). The automated suite is unit tests only and runs without keys, so rendering with live Google and Cesium data is checked by hand.
@@ -308,6 +317,8 @@ Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lo
 ## Attribution & terms
 
 Google imagery and 3D geometry can't be exported, cached beyond the standard HTTP cache, or bulk-downloaded. The Google Maps and Cesium ion logos are always shown in the status bar, with the data providers beside them or, where they don't fit, under *Data sources*.
+
+Tree heights are from the [Meta and WRI Canopy Height Map v2](https://registry.opendata.aws/dataforgood-fb-forests/) and Land Tirol – tiris (both CC BY 4.0), credited under *Data sources* while they show.
 
 Weather data is by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), credited in the time panel next to the forecast. Its free API is for non-commercial use (up to 10,000 requests a day); commercial use needs one of its API plans.
 

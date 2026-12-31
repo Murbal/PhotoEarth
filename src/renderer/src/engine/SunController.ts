@@ -58,6 +58,7 @@ export class SunController {
   /** A data overlay is on the globe: don't darken it by night. */
   /** A data overlay shows: no day/night shading on the globe or the 3D Tiles. */
   private unlit = false
+  private daylightFactor = 1
   private cameraNear = true
   private cameraAgl: number | null = null
   private detailDistance = 1200
@@ -135,6 +136,11 @@ export class SunController {
     this.shadowsWanted = shadows
     this.detailWanted = detailShadows
     this.applyLighting()
+  }
+
+  /** Night and twilight dimming of the photorealistic tiles (1 = full daylight). */
+  get daylight(): number {
+    return this.daylightFactor
   }
 
   /**
@@ -246,7 +252,8 @@ export class SunController {
       ? DynamicAtmosphereLightingType.SUNLIGHT
       : DynamicAtmosphereLightingType.NONE
     // Night / twilight dimming for the (unlit) photorealistic mesh.
-    this.tiles.setDaylight(simulated && !this.unlit ? 0.08 + 0.92 * smoothstep(-7, 2, this.altitude) : 1)
+    this.daylightFactor = simulated && !this.unlit ? 0.08 + 0.92 * smoothstep(-7, 2, this.altitude) : 1
+    this.tiles.setDaylight(this.daylightFactor)
     const preview = globeLit && this.preview !== 'off'
     this.tiles.setLightPreview(preview ? previewLight(this.altitude) : null, preview && this.preview === 'clay')
     // The stand-in globe is shaded by Cesium: there the preview adds the sun's color.

@@ -48,6 +48,9 @@ declare module 'cesium' {
   }
 
   export class Buffer {
+    /** False keeps the buffer alive when a vertex array using it is destroyed. */
+    vertexArrayDestroyable: boolean
+    static createIndexBuffer(options: { context: CesiumContext; typedArray: ArrayBufferView; usage: number; indexDatatype: IndexDatatype }): Buffer
     static createVertexBuffer(options: {
       context: CesiumContext
       typedArray?: ArrayBufferView
@@ -70,7 +73,7 @@ declare module 'cesium' {
   }
 
   export class VertexArray {
-    constructor(options: { context: CesiumContext; attributes: VertexArrayAttribute[] })
+    constructor(options: { context: CesiumContext; attributes: VertexArrayAttribute[]; indexBuffer?: Buffer })
     isDestroyed(): boolean
     destroy(): void
   }
@@ -142,6 +145,11 @@ declare module 'cesium' {
       vertexArray?: unknown
       primitiveType?: PrimitiveType
       count?: number
+      modelMatrix?: Matrix4
+      boundingVolume?: BoundingSphere
+      cull?: boolean
+      castShadows?: boolean
+      receiveShadows?: boolean
       pass?: number
       renderState?: RenderState
       shaderProgram?: ShaderProgram
@@ -158,7 +166,7 @@ declare module 'cesium' {
     execute(context: CesiumContext, passState?: unknown): void
   }
 
-  export const Pass: { readonly ENVIRONMENT: number; readonly COMPUTE: number }
+  export const Pass: { readonly ENVIRONMENT: number; readonly COMPUTE: number; readonly OPAQUE: number }
 
   /** WebGL limits of the current context (filled in when the first context is created). */
   export const ContextLimits: {
