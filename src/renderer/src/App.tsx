@@ -26,6 +26,7 @@ import { getEngine } from './engine/instance'
 import { useForecastFeed } from './hooks/useForecastFeed'
 import { CLOSED_MODALS, useShortcuts } from './hooks/useShortcuts'
 import { isTypingTarget } from './lib/focusKeys'
+import { viewfinderCut } from './lib/lens'
 import { saveCurrentView } from './lib/locations'
 import { captureViewfinderShot } from './lib/shots'
 import { openViewLink } from './lib/viewLinks'
@@ -147,7 +148,8 @@ const STACK_BOTTOM = 40
 /**
  * Keeps the bottom stack (open tool, time bar) clear of the side panel (locations, layers,
  * shot alignment) and of the messages at the top. The stack narrows to the space beside the
- * side panel; in a window too narrow for that, the side panel lies over it.
+ * side panel; in a window too narrow for that, the side panel lies over it. In the viewfinder,
+ * the 3D view ends where the stack begins, so the stack never covers the frame.
  */
 function useOverlayLayout(
   root: RefObject<HTMLDivElement | null>,
@@ -155,6 +157,7 @@ function useOverlayLayout(
   top: RefObject<HTMLDivElement | null>
 ): void {
   const side = useAppStore((s) => s.panels.bookmarks || s.panels.layers || s.alignment.open)
+  const viewfinder = useAppStore((s) => s.viewfinder)
   useLayoutEffect(() => {
     const rootEl = root.current
     const stackEl = stack.current
@@ -172,6 +175,8 @@ function useOverlayLayout(
       const stackHeight = `${stackEl.offsetHeight}px`
       style.setProperty('--stack-height', stackHeight)
       document.documentElement.style.setProperty('--stack-height', stackHeight)
+      const viewCut = viewfinder ? viewfinderCut(rootEl.clientHeight, STACK_BOTTOM + stackEl.offsetHeight) : 0
+      if (viewCut !== appState().viewCut) appState().set({ viewCut })
     }
     apply()
     const observer = new ResizeObserver(apply)
@@ -179,7 +184,7 @@ function useOverlayLayout(
     observer.observe(stackEl)
     if (topEl) observer.observe(topEl)
     return () => observer.disconnect()
-  }, [root, stack, top, side])
+  }, [root, stack, top, side, viewfinder])
 }
 
 export function App() {

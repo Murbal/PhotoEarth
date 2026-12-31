@@ -142,9 +142,9 @@ export interface Rect {
 }
 
 /**
- * Margin between the frame and the window edges, CSS px: the frame's bottom edge clears the
- * 30 px status bar. It is symmetric so the frame stays centered on the optical axis (the
- * window center), which a symmetric frustum needs.
+ * Margin between the frame and the edges of the 3D view, CSS px: the frame's bottom edge clears
+ * the 30 px status bar. It is symmetric so the frame stays centered on the optical axis (the
+ * view's center), which a symmetric frustum needs.
  */
 export const FRAME_INSET = { x: 12, y: 36 } as const
 
@@ -159,6 +159,23 @@ export function fitFrame(viewWidth: number, viewHeight: number, ratio: number, i
     width = availH * ratio
   }
   return { x: (viewWidth - width) / 2, y: (viewHeight - height) / 2, width, height }
+}
+
+/** Gap between the frame and the panels below it, CSS px. */
+const PANEL_GAP = 12
+/** In a very low window the panels may cover the frame's bottom rather than shrink it below this. */
+const MIN_FRAME_HEIGHT = 160
+
+/**
+ * How much shorter than the window the 3D view is in the viewfinder, CSS px, so that the
+ * frame ends above the panels, whose top edge is `panelTop` px above the window's bottom. The
+ * view itself ends there (instead of the frame moving up inside it) because the lens points
+ * at its center.
+ */
+export function viewfinderCut(windowHeight: number, panelTop: number): number {
+  const cut = panelTop + PANEL_GAP - FRAME_INSET.y
+  const most = windowHeight - MIN_FRAME_HEIGHT - 2 * FRAME_INSET.y
+  return Math.max(0, Math.min(cut, most))
 }
 
 /** Widest field of view handed to Cesium (radians). */

@@ -763,6 +763,11 @@ export class CameraController {
     this.scene.requestRender()
   }
 
+  /** The field of view is still easing to its target. */
+  get fovEasing(): boolean {
+    return this.fovRaf !== null
+  }
+
   /**
    * Looking around turns the view by a fixed angle per pixel or second: through a long lens
    * that is far too fast, so it slows down in proportion to the narrower field of view.
