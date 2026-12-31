@@ -189,6 +189,8 @@ declare module 'cesium' {
     /** Extra shadow caster test per cascade (vite/cesium.ts), after Cesium's bounding sphere test. */
     casterVisible?: (cullingVolume: CullingVolume, command: unknown) => boolean
     readonly frameState: CesiumFrameState
+    /** What Cesium divides a tile's screen-space error by. */
+    readonly pixelRatio: number
     readonly tweens: {
       readonly length: number
       add(options: unknown): unknown

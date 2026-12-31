@@ -30,7 +30,7 @@ import {
 import { MIN_STRUCTURE } from '@shared/surface'
 import { holeFor, MIN_TREE, treeTriangles } from '../../lib/canopy'
 import { snap } from '../../lib/terrainShadow'
-import { applyVerdicts, BLOCK_CELLS, judgeBlocks, probeCells, type BlockProbes, type Probe } from '../../lib/treeCoverage'
+import { applyVerdicts, BLOCK_CELLS, BUMP_REACH, judgeBlocks, probeCells, type BlockProbes, type BlockVerdict, type Probe } from '../../lib/treeCoverage'
 import { treesAhead, type TreesAhead } from '../../lib/treesAhead'
 import { appState } from '../../store/appStore'
 import { HeightField, LocalFrame, yieldToMain } from '../shadows/HeightField'
@@ -60,6 +60,11 @@ const PROBE_SLICE_MS = 3
 const SETTLE_MS = 500
 /** A block is checked again once the camera has come this much closer: finer tiles have loaded. */
 const PROBE_CLOSER = 0.5
+/**
+ * Tiles are read for trees only where they may be off by at most this (meters). Coarser ones are
+ * smooth even where Google modeled a forest: at 15 m its bumps still show, by 30 m they are gone.
+ */
+const PROBE_MAX_ERROR = 15
 /** A level whose trees or laser scan failed to load is asked for again after this long (ms). */
 const RETRY_MS = 30_000
 /** How often the trees in the way are looked for while the camera moves (ms). */
@@ -94,6 +99,13 @@ interface Level {
   dirty: boolean
 }
 
+interface KnownBlock extends BlockProbes {
+  /** How far the camera was. */
+  distance: number
+  /** Some of its probes were out of view, or on tiles too coarse to tell. */
+  partial: boolean
+}
+
 /**
  * Trees (and, in Tyrol, buildings) where the photorealistic tiles are flat, as a mesh: Cesium World Terrain heights plus what stands on
  * them (CanopyField: Meta / WRI CHMv2, Land Tirol's laser scan), on two nested grids that
@@ -101,10 +113,9 @@ interface Level {
  * shadows and receive the heightmap terrain shadows. Nothing is drawn in pick passes, so
  * ground sampling (eye level, flights) stands on the terrain and tiles, not on the trees.
  *
- * Google's tiles have modeled trees in some regions. While the camera rests, probe() compares
- * the loaded tiles with the terrain model at some of the trees (lib/treeCoverage.ts): blocks
- * whose trees the tiles already have stay empty, and the others are lifted onto the tiles'
- * ground. Nothing is drawn over the tiles before that is known.
+ * Google's tiles have modeled trees in some regions. While the camera rests, probe() reads
+ * the loaded tiles at some of the trees (lib/treeCoverage.ts): blocks where they are bumpy
+ * already have the trees and stay empty, and the others are lifted onto the tiles' ground. Nothing is drawn over the tiles before that is known.
  */
 export class TreeLayer {
   show = true
@@ -117,7 +128,7 @@ export class TreeLayer {
   private readonly failed = TREE_LEVELS.map(() => false)
   private request = 0
   /** What was found in each block, per level, by its position in the frame. */
-  private readonly probed = TREE_LEVELS.map(() => new Map<string, BlockProbes & { distance: number }>())
+  private readonly probed = TREE_LEVELS.map(() => new Map<string, KnownBlock>())
   private probeRun = 0
   private moving = false
   private aheadAt = 0
@@ -138,7 +149,9 @@ export class TreeLayer {
     /** Height of the loaded 3D tiles at a place (radians); null while they aren't what is drawn. */
     private readonly tileHeight: () => ((position: Cartographic) => number | undefined) | null,
     /** Whether the tiles in view have loaded in full detail. */
-    private readonly tilesLoaded: () => boolean
+    private readonly tilesLoaded: () => boolean,
+    /** How many pixels the tiles may be off by on screen (their maximum screen-space error). */
+    private readonly tileError: () => number
   ) {
     this.removePreRender = scene.preRender.addEventListener(() => this.follow())
   }
@@ -276,18 +289,18 @@ export class TreeLayer {
   /** Fills what the level draws from its data and what is known about the tiles. */
   private apply(k: number, l: Level): void {
     const size = l.n / BLOCK_CELLS
-    const flat = { raised: false, offset: 0 }
-    let verdicts = Array.from({ length: size * size }, () => flat)
+    const flat = { draw: true, offset: 0 }
+    let verdicts: BlockVerdict[] = Array.from({ length: size * size }, () => flat)
     if (this.tileHeight()) {
       const known = this.probed[k]
-      verdicts = judgeBlocks(Array.from({ length: size * size }, (_, b) => known.get(this.blockKey(l, b % size, Math.floor(b / size))) ?? null), size) as typeof verdicts
+      verdicts = judgeBlocks(Array.from({ length: size * size }, (_, b) => known.get(this.blockKey(l, b % size, Math.floor(b / size))) ?? null), size)
     }
     applyVerdicts(l.terrain, l.source, l.n, verdicts, l.data, l.canopy)
     l.stale = true
     l.dirty = true
   }
 
-  /** Compares the loaded tiles with the terrain model at some trees of each visible block. */
+  /** Reads the loaded tiles at some trees and open spots of each visible block. */
   private async probe(): Promise<void> {
     const run = ++this.probeRun
     const { frame } = this
@@ -298,6 +311,9 @@ export class TreeLayer {
     const c = camera.positionCartographic
     const at = frame.toLocal(c.longitude, c.latitude)
     const volume = camera.frustum.computeCullingVolume(camera.positionWC, camera.directionWC, camera.upWC)
+    // How far from the camera the tiles are fine enough.
+    const pixel = (2 * Math.tan((camera.frustum as PerspectiveFrustum).fovy! / 2) * this.scene.pixelRatio) / this.scene.drawingBufferHeight
+    const reach = PROBE_MAX_ERROR / (this.tileError() * pixel)
     let sliceStart = performance.now()
     for (let k = 0; k < this.levels.length; k++) {
       const l = this.levels[k]
@@ -315,22 +331,44 @@ export class TreeLayer {
         const distance = Math.max(span, Math.hypot(x - at.x, y - at.y))
         const key = this.blockKey(l, bi, bj)
         const before = known.get(key)
-        if (before && distance > before.distance * PROBE_CLOSER) continue
+        const closer = !before || distance <= before.distance * PROBE_CLOSER
+        if (!closer && !before.partial) continue
         const ground = l.terrain[(bj * BLOCK_CELLS + BLOCK_CELLS / 2) * l.n + bi * BLOCK_CELLS + BLOCK_CELLS / 2]
         const centre = Matrix4.multiplyByPoint(this.modelMatrix, new Cartesian3(x, y, ground - (x * x + y * y) / (2 * frame.radius)), new Cartesian3())
         // Only tiles in view are loaded well enough to judge.
         if (volume.computeVisibility(new BoundingSphere(centre, span)) === Intersect.OUTSIDE) continue
         const probes: Probe[] = []
+        let partial = false
         for (const cellAt of probeCells(l.source, l.n, bi, bj)) {
           const terrain = l.terrain[cellAt.j * l.n + cellAt.i]
-          const place = frame.toCartographic(l.cx - l.half + (cellAt.i + 0.5) * cell, l.cy - l.half + (cellAt.j + 0.5) * cell)
-          // Cesium casts toward the earth's center, which is off the vertical: start at the ground.
-          place.height = terrain
-          const h = heightOf(place)
-          if (h !== undefined) probes.push({ height: cellAt.height, above: h - terrain })
+          const px = l.cx - l.half + (cellAt.i + 0.5) * cell
+          const py = l.cy - l.half + (cellAt.j + 0.5) * cell
+          if (Math.hypot(px - at.x, py - at.y, c.height - terrain) > reach) {
+            partial = true
+            continue
+          }
+          const place = frame.toCartographic(px, py)
+          const read = (east: number): number | undefined => {
+            const p = east === 0 ? place : frame.toCartographic(px + east, py)
+            // Cesium casts toward the earth's center, which is off the vertical: start at the ground.
+            p.height = terrain
+            return heightOf(p)
+          }
+          const h = read(0)
+          if (h === undefined) continue
+          // Beside the view the tiles are coarse, and smooth even where they have trees.
+          const seen = Cartesian3.fromRadians(place.longitude, place.latitude, h)
+          if (volume.computeVisibility(new BoundingSphere(seen, 2 * BUMP_REACH)) !== Intersect.INSIDE) {
+            partial = true
+            continue
+          }
+          const west = cellAt.height > 0 ? read(-BUMP_REACH) : undefined
+          const east = west !== undefined ? read(BUMP_REACH) : undefined
+          probes.push({ above: h - terrain, bump: west !== undefined && east !== undefined ? Math.abs(h - (west + east) / 2) : null })
         }
-        if (probes.length > 0) {
-          known.set(key, { probes, distance })
+        // Seen in part again: only worth it when it shows more than before.
+        if (probes.length > 0 && (closer || probes.length > before.probes.length)) {
+          known.set(key, { probes, distance, partial })
           changed = true
         }
         if (performance.now() - sliceStart >= PROBE_SLICE_MS) {
