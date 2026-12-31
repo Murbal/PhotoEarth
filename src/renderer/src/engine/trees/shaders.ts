@@ -129,8 +129,9 @@ void main() {
   vec3 wall = vec3(0.70, 0.68, 0.64);
   albedo = mix(albedo, mix(wall, roof, smoothstep(0.55, 0.85, v_up)), building);
   float sun = vis * (0.45 + 0.55 * lambert);
-  vec3 lit = mix(u_treeShadowTint * 0.75, vec3(1.15), sun);
-  vec3 night = vec3(0.09, 0.11, 0.17) * 3.0;
+  // The tiles' photo is dimmed before gamma correction, these colors come after it.
+  vec3 lit = mix(pow(u_treeShadowTint, vec3(1.0 / 2.2)) * 0.75, vec3(1.15), sun);
+  vec3 night = pow(vec3(0.09, 0.11, 0.17) * 3.0, vec3(1.0 / 2.2));
   vec3 color = albedo * mix(night, lit, u_treeDaylight);
   float haze = (1.0 - exp(-dist / 30000.0)) * 0.7;
   color = mix(color, vec3(0.60, 0.68, 0.78) * mix(0.08, 1.0, u_treeDaylight), haze);

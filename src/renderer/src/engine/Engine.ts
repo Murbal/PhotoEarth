@@ -280,7 +280,8 @@ export class Engine {
         const { tileset } = this.tiles
         return tileset && appState().tilesetReady ? (position) => tileset.getHeight(position, scene) : null
       },
-      () => this.tiles.tileset?.tilesLoaded ?? false
+      () => this.tiles.tileset?.tilesLoaded ?? false,
+      () => this.tiles.tileset?.maximumScreenSpaceError ?? Infinity
     )
     scene.primitives.add(this.trees)
     this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed)

@@ -27,53 +27,47 @@ describe('probeCells', () => {
 
 describe('judgeBlocks', () => {
   const block = (...probes: Probe[]): BlockProbes => ({ probes })
-  const open = (above: number): Probe => ({ height: 0, above })
-  const tree = (above: number, height = 15): Probe => ({ height, above })
+  const open = (above: number): Probe => ({ above, bump: null })
+  const tree = (above: number, bump: number): Probe => ({ above, bump })
 
-  it('tells flat tiles from modeled trees despite an offset between the sources', () => {
-    const [flat] = judgeBlocks([block(open(6), tree(6.5), tree(5.5))], 1)
-    expect(flat.raised).toBe(false)
-    expect(flat.offset).toBeCloseTo(6)
-    const [raised] = judgeBlocks([block(open(6), tree(19), tree(22))], 1)
-    expect(raised).toEqual({ raised: true, offset: 6 })
+  it('draws trees where the tiles are smooth, on their ground, and not where they are bumpy', () => {
+    expect(judgeBlocks([block(open(6), tree(6.5, 0.02), tree(5.5, 0))], 1)).toEqual([{ draw: true, offset: 6 }])
+    expect(judgeBlocks([block(open(6), tree(19, 1.1), tree(22, 0.7))], 1)[0].draw).toBe(false)
   })
 
-  it('takes the ground of a closed forest from the blocks around it', () => {
-    const v = judgeBlocks([block(tree(20)), block(open(8), open(8)), block(tree(8)), block(open(8))], 2)
-    expect(v[0].raised).toBe(true)
-  })
-
-  it('is not misled by roofs, which the tree heights count as open ground', () => {
-    const [v] = judgeBlocks([block(open(19), open(16), tree(17), tree(16)), block(open(1), open(0)), block(open(20)), null], 2)
-    expect(v.raised).toBe(true)
-  })
-
-  it('wants more to call a pocket of a modeled forest flat, but still finds flat tiles there', () => {
-    const blocks = Array.from({ length: 49 }, () => block(open(0), tree(12), tree(11)))
-    const corner = (above: number) => blocks.map((b, k) => (k % 7 < 3 && k < 21 ? block(open(0), tree(above), tree(above)) : b))
-    expect(judgeBlocks(corner(3), 7)[0].raised).toBe(true)
-    expect(judgeBlocks(corner(0), 7)[0].raised).toBe(false)
+  it('finds modeled trees where the terrain model is above them, as below cliffs', () => {
+    // Meteora: the tiles' treetops were up to 40 m below the terrain model.
+    const blocks = [block(open(1), tree(-15, 0.8), tree(-9, 0.6)), block(tree(-7, 0.5), tree(2, 1.3)), block(open(3), tree(-12, 0.4)), null]
+    expect(judgeBlocks(blocks, 2).every((v) => v.draw === false)).toBe(true)
   })
 
   it('finds flat tiles on a slope the terrain model has too low', () => {
-    const flat = block(open(0), open(1), tree(0.5), tree(0))
-    const blocks = Array.from({ length: 25 }, () => flat)
-    blocks[0] = blocks[1] = blocks[5] = block(open(13), open(12), tree(14), tree(13))
-    const [v] = judgeBlocks(blocks, 5)
-    expect(v.raised).toBe(false)
-    expect(v.offset).toBeCloseTo(13, 0)
+    const [v] = judgeBlocks([block(open(13), open(12), tree(14, 0.05), tree(13, 0.1))], 1)
+    expect(v.draw).toBe(true)
+    expect(v.offset).toBeCloseTo(13)
+  })
+
+  it('draws nothing where the ground of the tiles cannot be matched', () => {
+    expect(judgeBlocks([block(open(-30), open(35), tree(20, 0), tree(-22, 0))], 1)[0].draw).toBe(false)
+    expect(judgeBlocks([block(open(90), tree(92, 0))], 1)[0].draw).toBe(false)
   })
 
   it('gives unprobed blocks the nearest verdict, and none without any', () => {
-    expect(judgeBlocks([block(open(2), tree(2)), null, null, null], 2)[3]).toEqual({ raised: false, offset: 2 })
-    expect(judgeBlocks([null, null, null, null], 2).every((v) => v.raised === null)).toBe(true)
+    expect(judgeBlocks([block(open(2), tree(2, 0)), null, null, null], 2)[3]).toEqual({ draw: true, offset: 2 })
+    expect(judgeBlocks([null, null, null, null], 2).every((v) => v.draw === null)).toBe(true)
+  })
+
+  it('does not call a pocket flat from a few smooth trees amid a modeled forest', () => {
+    const blocks: Array<BlockProbes | null> = Array.from({ length: 64 }, () => null)
+    for (let k = 0; k < 8; k++) blocks[k] = block(open(0), tree(9, 0.8), tree(12, 1.2), tree(11, 0.9), tree(8, 0.7))
+    blocks[63] = block(open(0), tree(0.2, 0.11), tree(0.9, 0))
+    expect(judgeBlocks(blocks, 8).every((v) => v.draw === false)).toBe(true)
   })
 
   it('outvotes one bad probe', () => {
-    const good = () => block(open(0), tree(0.5), tree(-0.5))
-    const blocks = Array.from({ length: 9 }, good)
-    blocks[4] = block(open(0), tree(12))
-    expect(judgeBlocks(blocks, 3)[4].raised).toBe(false)
+    const blocks = Array.from({ length: 9 }, () => block(open(0), tree(0.5, 0.01), tree(-0.5, 0.03)))
+    blocks[4] = block(open(0), tree(12, 3))
+    expect(judgeBlocks(blocks, 3)[4].draw).toBe(true)
   })
 })
 
@@ -83,8 +77,8 @@ describe('applyVerdicts', () => {
     const source = new Float32Array(N * N).fill(10)
     const data = new Float32Array(2 * N * N)
     const heights = new Float32Array(N * N)
-    const flat = { raised: false, offset: 4 }
-    applyVerdicts(terrain, source, N, [flat, { raised: true, offset: 4 }, { raised: null, offset: 0 }, flat], data, heights)
+    const flat = { draw: true, offset: 4 }
+    applyVerdicts(terrain, source, N, [flat, { draw: false, offset: 4 }, { draw: null, offset: 0 }, flat], data, heights)
     expect(heights[0]).toBe(10)
     expect(heights[N - 1]).toBe(0)
     expect(heights[(N - 1) * N]).toBe(0)

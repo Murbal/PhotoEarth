@@ -1,26 +1,33 @@
 // Where the photorealistic tiles already have trees (and buildings), and where they are flat.
 // Google models trees in some regions and only drapes photos over bare ground in others. The
 // tree mesh (engine/trees/TreeLayer.ts) is drawn only in the flat ones. Each block of a grid is
-// judged from a few probes: how far the tiles stand above the terrain model, at tall trees and
-// on open ground nearby (pure, no Cesium).
+// judged from a few probes of the tiles: treetops are bumpy over a few meters, a draped photo is
+// smooth however steep the ground is. How high the tiles stand above the terrain model doesn't
+// tell: around cliffs the two differ by far more than a tree (pure, no Cesium).
 
 import { MIN_STRUCTURE } from '@shared/surface'
 
 /** Grid cells per block side. */
 export const BLOCK_CELLS = 32
-/** Trees lower than this are too close to the height differences between the two sources to judge by. */
+/** Lower trees say little: they hardly show in the tiles even where Google modeled them. */
 const JUDGE_MIN = 5
-/** Tiles that reach this share of the known tree heights have the trees. */
-const RAISED = 0.3
+/** How far to either side of a tree the tiles are read, to see how bumpy they are there (meters). */
+export const BUMP_REACH = 4
 /**
- * The same where most of the grid has them: on steep slopes the two sources differ enough to
- * make some modeled forest look low, while flat tiles still come out at about 0.
+ * Tiles at least this bumpy (meters, the median around a block) have the trees. Measured at nine
+ * places, cliffs and mountains among them: up to 0.12 where flat, 0.38 and more where modeled.
  */
-const RAISED_AMONG_RAISED = 0.1
+const BUMPY = 0.22
 /** How many blocks around one have a say in its verdict. */
 const REACH = 2
-/** The two sources never disagree by more than this about the ground (meters); more is a bad probe. */
+/** With fewer trees probed than this around a block, all of the grid's have a say. */
+const MIN_BUMPS = 16
+/**
+ * Trees can't be put on the tiles' ground where it is this far from the terrain model's (meters),
+ * or differs by this much more or less within one block: they would float, or cover what's there.
+ */
 const MAX_OFFSET = 40
+const MAX_SPREAD = 15
 
 export interface ProbeCell {
   i: number
@@ -30,9 +37,10 @@ export interface ProbeCell {
 }
 
 export interface Probe {
-  height: number
   /** Tile surface minus terrain model (meters). */
   above: number
+  /** At a tree: how far the tiles stand above or below the middle of the two sides (meters). */
+  bump: number | null
 }
 
 /** Lowest and tallest |height| in the 3 × 3 cells around one. */
@@ -79,12 +87,6 @@ export function probeCells(heights: Float32Array, n: number, bi: number, bj: num
   return any ? out : []
 }
 
-/** Quantile of the open spots that is ground even when many of them are roofs. */
-const LOW = 0.25
-
-const quantile = (values: number[], q: number): number | null =>
-  values.length === 0 ? null : [...values].sort((a, b) => a - b)[Math.floor(q * (values.length - 1))]
-
 const median = (values: number[]): number | null => {
   if (values.length === 0) return null
   const s = [...values].sort((a, b) => a - b)
@@ -97,8 +99,8 @@ export interface BlockProbes {
 }
 
 export interface BlockVerdict {
-  /** The tiles have the trees here; false: flat; null: not known. */
-  raised: boolean | null
+  /** Trees are to be drawn; false: the tiles have them, or their ground can't be matched; null: not known. */
+  draw: boolean | null
   /** Ground of the tiles minus the terrain model (meters): lifts the mesh onto the tiles. */
   offset: number
 }
@@ -106,67 +108,47 @@ export interface BlockVerdict {
 /**
  * Judges every block of a size × size arrangement (null: not probed). A block is judged
  * together with its neighbors, since single probes are noisy and the regions Google modeled
- * are large. Blocks without a verdict of their own take the nearest one.
+ * are large. Blocks that weren't probed take the nearest verdict.
  */
 export function judgeBlocks(blocks: ReadonlyArray<BlockProbes | null>, size: number): BlockVerdict[] {
-  const usable = blocks.map((b) => (b ? b.probes.filter((p) => p.above > -MAX_OFFSET && p.above < MAX_OFFSET + p.height * 2) : []))
-  const window = <T>(values: readonly T[][], k: number, reach: number): T[] => {
+  const bumps = blocks.map((b) => (b ? b.probes.flatMap((p) => (p.bump === null ? [] : [p.bump])) : []))
+  const overall = median(bumps.flat())
+  const verdicts: BlockVerdict[] = blocks.map((block, k) => {
+    if (!block || block.probes.length === 0 || overall === null) return { draw: null, offset: 0 }
+    // Only used where the tiles are flat: the ground under the trees is known there too.
+    const offset = median(block.probes.map((p) => p.above))!
+    const spread = median(block.probes.map((p) => Math.abs(p.above - offset)))!
+    if (Math.abs(offset) > MAX_OFFSET || spread > MAX_SPREAD) return { draw: false, offset }
     const bi = k % size
     const bj = Math.floor(k / size)
-    const out: T[] = []
-    for (let j = Math.max(0, bj - reach); j <= Math.min(size - 1, bj + reach); j++) {
-      for (let i = Math.max(0, bi - reach); i <= Math.min(size - 1, bi + reach); i++) out.push(...values[j * size + i])
+    const near: number[] = []
+    for (let j = Math.max(0, bj - REACH); j <= Math.min(size - 1, bj + REACH); j++) {
+      for (let i = Math.max(0, bi - REACH); i <= Math.min(size - 1, bi + REACH); i++) near.push(...bumps[j * size + i])
     }
-    return out
-  }
-  const near = (k: number, reach: number) => window(usable, k, reach)
-  const openOf = (probes: Probe[], q: number) => quantile(probes.filter((p) => p.height === 0).map((p) => p.above), q)
-  const everywhere = openOf(usable.flat(), LOW) ?? 0
-  // How much of each tree the tiles have, given the ground of each block.
-  const sharesOver = (grounds: number[]) => usable.map((own, k) => own.filter((p) => p.height > 0).map((p) => (p.above - grounds[k]) / p.height))
-
-  // Roofs aren't in the tree heights: an open spot may be one, and raise the ground. But the
-  // terrain model can be off by as much on a slope. Roofs only stand up where Google modeled
-  // things, so the ground is a low estimate first, and the block's own where that says flat.
-  let grounds = usable.map((own, k) => (own.length > 0 ? (openOf(near(k, 1), LOW) ?? openOf(near(k, 3), LOW) ?? everywhere) : 0))
-  let shares = sharesOver(grounds)
-  const modeled = (median(shares.flat()) ?? 0) >= RAISED
-  if (!modeled) {
-    grounds = usable.map((own, k) => openOf(own, 0.5) ?? openOf(near(k, 1), 0.5) ?? grounds[k])
-    shares = sharesOver(grounds)
-  }
-  const needed = modeled ? RAISED_AMONG_RAISED : RAISED
-
-  const verdicts: BlockVerdict[] = usable.map((own, k) => {
-    if (own.length === 0) return { raised: null, offset: 0 }
-    // Its own probes count twice.
-    const ratio = median([...shares[k], ...window(shares, k, REACH)])
-    if (ratio === null) return { raised: null, offset: grounds[k] }
-    // Where the tiles are flat, the ground under the trees is known too.
-    const raised = ratio >= needed
-    return { raised, offset: raised ? grounds[k] : median(own.map((p) => p.above))! }
+    const bump = near.length < MIN_BUMPS ? overall : median(near)!
+    return { draw: bump < BUMPY, offset }
   })
 
   return verdicts.map((v, k) => {
-    if (v.raised !== null) return v
+    if (v.draw !== null) return v
     let best: BlockVerdict | null = null
     let bestDistance = Infinity
     for (let m = 0; m < verdicts.length; m++) {
-      if (verdicts[m].raised === null) continue
+      if (verdicts[m].draw === null) continue
       const d = ((m % size) - (k % size)) ** 2 + (Math.floor(m / size) - Math.floor(k / size)) ** 2
       if (d < bestDistance) {
         bestDistance = d
         best = verdicts[m]
       }
     }
-    return best ? { raised: best.raised, offset: usable[k].length > 0 ? v.offset : best.offset } : v
+    return best ?? v
   })
 }
 
 /**
  * Applies the verdicts to a grid of (terrain height, what stands there) pairs: the ground moves
- * onto the tiles (offsets blend between block centers) and blocks the tiles already model, or
- * nothing is known about, are emptied. `heights` receives what is left to draw.
+ * onto the tiles (offsets blend between block centers) and blocks where trees aren't to be drawn,
+ * or nothing is known, are emptied. `heights` receives what is left to draw.
  */
 export function applyVerdicts(terrain: Float32Array, source: Float32Array, n: number, verdicts: readonly BlockVerdict[], data: Float32Array, heights: Float32Array): void {
   const size = n / BLOCK_CELLS
@@ -186,7 +168,7 @@ export function applyVerdicts(terrain: Float32Array, source: Float32Array, n: nu
         (verdicts[v0 * size + u0].offset * (1 - tu) + verdicts[v0 * size + u1].offset * tu) * (1 - tv) +
         (verdicts[v1 * size + u0].offset * (1 - tu) + verdicts[v1 * size + u1].offset * tu) * tv
       const k = j * n + i
-      const h = verdicts[row + Math.floor(i / BLOCK_CELLS)].raised === false ? source[k] : 0
+      const h = verdicts[row + Math.floor(i / BLOCK_CELLS)].draw ? source[k] : 0
       heights[k] = h
       data[2 * k] = terrain[k] + offset
       data[2 * k + 1] = h
