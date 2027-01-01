@@ -41,8 +41,9 @@ export const WEATHER_UNIFORMS = { texture: 'u_wxTexture', rect: 'u_wxRect', para
 
 /**
  * Clouds or rain at a point, as straight-alpha sRGB color: the globe takes it as it is, the 3D
- * Tiles need it linear. Clouds are drawn in cool grays, darker the lower they are: pure white
- * would vanish on snow. Even a closed cover lets the ground through, since up close it fills the view.
+ * Tiles need it linear. Each height of cloud has a hue of its own (blue, magenta, amber, lighter
+ * the higher it is), since grays can't be told apart on the ground; app.css has the same colors
+ * for the legend.
  */
 export const WEATHER_RECEIVER_GLSL = /* glsl */ `
 vec4 pe_weather(vec3 positionWC) {
@@ -64,11 +65,13 @@ vec4 pe_weather(vec3 positionWC) {
     return vec4(tone, smoothstep(0.03, 0.25, rain) * fade);
   }
   // High cloud is thin and lets the ground through.
-  vec3 cover = cell.rgb * vec3(1.0, 0.85, 0.5);
+  vec3 cover = cell.rgb * vec3(1.0, 0.9, 0.75);
   float alpha = 1.0 - (1.0 - cover.r) * (1.0 - cover.g) * (1.0 - cover.b);
-  float total = max(cover.r + cover.g + cover.b, 0.001);
-  vec3 tone = (cover.r * vec3(0.53, 0.59, 0.70) + cover.g * vec3(0.69, 0.74, 0.82) + cover.b * vec3(0.84, 0.88, 0.94)) / total;
-  return vec4(tone, 0.65 * alpha * fade);
+  // Squared, so that the height with the most cloud sets the color: an even mix turns gray.
+  vec3 part = cover * cover;
+  part /= max(part.r + part.g + part.b, 0.0001);
+  vec3 tone = part.r * vec3(0.16, 0.36, 0.85) + part.g * vec3(0.78, 0.27, 0.72) + part.b * vec3(1.0, 0.77, 0.27);
+  return vec4(tone, alpha * fade);
 }
 `
 

@@ -248,7 +248,7 @@ describe('light pollution sources', () => {
   })
 
   it('settings sanitize', () => {
-    expect(defaultSettings().lightPollution).toEqual({ opacity: 0.6, source: 'atlas-2025' })
+    expect(defaultSettings().lightPollution).toEqual({ opacity: 0.5, source: 'atlas-2025' })
     expect(sanitizeSettings({ lightPollution: { enabled: true, opacity: 3, source: 'falchi' } }).lightPollution).toEqual({
       opacity: 1,
       source: 'atlas-2025'

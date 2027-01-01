@@ -394,6 +394,7 @@ export class Engine {
     this.applyMode()
     this.configurePlaceNames()
     this.applyPaths()
+    this.applyWeather()
     this.routes.setRoutes(s.routes)
     this.placeTiles.setInUse(pathsOrNames(s))
     this.readouts.refresh()
@@ -547,6 +548,11 @@ export class Engine {
     this.paths.configure(placeNamesUrl, paths)
   }
 
+  private applyWeather(): void {
+    const { overlay, weatherLayer } = appState().settings
+    this.weather.configure(shownWeather(overlay), weatherLayer.opacity)
+  }
+
   private creditTrees(): void {
     const { trees } = appState()
     const shown = trees === 'loading' || trees === 'ready' || trees === 'unavailable'
@@ -618,7 +624,7 @@ export class Engine {
     s.push(useAppStore.subscribe((st) => st.sun?.utc ?? null, (utc) => this.weather.setTime(utc)))
     s.push(useAppStore.subscribe((st) => pathsHeight(st.camera, st.target), (agl) => this.weather.setHeight(agl)))
     s.push(useAppStore.subscribe((st) => st.panels.time, (open) => open && this.weather.refresh()))
-    s.push(subscribeJson((st) => [st.settings.overlay, st.settings.weatherLayer.opacity] as const, ([overlay, opacity]) => this.weather.configure(shownWeather(overlay), opacity)))
+    s.push(subscribeJson((st) => [st.settings.overlay, st.settings.weatherLayer.opacity], () => this.applyWeather()))
     s.push(useAppStore.subscribe((st) => st.sun, () => {
       this.updateTerrainSun()
       this.updateNightSky()

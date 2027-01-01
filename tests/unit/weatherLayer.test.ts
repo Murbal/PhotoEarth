@@ -84,7 +84,7 @@ describe('weather layer times', () => {
 
 describe('weather layer settings', () => {
   it('is off at first and repairs stored values', () => {
-    expect(defaultSettings().weatherLayer).toEqual({ opacity: 0.8 })
+    expect(defaultSettings().weatherLayer).toEqual({ opacity: 0.5 })
     expect(sanitizeSettings({ weatherLayer: { enabled: true, show: 'hail', opacity: 7 } }).weatherLayer).toEqual({ opacity: 1 })
   })
 })
