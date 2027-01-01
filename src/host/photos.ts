@@ -14,6 +14,19 @@ export const PHOTO_MIME: Record<PhotoType, string> = {
 
 const ascii = (bytes: Uint8Array, start: number, end: number) => String.fromCharCode(...bytes.subarray(start, end))
 
+/**
+ * Whether an ISO media file (ftyp box) is AVIF: its main brand says so, or, with a generic main
+ * brand such as mif1, one of the compatible brands listed after it.
+ */
+function isAvif(bytes: Uint8Array): boolean {
+  if (ascii(bytes, 4, 8) !== 'ftyp') return false
+  const boxSize = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0)
+  const end = Math.min(boxSize, bytes.length)
+  const brands = [ascii(bytes, 8, 12)]
+  for (let i = 16; i + 4 <= end; i += 4) brands.push(ascii(bytes, i, i + 4))
+  return brands.some((brand) => brand === 'avif' || brand === 'avis')
+}
+
 /** The image type from the file's first bytes (never from its name). */
 export function sniffImage(bytes: Uint8Array): PhotoType | null {
   if (bytes.length < 12) return null
@@ -21,7 +34,7 @@ export function sniffImage(bytes: Uint8Array): PhotoType | null {
   if (bytes[0] === 0x89 && ascii(bytes, 1, 4) === 'PNG' && bytes[4] === 0x0d && bytes[5] === 0x0a) return 'png'
   if (ascii(bytes, 0, 6) === 'GIF87a' || ascii(bytes, 0, 6) === 'GIF89a') return 'gif'
   if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP') return 'webp'
-  if (ascii(bytes, 4, 8) === 'ftyp' && ['avif', 'avis'].includes(ascii(bytes, 8, 12))) return 'avif'
+  if (isAvif(bytes)) return 'avif'
   return null
 }
 
