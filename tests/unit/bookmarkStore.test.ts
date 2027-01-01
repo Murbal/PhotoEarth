@@ -226,6 +226,11 @@ describe('photos', () => {
     expect([JPEG, PNG, new TextEncoder().encode('GIF89a......'), riff, avif].map(sniffImage)).toEqual(['jpg', 'png', 'gif', 'webp', 'avif'])
     expect(sniffImage(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg">'))).toBeNull()
     expect(sniffImage(new Uint8Array(4))).toBeNull()
+    // A generic main brand: the compatible brands tell AVIF from HEIC. Bytes past the box don't count.
+    const ftyp = (brands: string) => new TextEncoder().encode(`\0\0\0\x18ftypmif1\0\0\0\0${brands}`)
+    expect(sniffImage(ftyp('miafavif'))).toBe('avif')
+    expect(sniffImage(ftyp('miafheic'))).toBeNull()
+    expect(sniffImage(ftyp('miafheicavif'))).toBeNull()
   })
 
   it('accepts the byte containers IPC can deliver', () => {

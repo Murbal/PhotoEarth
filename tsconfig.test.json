@@ -10,6 +10,7 @@
   "include": [
     "src/renderer/src/**/*",
     "src/shared/**/*",
+    "src/main/crashRecovery.ts",
     "src/main/bookmarks.ts",
     "src/main/devEnv.ts",
     "src/main/jsonStore.ts",
