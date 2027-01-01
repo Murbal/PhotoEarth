@@ -1,6 +1,5 @@
 import {
   BoundingRectangle,
-  Cartesian2,
   Cartesian4,
   DrawCommand,
   Framebuffer,
@@ -41,8 +40,6 @@ export interface ViewshedBinding {
   style: Cartesian4
   /** Eye coordinates -> viewshed local frame, refreshed every frame from the camera. */
   eyeToLocal: Matrix4
-  /** (vertical exaggeration, relative height), to recover true heights. */
-  exaggeration: Cartesian2
 }
 
 interface LevelState {
@@ -74,8 +71,7 @@ export class ViewshedCompute {
     rects: [INACTIVE(), INACTIVE(), INACTIVE()],
     params: new Cartesian4(0, 0, 1.7, 1 / 6371000),
     style: new Cartesian4(15000, 0.45, 5000, 1),
-    eyeToLocal: new Matrix4(),
-    exaggeration: new Cartesian2(1, 0)
+    eyeToLocal: new Matrix4()
   }
   show = true
   private context: CesiumContext | undefined

@@ -4,7 +4,7 @@ import { sunDay } from '../lib/sun'
 import { heightAt, LEVEL_COUNT, LEVEL_HALF, levelResolutions, type ShadowLevel } from '../lib/terrainShadow'
 import { appState, useAppStore, type SpotSunInfo } from '../store/appStore'
 import { HeightField, LocalFrame, yieldToMain } from './shadows/HeightField'
-import { realHeight, toDeg } from './util'
+import { toDeg } from './util'
 
 /** Grid size for the point's levels: ~20 m cells within 5 km, as the High shadow preset. */
 const RESOLUTION = 512
@@ -64,7 +64,7 @@ export class SpotSun {
   inspect(position: Cartesian3, wait = 0): Promise<void> {
     const c = Cartographic.fromCartesian(position)
     if (!c) return Promise.resolve()
-    this.spot = { longitude: c.longitude, latitude: c.latitude, height: realHeight(this.scene, c.height) }
+    this.spot = { longitude: c.longitude, latitude: c.latitude, height: c.height }
     return this.load(wait)
   }
 

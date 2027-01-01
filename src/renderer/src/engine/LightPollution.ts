@@ -245,6 +245,7 @@ export class LightPollution {
   readonly binding: LightPollutionBinding
   private layer: ImageryLayer | null = null
   private layerSource: LightPollutionSource | null = null
+  private enabled = false
   private settings: LightPollutionSettings
   /** The overlay is drawn on the 3D Tiles (else on the globe, if at all). */
   private onTiles = false
@@ -291,12 +292,13 @@ export class LightPollution {
     return this.onTiles ? this.near.texture !== null : !!this.layer?.show
   }
 
-  /** Applies settings; `globeVisible`: the globe stands in for the 3D Tiles (else they are the view). */
-  configure(settings: LightPollutionSettings, globeVisible: boolean): void {
+  /** Switches the overlay and applies its settings; `globeVisible`: the globe stands in for the 3D Tiles (else they are the view). */
+  configure(enabled: boolean, settings: LightPollutionSettings, globeVisible: boolean): void {
     const readoutChanged =
-      settings.enabled !== this.settings.enabled || readoutSource(settings.source) !== readoutSource(this.settings.source)
+      enabled !== this.enabled || readoutSource(settings.source) !== readoutSource(this.settings.source)
+    this.enabled = enabled
     this.settings = settings
-    if (!settings.enabled) this.removeLayer()
+    if (!enabled) this.removeLayer()
     else {
       const source = lightPollutionSource(settings.source)
       if (source !== this.layerSource) {
@@ -307,7 +309,7 @@ export class LightPollution {
       layer.alpha = settings.opacity
       layer.show = globeVisible
     }
-    this.onTiles = settings.enabled && !globeVisible
+    this.onTiles = enabled && !globeVisible
     const source = this.onTiles ? lightPollutionSource(settings.source) : null
     // Another source's mosaics must not stay on screen while this one's load.
     if (source !== this.mosaicSource) {
@@ -390,7 +392,7 @@ export class LightPollution {
   private async updateReadout(): Promise<void> {
     const id = ++this.request
     const inspect = appState().inspect
-    if (!inspect || !this.settings.enabled) {
+    if (!inspect || !this.enabled) {
       if (appState().sky) appState().set({ sky: null })
       return
     }

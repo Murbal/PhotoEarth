@@ -2,6 +2,7 @@ import type { QualityPreset } from '@shared/types'
 import type { IconName } from './components/Icon'
 import { getEngine } from './engine/instance'
 import { saveCurrentView } from './lib/locations'
+import { LAYERS, OVERLAY_LIST, setLighting, setOverlay, toggleOverlay } from './lib/layers'
 import { GUIDES, nudgeFocal, stepFocal } from './lib/lens'
 import { pickGpxFiles } from './lib/routeImport'
 import { captureViewfinderShot } from './lib/shots'
@@ -106,16 +107,34 @@ export function toggleSheet(sheet: Sheet): void {
   }
 }
 
+function layerCommands(): Command[] {
+  return [
+    ...LAYERS.map(({ command, label, keys, keywords, on, set }): Command => ({
+      id: command,
+      title: `${label} on / off`,
+      group: 'Layers',
+      keys,
+      keywords: `show hide map ${keywords}`,
+      run: toggleSetting((d) => set(d, !on(d)))
+    })),
+    ...OVERLAY_LIST.flatMap(({ id, command, label, keys, keywords, options = [] }): Command[] => [
+      { id: command, title: `Overlay: ${label} on / off`, group: 'Layers', keys, keywords: `map ${keywords}`, run: toggleSetting((d) => toggleOverlay(d, id)) },
+      ...options.map((option): Command => ({
+        id: option.command,
+        title: `Overlay: ${label}, ${option.label.toLowerCase()}`,
+        group: 'Layers',
+        keywords: `map ${keywords}`,
+        run: toggleSetting((d) => {
+          setOverlay(d, id)
+          option.set(d)
+        })
+      }))
+    ])
+  ]
+}
+
 export function getCommands(): Command[] {
   return [
-    {
-      id: 'toggle-place-labels',
-      title: 'Show / hide place names',
-      group: 'View',
-      keys: 'M',
-      keywords: 'labels map names cities towns peaks',
-      run: () => appState().patchSettings((d) => void (d.placeLabels = !d.placeLabels))
-    },
     {
       id: 'copy-view-link',
       title: 'Copy view link (photoearth://)',
@@ -123,41 +142,7 @@ export function getCommands(): Command[] {
       keywords: 'share url link camera lens deep copy',
       run: () => void copyCurrentViewLink()
     },
-    {
-      id: 'toggle-light-pollution',
-      title: 'Light pollution overlay on / off (sky brightness)',
-      group: 'View',
-      keys: 'K',
-      keywords: 'night sky dark sky astrophotography astro milky way stars sqm viirs black marble atlas',
-      run: toggleSetting((d) => void (d.lightPollution.enabled = !d.lightPollution.enabled))
-    },
-    {
-      id: 'light-pollution-atlas',
-      title: 'Light pollution: sky brightness atlas (2025)',
-      group: 'View',
-      keywords: 'night sky sqm lorenz falchi zenith',
-      run: toggleSetting((d) => {
-        d.lightPollution.enabled = true
-        d.lightPollution.source = 'atlas-2025'
-      })
-    },
-    {
-      id: 'light-pollution-black-marble',
-      title: 'Light pollution: NASA Black Marble night lights',
-      group: 'View',
-      keywords: 'night sky viirs city lights emitted',
-      run: toggleSetting((d) => {
-        d.lightPollution.enabled = true
-        d.lightPollution.source = 'black-marble'
-      })
-    },
-    {
-      id: 'toggle-weather-layer',
-      title: 'Weather forecast on the map on / off',
-      group: 'View',
-      keywords: 'clouds rain precipitation forecast open-meteo overlay layer',
-      run: toggleSetting((d) => void (d.weatherLayer.enabled = !d.weatherLayer.enabled))
-    },
+    ...layerCommands(),
     {
       id: 'toggle-viewfinder',
       title: 'Viewfinder: see the view through your lens',
@@ -218,50 +203,21 @@ export function getCommands(): Command[] {
       keywords: 'compare gallery shots split ab side by side reconstruct restore png',
       run: () => appState().set({ compositionsOpen: true })
     },
-    { id: 'toggle-shadows', title: 'Toggle shadows', group: 'Time & light', run: toggleSetting((d) => void (d.shadows = !d.shadows)) },
     {
       id: 'toggle-lighting',
-      title: 'Switch lighting: simulated sun / flat',
-      group: 'Time & light',
-      keywords: 'neutral light',
-      run: toggleSetting((d) => void (d.lighting = d.lighting === 'sun' ? 'flat' : 'sun'))
+      title: 'Switch light: time of day / even',
+      group: 'Layers',
+      keywords: 'neutral flat sun lighting',
+      run: toggleSetting((d) => setLighting(d, d.lighting === 'sun' ? 'flat' : 'sun'))
     },
-    { id: 'toggle-sun-indicator', title: 'Toggle sun direction indicator', group: 'Time & light', run: toggleSetting((d) => void (d.showSunIndicator = !d.showSunIndicator)) },
-    { id: 'toggle-moon-indicator', title: 'Toggle moon direction indicator', group: 'Time & light', run: toggleSetting((d) => void (d.showMoonIndicator = !d.showMoonIndicator)) },
+    { id: 'toggle-sun-indicator', title: 'Line on the map toward the sun on / off', group: 'Time & light', run: toggleSetting((d) => void (d.showSunIndicator = !d.showSunIndicator)) },
+    { id: 'toggle-moon-indicator', title: 'Line on the map toward the moon on / off', group: 'Time & light', run: toggleSetting((d) => void (d.showMoonIndicator = !d.showMoonIndicator)) },
     {
       id: 'toggle-milky-way-indicator',
-      title: 'Toggle Milky Way / Galactic Core direction indicator',
+      title: 'Line on the map toward the Milky Way core on / off',
       group: 'Time & light',
       keywords: 'milky way galactic core sagittarius astro night sky direction arrow',
       run: toggleSetting((d) => void (d.showMilkyWayIndicator = !d.showMilkyWayIndicator))
-    },
-    {
-      id: 'toggle-night-sky',
-      title: 'Night sky simulation (Milky Way, stars & planets) on / off',
-      group: 'Time & light',
-      keywords: 'milky way core orion stars planets constellations astro night sky',
-      run: toggleSetting((d) => void (d.nightSky.enabled = !d.nightSky.enabled))
-    },
-    {
-      id: 'toggle-constellations',
-      title: 'Constellation lines on / off',
-      group: 'Time & light',
-      keywords: 'orion scorpius sagittarius cassiopeia ursa major crux constellations night sky',
-      run: toggleSetting((d) => void (d.nightSky.constellations = !d.nightSky.constellations))
-    },
-    {
-      id: 'toggle-sky-labels',
-      title: 'Night sky labels on / off',
-      group: 'Time & light',
-      keywords: 'galactic core orion m42 andromeda pleiades sirius planets stars labels night sky',
-      run: toggleSetting((d) => void (d.nightSky.labels = !d.nightSky.labels))
-    },
-    {
-      id: 'toggle-moon-label',
-      title: 'Moon label (night sky) on / off',
-      group: 'Time & light',
-      keywords: 'moon lunar label reticle finder night sky',
-      run: toggleSetting((d) => void (d.nightSky.moonLabel = !d.nightSky.moonLabel))
     },
     ...(['galactic-core', 'orion', 'm31', 'm45', 'polaris'] as const).map((id): Command => {
       const def = SKY_TARGETS.find((t) => t.id === id)!
@@ -312,13 +268,6 @@ export function getCommands(): Command[] {
           appState().showToast('No astronomical dark window on this night')
         }
       }
-    },
-    {
-      id: 'toggle-detail-shadows',
-      title: 'Toggle building & tree shadows',
-      group: 'Time & light',
-      keywords: 'detail shadow map near',
-      run: toggleSetting((d) => void (d.detailShadows = !d.detailShadows))
     },
     {
       id: 'toggle-forecast',
@@ -393,13 +342,6 @@ export function getCommands(): Command[] {
       group: 'Tools',
       keywords: 'bookmarks scouting include time instant',
       run: toggleSetting((d) => void (d.bookmarkIncludeTime = !d.bookmarkIncludeTime))
-    },
-    {
-      id: 'toggle-location-markers',
-      title: 'Show / hide saved locations and compositions on the map',
-      group: 'View',
-      keywords: 'bookmarks pins markers scouting spots shots',
-      run: toggleSetting((d) => void (d.showLocationMarkers = !d.showLocationMarkers))
     },
     { id: 'import-gpx', title: 'Import GPX routes', group: 'Tools', keywords: 'komoot garmin strava outdooractive track trail hike file open', run: pickGpxFiles },
     { id: 'profile-start', title: 'Elevation profile: draw a path', group: 'Tools', keys: 'P', keywords: 'path chart distance', suggest: 'profile', run: () => toggleSheet('profile') },
@@ -510,26 +452,6 @@ export function getCommands(): Command[] {
       run: () => engine()?.drawFace()
     },
     {
-      id: 'toggle-light-preview',
-      title: 'Light on slopes on / off',
-      group: 'Layers',
-      keywords: 'light preview relight directional warm golden hour shading slopes',
-      run: toggleSetting((d) => {
-        d.lightPreview = d.lightPreview === 'off' ? 'photo' : 'off'
-        if (d.lightPreview !== 'off') d.lighting = 'sun'
-      })
-    },
-    {
-      id: 'light-preview-clay',
-      title: 'Light on slopes: plain clay on / off',
-      group: 'Layers',
-      keywords: 'light preview grey gray form shape shading',
-      run: toggleSetting((d) => {
-        d.lightPreview = d.lightPreview === 'clay' ? 'photo' : 'clay'
-        d.lighting = 'sun'
-      })
-    },
-    {
       id: 'alignment-stand',
       title: 'Where to stand: put the sun or moon behind a subject',
       group: 'Tools',
@@ -575,8 +497,7 @@ export function getCommands(): Command[] {
     },
     { id: 'clear-marker', title: 'Clear inspection marker', group: 'Tools', keys: 'Esc', run: () => engine()?.inspector.clear() },
     { id: 'clear-search-pin', title: 'Clear search result pin', group: 'Tools', keywords: 'destination marker', run: () => engine()?.searchMarker.clear() },
-    { id: 'toggle-layers-panel', title: 'Layers: what the map shows', group: 'Layers', keys: 'L', keywords: 'light pollution night sky shadows labels exaggeration', suggest: 'layers', run: () => toggleSheet('layers') },
-    { id: 'exaggeration-reset', title: 'Reset vertical exaggeration to 1.0×', group: 'Layers', run: toggleSetting((d) => void (d.verticalExaggeration = 1)) },
+    { id: 'toggle-layers-panel', title: 'Layers: what the map shows', group: 'Layers', keys: 'L', keywords: 'overlay weather light pollution night sky shadows labels', suggest: 'layers', run: () => toggleSheet('layers') },
     { id: 'quality-low', title: 'Quality: Low', group: 'App', run: setQuality('low') },
     { id: 'quality-medium', title: 'Quality: Medium', group: 'App', run: setQuality('medium') },
     { id: 'quality-high', title: 'Quality: High', group: 'App', run: setQuality('high') },

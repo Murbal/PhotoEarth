@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { LAYER_KEYS } from '../lib/layers'
 import { isTouchOnly, shortcutLabel } from '../lib/platform'
 import { Icon } from './Icon'
 import { useAppStore } from '../store/appStore'
@@ -54,8 +55,7 @@ const GROUPS: Array<[string, Array<[string, string]>]> = [
       ['N', 'Face north'],
       ['U', 'Top-down / tilted view'],
       ['R', 'Level the horizon'],
-      ['M', 'Place names on / off'],
-      ['K', 'Light pollution overlay on / off']
+      ...LAYER_KEYS.map(({ keys, label }): [string, string] => [keys, `${label} on / off`])
     ]
   ],
   [

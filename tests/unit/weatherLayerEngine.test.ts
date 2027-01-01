@@ -21,7 +21,6 @@ const { WeatherLayer } = await import('@renderer/engine/WeatherLayer')
 
 const HOUR = 3600_000
 const [arome, arpege] = WEATHER_MODELS
-const on = { enabled: true, show: 'clouds', opacity: 0.8 } as const
 
 function setup(answer: (request: WeatherGridRequest) => WeatherGridResult['status'] = () => 'ok') {
   appState().set({ weatherLayer: { status: 'off', model: null, run: null } })
@@ -61,7 +60,7 @@ describe('WeatherLayer', () => {
     const { layer, requests, status } = setup()
     layer.setTime(11 * HOUR)
     layer.setHeight(500)
-    layer.configure(on)
+    layer.configure('clouds', 0.8)
     await vi.waitFor(() => expect(status().status).toBe('low'))
     expect(requests).toEqual([])
     layer.setHeight(5000)
@@ -72,7 +71,7 @@ describe('WeatherLayer', () => {
 
   it('loads the hours around the time, and reuses them as the time and view move a little', async () => {
     const { layer, view, requests, status } = setup()
-    layer.configure(on)
+    layer.configure('clouds', 0.8)
     await vi.waitFor(() => expect(requests.map((r) => r.time / HOUR).sort((a, b) => a - b)).toEqual([8, 9, 10, 11, 12, 13]))
     expect(status()).toMatchObject({ status: 'ready', model: arome.id })
     layer.setTime(11.2 * HOUR)
@@ -88,7 +87,7 @@ describe('WeatherLayer', () => {
     const { layer, requests, status } = setup((r) => (r.time === 0 ? 'error' : 'ok'))
     const hours = () => requests.map((r) => r.time / HOUR).sort((a, b) => a - b)
     layer.setTime(0)
-    layer.configure(on)
+    layer.configure('clouds', 0.8)
     await vi.waitFor(() => expect(status()).toMatchObject({ status: 'ready', model: arome.id }))
     expect(layer.shown).toBe(true)
     await vi.waitFor(() => expect(hours()).toEqual([1, 2, 3]))
@@ -99,12 +98,12 @@ describe('WeatherLayer', () => {
 
   it('goes without the margin at a model’s edge, then to the next model', async () => {
     const edge = setup((r) => (r.model === arome.id && r.window.rows > 300 ? 'outside' : 'ok'))
-    edge.layer.configure(on)
+    edge.layer.configure('clouds', 0.8)
     await vi.waitFor(() => expect(edge.status().status).toBe('ready'))
     expect(edge.status().model).toBe(arome.id)
     edge.layer.destroy()
     const beyond = setup((r) => (r.model === arome.id ? 'outside' : 'ok'))
-    beyond.layer.configure(on)
+    beyond.layer.configure('clouds', 0.8)
     await vi.waitFor(() => expect(beyond.status()).toMatchObject({ status: 'ready', model: arpege.id }))
     beyond.layer.destroy()
   })
@@ -117,7 +116,7 @@ describe('WeatherLayer', () => {
     source.run = (model) => new Promise((done) => (started = () => void run(model).then(done)))
     source.grid = (request) => new Promise((done) => waiting.set(request.time / HOUR, () => void grid(request).then(done)))
     layer.setTime(10.2 * HOUR)
-    layer.configure(on)
+    layer.configure('clouds', 0.8)
     expect(status().status).toBe('loading')
     started()
     await vi.waitFor(() => expect([...waiting.keys()]).toEqual([11, 10]))
@@ -140,7 +139,7 @@ describe('WeatherLayer', () => {
 
   it('hides for times the forecast doesn’t reach, and says so', async () => {
     const { layer, status } = setup()
-    layer.configure(on)
+    layer.configure('clouds', 0.8)
     await vi.waitFor(() => expect(layer.shown).toBe(true))
     layer.setTime(400 * HOUR)
     await vi.waitFor(() => expect(status().status).toBe('no-forecast'))
@@ -151,12 +150,12 @@ describe('WeatherLayer', () => {
   it('tries again after a failure', async () => {
     let broken = true
     const { layer, status } = setup(() => (broken ? 'error' : 'ok'))
-    layer.configure(on)
+    layer.configure('clouds', 0.8)
     await vi.waitFor(() => expect(status().status).toBe('unavailable'))
     broken = false
     vi.advanceTimersByTime(30_000)
     await vi.waitFor(() => expect(status().status).toBe('ready'))
-    layer.configure({ ...on, enabled: false })
+    layer.configure(null, 0.8)
     expect([layer.shown, status().status]).toEqual([false, 'off'])
     layer.destroy()
   })

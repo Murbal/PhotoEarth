@@ -225,10 +225,10 @@ describe('light pollution sources', () => {
   })
 
   it('read points from sky brightness data, never from Black Marble', () => {
-    expect(readoutSource('atlas-2016').id).toBe('atlas-2016')
+    expect(readoutSource('atlas-2025').id).toBe('atlas-2025')
     expect(readoutSource('black-marble').id).toBe('atlas-2025')
-    expect(lightPollutionSource('atlas-2023').dataUrl!(38, 23)).toBe(
-      'https://djlorenz.github.io/astronomy/binary_tiles/2023/binary_tile_38_23.dat.gz'
+    expect(lightPollutionSource('atlas-2025').dataUrl!(38, 23)).toBe(
+      'https://djlorenz.github.io/astronomy/binary_tiles/2025/binary_tile_38_23.dat.gz'
     )
   })
 
@@ -248,9 +248,8 @@ describe('light pollution sources', () => {
   })
 
   it('settings sanitize', () => {
-    expect(defaultSettings().lightPollution).toEqual({ enabled: false, opacity: 0.6, source: 'atlas-2025' })
+    expect(defaultSettings().lightPollution).toEqual({ opacity: 0.6, source: 'atlas-2025' })
     expect(sanitizeSettings({ lightPollution: { enabled: true, opacity: 3, source: 'falchi' } }).lightPollution).toEqual({
-      enabled: true,
       opacity: 1,
       source: 'atlas-2025'
     })

@@ -8,7 +8,7 @@ import {
   type Cartesian3,
   type CesiumWidget
 } from 'cesium'
-import type { LightingMode, LightPreviewMode } from '@shared/types'
+import type { LightingMode, SlopeSurface } from '@shared/types'
 import { previewLight, sunlightTint } from '../lib/lightPreview'
 import { dayBands, sunDay, sunPosition, type BandSegment, type SunDay } from '../lib/sun'
 import { addDays, addMinutes, isValidTimeZone, offsetMinutes, utcToZoned, zoneAbbreviation, zonedToUtc } from '../lib/time'
@@ -51,8 +51,8 @@ export class SunController {
   private readonly indicator: DirectionIndicator
   private lighting: LightingMode = 'sun'
   private shadowsWanted = true
-  private detailWanted = true
-  private preview: LightPreviewMode = 'off'
+  /** Light on slopes, drawn on the photo or plain clay. */
+  private slopes: SlopeSurface | null = null
   /** Heightmap terrain shadows are shading the view (the shadow map then only adds detail). */
   private terrainShadows = false
   /** A data overlay is on the globe: don't darken it by night. */
@@ -130,11 +130,10 @@ export class SunController {
     this.updateIndicator()
   }
 
-  configure(lighting: LightingMode, shadows: boolean, detailShadows: boolean, preview: LightPreviewMode): void {
-    this.preview = preview
+  configure(lighting: LightingMode, shadows: boolean, slopes: SlopeSurface | null): void {
+    this.slopes = slopes
     this.lighting = lighting
     this.shadowsWanted = shadows
-    this.detailWanted = detailShadows
     this.applyLighting()
   }
 
@@ -254,8 +253,8 @@ export class SunController {
     // Night / twilight dimming for the (unlit) photorealistic mesh.
     this.daylightFactor = simulated && !this.unlit ? 0.08 + 0.92 * smoothstep(-7, 2, this.altitude) : 1
     this.tiles.setDaylight(this.daylightFactor)
-    const preview = globeLit && this.preview !== 'off'
-    this.tiles.setLightPreview(preview ? previewLight(this.altitude) : null, preview && this.preview === 'clay')
+    const preview = globeLit && this.slopes !== null
+    this.tiles.setLightPreview(preview ? previewLight(this.altitude) : null, preview && this.slopes === 'clay')
     // The stand-in globe is shaded by Cesium: there the preview adds the sun's color.
     const [r, g, b] = preview ? sunlightTint(this.altitude) : [1, 1, 1]
     this.sunLight.color = new Color(r, g, b)
@@ -265,7 +264,7 @@ export class SunController {
     if (this.terrainShadows) {
       // Terrain shadows come from the heightmap; the shadow map only adds what the terrain
       // model lacks (buildings, trees, overhangs) close to a low camera.
-      enabled = wanted && this.detailWanted && this.detailDistance > 0 && this.altitude > 0.5 && this.cameraNear
+      enabled = wanted && this.detailDistance > 0 && this.altitude > 0.5 && this.cameraNear
       distance = this.detailDistance
     } else {
       // No terrain heights (no ion token, or still loading): shadow maps do everything.
@@ -367,6 +366,6 @@ export class SunController {
   // ───────────────────────────── direction indicator ─────────────────────────────
 
   private updateIndicator(): void {
-    this.indicator.update(appState().settings.showSunIndicator && this.lighting === 'sun')
+    this.indicator.update(appState().settings.showSunIndicator)
   }
 }

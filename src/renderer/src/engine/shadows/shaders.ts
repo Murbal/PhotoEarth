@@ -123,8 +123,7 @@ void main() {
  * Receiver side, shared by the 3D Tiles custom shader and the globe material. Expects these
  * uniforms to be declared by the host (both Cesium shader systems declare them from their
  * uniform lists): u_peMask0..2 (sampler2D), u_peRect0..2 (vec4: minX, minY, cell, n),
- * u_peEyeToLocal (mat4), u_peParams (vec4: base height, enabled, sun up, 1 / radius),
- * u_peExaggeration (vec2: factor, relative height).
+ * u_peEyeToLocal (mat4), u_peParams (vec4: base height, enabled, sun up, 1 / radius).
  */
 export const RECEIVER_GLSL = /* glsl */ `
 vec2 pe_decodeShadow(sampler2D t, ivec2 p) {
@@ -161,9 +160,8 @@ float pe_terrainVisibility(vec3 positionEC) {
   vec3 local = (u_peEyeToLocal * vec4(positionEC, 1.0)).xyz;
   float invR = u_peParams.w;
   // Tangent plane → height above the ellipsoid, and back to the nadir point the grids use.
-  float hRender = local.z + 0.5 * dot(local.xy, local.xy) * invR;
-  vec2 xy = local.xy / (1.0 + hRender * invR);
-  float h = (hRender - u_peExaggeration.y) / max(u_peExaggeration.x, 0.001) + u_peExaggeration.y;
+  float h = local.z + 0.5 * dot(local.xy, local.xy) * invR;
+  vec2 xy = local.xy / (1.0 + h * invR);
   float e0;
   float v0 = pe_levelVisibility(u_peMask0, u_peRect0, xy, h, e0);
   float w0 = clamp(e0 / ${f(LEVEL_BLEND_TEXELS)}, 0.0, 1.0);

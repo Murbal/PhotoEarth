@@ -35,7 +35,7 @@ import { formatDistance } from '../lib/units'
 import { HeightField, LocalFrame } from './shadows/HeightField'
 import { AreaDrawing, cornersIn, layOutArea, outlineEntity } from './viewshed/AreaDrawing'
 import { ViewshedCompute, type ViewshedBinding } from './viewshed/ViewshedCompute'
-import { realHeight, toDeg } from './util'
+import { toDeg } from './util'
 
 /** Uniform names expected by VIEWSHED_RECEIVER_GLSL in the globe material and 3D Tiles shader. */
 export const VIEWSHED_RECEIVER_UNIFORMS = {
@@ -43,8 +43,7 @@ export const VIEWSHED_RECEIVER_UNIFORMS = {
   rects: ['u_vsRect0', 'u_vsRect1', 'u_vsRect2'],
   params: 'u_vsParams',
   style: 'u_vsStyle',
-  eyeToLocal: 'u_vsEyeToLocal',
-  exaggeration: 'u_vsExaggeration'
+  eyeToLocal: 'u_vsEyeToLocal'
 } as const
 
 /** Clicked 3D-tile roofs/towers count as the target's footing up to this far above terrain. */
@@ -338,7 +337,7 @@ export class ViewshedTool {
     const local = this.frame.toLocal(c.longitude, c.latitude)
     const terrain = heightAt(this.levels, local.x, local.y)?.height
     // The terrain grids hold real heights; the point stands on the drawn surface.
-    const surface = realHeight(this.widget.scene, c.height)
+    const surface = c.height
     const footing =
       terrain !== undefined
         ? surface > terrain && surface - terrain < MAX_SURFACE_ABOVE_GROUND
@@ -560,8 +559,6 @@ export class ViewshedTool {
     }
     const b = this.compute.binding
     if (this.frame) Matrix4.multiply(this.frame.fixedToEnu, this.widget.scene.camera.inverseViewMatrix, b.eyeToLocal)
-    b.exaggeration.x = this.widget.scene.verticalExaggeration
-    b.exaggeration.y = this.widget.scene.verticalExaggerationRelativeHeight
     for (const m of this.materials) this.syncMaterial(m)
   }
 
@@ -576,7 +573,6 @@ export class ViewshedTool {
     u[VIEWSHED_RECEIVER_UNIFORMS.params] = b.params
     u[VIEWSHED_RECEIVER_UNIFORMS.style] = b.style
     u[VIEWSHED_RECEIVER_UNIFORMS.eyeToLocal] = b.eyeToLocal
-    u[VIEWSHED_RECEIVER_UNIFORMS.exaggeration] = b.exaggeration
   }
 
   // ───────────────────────────── test support ─────────────────────────────

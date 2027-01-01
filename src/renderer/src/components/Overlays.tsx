@@ -10,10 +10,9 @@ import { Icon } from './Icon'
 import { SkyReadout, skySummary } from './LightPollution'
 import { HomeRangeReadout } from './HomeRangePanel'
 import { ViewshedReadout } from './ViewshedPanel'
-import { WeatherLayerChip } from './WeatherLayer'
+import { OverlayChip } from './OverlayChip'
 
 export function StatusChips() {
-  const exaggeration = useAppStore((s) => s.settings.verticalExaggeration)
   const lighting = useAppStore((s) => s.settings.lighting)
   const eyeLevel = useAppStore((s) => s.eyeLevel)
   const flyMode = useAppStore((s) => s.flyMode)
@@ -32,23 +31,15 @@ export function StatusChips() {
   const viewshedCorners = useAppStore((s) => s.viewshed.corners)
   return (
     <div className="chip-row">
-      {exaggeration !== 1 && (
-        <span className="panel chip warn" title="Heights are exaggerated: don’t judge real scenery from this view">
-          <Icon name="warning" size={14} /> Vertical exaggeration {exaggeration.toFixed(1)}×
-          <button className="link-btn" onClick={() => patchSettings((d) => void (d.verticalExaggeration = 1))}>
-            Reset
-          </button>
-        </span>
-      )}
       {lighting === 'flat' && (
         <span className="panel chip">
-          Flat lighting
+          Even light
           <button className="link-btn" onClick={() => patchSettings((d) => void (d.lighting = 'sun'))}>
-            Sun lighting
+            Time of day
           </button>
         </span>
       )}
-      <WeatherLayerChip />
+      <OverlayChip />
       {eyeLevel && !flyMode && (
         <span className="panel chip">
           Eye level: drag to look around, {isTouchOnly ? 'pinch to leave' : 'WASD to walk'}

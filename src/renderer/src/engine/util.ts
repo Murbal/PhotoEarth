@@ -41,12 +41,6 @@ export function surfaceHeight(scene: Scene, longitude: number, latitude: number)
   return h !== undefined && Number.isFinite(h) && h > MIN_SURFACE_M ? h : undefined
 }
 
-/** The real height of a point on the drawn surface, which vertical exaggeration stretches. */
-export function realHeight(scene: Pick<Scene, 'verticalExaggeration' | 'verticalExaggerationRelativeHeight'>, height: number): number {
-  const rel = scene.verticalExaggerationRelativeHeight
-  return (height - rel) / scene.verticalExaggeration + rel
-}
-
 /** World position under a window pixel: depth pick first, then globe/ellipsoid. */
 export function pickSurface(scene: Scene, x: number, y: number): Cartesian3 | undefined {
   const p = new Cartesian2(x, y)

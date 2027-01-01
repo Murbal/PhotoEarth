@@ -65,7 +65,6 @@ function createTilesetShader(
       u_peRect2: { type: UniformType.VEC4, value: binding.rects[2] },
       u_peParams: { type: UniformType.VEC4, value: binding.params },
       u_peEyeToLocal: { type: UniformType.MAT4, value: Matrix4.clone(Matrix4.IDENTITY) },
-      u_peExaggeration: { type: UniformType.VEC2, value: binding.exaggeration },
       u_vsMask0: { type: UniformType.SAMPLER_2D, value: dummy },
       u_vsMask1: { type: UniformType.SAMPLER_2D, value: dummy },
       u_vsMask2: { type: UniformType.SAMPLER_2D, value: dummy },
@@ -75,7 +74,6 @@ function createTilesetShader(
       u_vsParams: { type: UniformType.VEC4, value: viewshed.params },
       u_vsStyle: { type: UniformType.VEC4, value: viewshed.style },
       u_vsEyeToLocal: { type: UniformType.MAT4, value: Matrix4.clone(Matrix4.IDENTITY) },
-      u_vsExaggeration: { type: UniformType.VEC2, value: viewshed.exaggeration },
       u_lpTexture0: { type: UniformType.SAMPLER_2D, value: dummy },
       u_lpTexture1: { type: UniformType.SAMPLER_2D, value: dummy },
       u_lpRect0: { type: UniformType.VEC4, value: lightPollution.levels[0].rect },
@@ -131,13 +129,11 @@ function createTilesetShader(
   RECEIVER_UNIFORMS.rects.forEach((name, k) => (map[name] = () => binding.rects[k]))
   map[RECEIVER_UNIFORMS.params] = () => binding.params
   map[RECEIVER_UNIFORMS.eyeToLocal] = () => binding.eyeToLocal
-  map[RECEIVER_UNIFORMS.exaggeration] = () => binding.exaggeration
   VIEWSHED_RECEIVER_UNIFORMS.masks.forEach((name, k) => (map[name] = () => viewshed.masks[k] ?? fallback()))
   VIEWSHED_RECEIVER_UNIFORMS.rects.forEach((name, k) => (map[name] = () => viewshed.rects[k]))
   map[VIEWSHED_RECEIVER_UNIFORMS.params] = () => viewshed.params
   map[VIEWSHED_RECEIVER_UNIFORMS.style] = () => viewshed.style
   map[VIEWSHED_RECEIVER_UNIFORMS.eyeToLocal] = () => viewshed.eyeToLocal
-  map[VIEWSHED_RECEIVER_UNIFORMS.exaggeration] = () => viewshed.exaggeration
   LIGHT_POLLUTION_UNIFORMS.textures.forEach((name, k) => (map[name] = () => lightPollution.levels[k].texture ?? fallback()))
   LIGHT_POLLUTION_UNIFORMS.rects.forEach((name, k) => (map[name] = () => lightPollution.levels[k].rect))
   map[LIGHT_POLLUTION_UNIFORMS.params] = () => lightPollution.params

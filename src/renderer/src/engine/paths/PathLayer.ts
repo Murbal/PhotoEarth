@@ -75,7 +75,7 @@ export class PathLayer extends GroundLines<Area> {
   protected get visible(): boolean {
     const { camera, target } = appState()
     const agl = pathsHeight(camera, target)
-    return this.enabled && !this.destroyed && this.scene.verticalExaggeration === 1 && (agl === null || agl <= PATHS_MAX_AGL)
+    return this.enabled && !this.destroyed && (agl === null || agl <= PATHS_MAX_AGL)
   }
 
   /** Collects the lines in front of the camera when it has moved. */

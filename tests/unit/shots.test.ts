@@ -9,12 +9,11 @@ import { crc32, embedPngText, extractPngText, isPng, PHOTOEARTH_PNG_KEYWORD } fr
 import {
   applyShotPatch,
   buildShotRecipe,
-  defaultShotScene,
   parseShotRecipe,
   safeShotFilename,
   sanitizeSavedShot
 } from '../../src/shared/shots'
-import { defaultViewfinder } from '../../src/shared/settings'
+import { defaultScene, defaultViewfinder } from '../../src/shared/settings'
 
 const dirs: string[] = []
 function tempDir(): string {
@@ -84,13 +83,11 @@ const sampleTime = {
 }
 
 const sampleScene = {
-  ...defaultShotScene(),
+  ...defaultScene(),
   lighting: 'sun' as const,
   shadows: true,
-  detailShadows: false,
-  verticalExaggeration: 1.5,
   placeLabels: false,
-  nightSky: { ...defaultShotScene().nightSky, enabled: true, constellations: false, brightness: 1.8 }
+  nightSky: { ...defaultScene().nightSky, enabled: true, labels: false, brightness: 1.8 }
 }
 
 const sampleMeta = {
@@ -158,7 +155,7 @@ describe('shots recipe & sanitizers', () => {
         camera: { ...sampleCamera, latitude: 120, pitch: -120 },
         viewfinder: { focalLength: 99999, sensor: 'unknown', portrait: true },
         time: { utc: '2026-01-01T00:00:00Z', timeZone: 'UTC' },
-        scene: { verticalExaggeration: 99, lighting: 'flat' },
+        scene: { nightSky: { brightness: 99 }, lighting: 'flat' },
         meta: { eyeLevel: true, moon: { azimuth: -30, altitude: 10, illumination: 2 } }
       })
     )!
@@ -168,7 +165,7 @@ describe('shots recipe & sanitizers', () => {
     expect(parsed.viewfinder.focalLength).toBe(800)
     expect(parsed.viewfinder.sensor).toBe('ff')
     expect(parsed.viewfinder.portrait).toBe(true)
-    expect(parsed.scene.verticalExaggeration).toBe(3)
+    expect(parsed.scene.nightSky.brightness).toBe(2.5)
     expect(parsed.scene.lighting).toBe('flat')
     expect(parsed.meta.moon).toEqual({ azimuth: 330, altitude: 10, illumination: 1 })
   })

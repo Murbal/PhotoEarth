@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { NIGHT_SKY_BRIGHTNESS_RANGE } from '@shared/settings'
 import { getEngine } from '../engine/instance'
 import { archFramingLabel, astroNight, coreVisibilityStatus, galacticCoreEventsInWindow, LOW_MOON_ILLUMINATION } from '../lib/milkyWay'
 import { nextTargetTransit, skyTargetReadings } from '../lib/nightSky'
@@ -68,6 +69,17 @@ function Position({ body }: { body: { azimuth: number; altitude: number } | null
     <span className="sky-now" title={`Azimuth ${body.azimuth.toFixed(1)}°, altitude ${body.altitude.toFixed(1)}°`}>
       {direction(body.azimuth)} · {height(body.altitude)}
     </span>
+  )
+}
+
+/** Shows or hides the line on the map toward a body. */
+function LineOnMap({ setting, toward }: { setting: 'showSunIndicator' | 'showMoonIndicator' | 'showMilkyWayIndicator'; toward: string }) {
+  const on = useAppStore((s) => s.settings[setting])
+  const patchSettings = useAppStore((s) => s.patchSettings)
+  return (
+    <button type="button" className={`pill small ${on ? 'active' : ''}`} aria-pressed={on} title={`A line on the map toward ${toward}`} onClick={() => patchSettings((d) => void (d[setting] = !on))}>
+      Line on map
+    </button>
   )
 }
 
@@ -189,6 +201,7 @@ export function SunMoonTab() {
           <span className="body-key sun" aria-hidden="true" />
           Sun
           <Position body={sun} />
+          <LineOnMap setting="showSunIndicator" toward="the sun" />
         </div>
         <div className="stats">
           {sun.polar ? (
@@ -209,6 +222,7 @@ export function SunMoonTab() {
             <MoonDisc illumination={moon.illumination} brightLimb={moon.brightLimb} size={16} label={`${moon.phaseName}, ${lit}% illuminated`} />
             Moon
             <Position body={moon} />
+            <LineOnMap setting="showMoonIndicator" toward="the moon" />
           </div>
           <div className="stats">
             {moon.polar ? (
@@ -281,6 +295,7 @@ export function NightTab() {
   const horizonState = useAppStore((s) => s.horizon)
   const target = useAppStore((s) => s.target)
   const prefs = useAppStore((s) => s.settings.astro)
+  const starBrightness = useAppStore((s) => (s.settings.lighting === 'sun' && s.settings.nightSky.enabled ? s.settings.nightSky.brightness : null))
   const forecastEnabled = useAppStore((s) => s.settings.forecast)
   const patchSettings = useAppStore((s) => s.patchSettings)
   const { usable: forecast } = useViewForecast()
@@ -355,6 +370,7 @@ export function NightTab() {
             Skyline-aware
           </span>
         )}
+        <LineOnMap setting="showMilkyWayIndicator" toward="the Milky Way core" />
       </div>
       <div className="stats wide">
         {night.moonlessDark.length > 0 ? (
@@ -468,6 +484,19 @@ export function NightTab() {
           <span className="muted">Allow thin moon</span>
           <input type="checkbox" checked={prefs.allowLowMoon} onChange={(e) => patchSettings((d) => void (d.astro.allowLowMoon = e.target.checked))} />
         </label>
+        {starBrightness !== null && (
+          <label className="night-pref" title="How bright the stars and the Milky Way are drawn on the map">
+            <span className="muted">Star brightness</span>
+            <input
+              type="range"
+              min={NIGHT_SKY_BRIGHTNESS_RANGE.min}
+              max={NIGHT_SKY_BRIGHTNESS_RANGE.max}
+              step={0.05}
+              value={starBrightness}
+              onChange={(e) => patchSettings((d) => void (d.nightSky.brightness = Number(e.target.value)))}
+            />
+          </label>
+        )}
       </div>
     </div>
   )

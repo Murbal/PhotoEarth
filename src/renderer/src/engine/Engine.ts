@@ -92,7 +92,8 @@ import { setUploadBudgets } from './uploadBudget'
 import { Viewfinder } from './Viewfinder'
 import { HomeRangeTool } from './HomeRangeTool'
 import { ViewshedTool } from './ViewshedTool'
-import { cameraTarget, cartographicDeg, currentView, pickSurface, realHeight, surfaceHeight, toDeg } from './util'
+import { shownWeather } from '../lib/weatherLayer'
+import { cameraTarget, cartographicDeg, currentView, pickSurface, surfaceHeight, toDeg } from './util'
 
 type ProviderKey = 'tiles' | 'terrain' | 'imagery' | 'labels'
 
@@ -356,7 +357,7 @@ export class Engine {
       () => this.labels.poke()
     )
     this.labels.avoid = () => this.homeRange.stopLabels.boxes
-    this.inspector = new PointInspector(this.widget, (lon, lat) => this.preciseGround(lon, lat, true))
+    this.inspector = new PointInspector(this.widget, (lon, lat) => this.preciseGround(lon, lat))
     this.spotSun = new SpotSun(scene, () => this.terrain?.provider ?? null)
     this.searchMarker = new SearchMarker(this.widget, (lon, lat) => this.preciseGround(lon, lat))
     this.readouts = new Readouts(scene, (target) => this.onTarget(target))
@@ -389,7 +390,6 @@ export class Engine {
     this.applyQuality()
     this.camera.configure(s.settings.navigation)
     this.viewshed.configure(s.settings.viewshed, s.settings.units)
-    this.scene.verticalExaggeration = s.settings.verticalExaggeration
     this.applyTrees(s.settings.trees)
     this.applyMode()
     this.configurePlaceNames()
@@ -577,16 +577,7 @@ export class Engine {
     s.push(subscribeJson((st) => st.terrainReady, () => this.applyMode()))
     s.push(subscribeJson((st) => st.settings.quality, () => this.applyQuality()))
     s.push(subscribeJson((st) => st.settings.navigation, (n) => this.camera.configure(n)))
-    s.push(
-      subscribeJson(
-        (st) => st.settings.verticalExaggeration,
-        (v) => {
-          this.scene.verticalExaggeration = v
-          this.requestRender()
-        }
-      )
-    )
-    s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.detailShadows, st.settings.lightPreview], () => this.applyLighting()))
+    s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.overlay, st.settings.slopeSurface], () => this.applyLighting()))
     s.push(subscribeJson((st) => st.settings.nightSky, (ns) => this.nightSky.configure(ns)))
     s.push(useAppStore.subscribe((st) => st.settings.trees, (on) => this.applyTrees(on)))
     s.push(subscribeJson((st) => [st.settings.paths, st.settings.placeNamesUrl], () => this.applyPaths()))
@@ -603,8 +594,8 @@ export class Engine {
     )
     s.push(
       subscribeJson(
-        (st) => st.settings.lightPollution,
-        (lp) => this.lightPollution.configure(lp, this.scene.globe.show)
+        (st) => [st.settings.overlay, st.settings.lightPollution] as const,
+        ([overlay, lp]) => this.lightPollution.configure(overlay === 'light-pollution', lp, this.scene.globe.show)
       )
     )
     s.push(
@@ -627,7 +618,7 @@ export class Engine {
     s.push(useAppStore.subscribe((st) => st.sun?.utc ?? null, (utc) => this.weather.setTime(utc)))
     s.push(useAppStore.subscribe((st) => pathsHeight(st.camera, st.target), (agl) => this.weather.setHeight(agl)))
     s.push(useAppStore.subscribe((st) => st.panels.time, (open) => open && this.weather.refresh()))
-    s.push(subscribeJson((st) => st.settings.weatherLayer, (wx) => this.weather.configure(wx)))
+    s.push(subscribeJson((st) => [st.settings.overlay, st.settings.weatherLayer.opacity] as const, ([overlay, opacity]) => this.weather.configure(shownWeather(overlay), opacity)))
     s.push(useAppStore.subscribe((st) => st.sun, () => {
       this.updateTerrainSun()
       this.updateNightSky()
@@ -728,9 +719,9 @@ export class Engine {
       this.scene.terrainProvider = terrain
     }
     this.imagery.setVisible(globe.show)
-    this.lightPollution.configure(settings.lightPollution, globe.show)
+    this.lightPollution.configure(settings.overlay === 'light-pollution', settings.lightPollution, globe.show)
     this.labels.refresh()
-    this.sun.configure(settings.lighting, settings.shadows, settings.detailShadows, settings.lightPreview)
+    this.sun.configure(settings.lighting, settings.shadows, settings.overlay === 'slopes' ? settings.slopeSurface : null)
     this.applyGlobeOverlays()
     this.applyTerrainShadows()
     this.requestRender()
@@ -742,14 +733,14 @@ export class Engine {
     // Neither the globe nor the 3D Tiles are shaded by day and night under a data overlay, so
     // its colors read as its legend says.
     this.sun.setUnlit(this.lightPollution.shown)
-    const { lighting, lightPreview } = appState().settings
-    const clay = lightPreview === 'clay' && lighting === 'sun' && !this.lightPollution.shown
+    const { lighting, overlay, slopeSurface } = appState().settings
+    const clay = overlay === 'slopes' && slopeSurface === 'clay' && lighting === 'sun'
     this.globeMaterial.apply(this.scene.globe.show, this.terrainShadows.ready, this.viewshed.ready, clay)
   }
 
   private applyLighting(): void {
     const { settings } = appState()
-    this.sun.configure(settings.lighting, settings.shadows, settings.detailShadows, settings.lightPreview)
+    this.sun.configure(settings.lighting, settings.shadows, settings.overlay === 'slopes' ? settings.slopeSurface : null)
     this.sun.update()
     this.updateNightSky()
     this.applyGlobeOverlays()
@@ -1020,15 +1011,12 @@ export class Engine {
 
   // ───────────────────────────── sampling ─────────────────────────────
 
-  /**
-   * Ellipsoidal ground height from the active surface (3D tiles or terrain). Heights read from
-   * the scene include vertical exaggeration, unless `real`; the terrain source's never do.
-   */
-  async preciseGround(longitude: number, latitude: number, real = false): Promise<number | undefined> {
+  /** Ellipsoidal ground height from the active surface (3D tiles or terrain). */
+  async preciseGround(longitude: number, latitude: number): Promise<number | undefined> {
     if (this.tiles.tileset && appState().tilesetReady) {
       try {
         const [c] = await withTimeout(this.scene.sampleHeightMostDetailed([Cartographic.fromDegrees(longitude, latitude)]), 8000, [])
-        if (c && Number.isFinite(c.height)) return real ? realHeight(this.scene, c.height) : c.height
+        if (c && Number.isFinite(c.height)) return c.height
       } catch {
         /* fall through */
       }
@@ -1037,8 +1025,7 @@ export class Engine {
       const [h] = await this.terrain.sample([{ longitude, latitude }])
       if (h !== null) return h
     }
-    const h = surfaceHeight(this.scene, longitude, latitude)
-    return real && h !== undefined ? realHeight(this.scene, h) : h
+    return surfaceHeight(this.scene, longitude, latitude)
   }
 
   /** Terrain heights (ellipsoidal) for marker placement; null without a terrain source. */
@@ -1222,25 +1209,14 @@ export class Engine {
 
   /**
    * Reconstructs a saved composition's exact view: camera pose, eye-level state, lens/frame,
-   * exact UTC instant & time zone, lighting, shadows, exaggeration, night sky & overlays.
+   * exact UTC instant & time zone, lighting, shadows, night sky & layers.
    */
   restoreShot(shot: Pick<SavedShot, 'camera' | 'viewfinder' | 'time' | 'scene'> & { eyeLevel: boolean }): void {
     if (this.destroyed) return
     this.sun.pause()
     appState().patchSettings((d) => {
       d.viewfinder = structuredClone(shot.viewfinder)
-      d.lighting = shot.scene.lighting
-      d.shadows = shot.scene.shadows
-      d.detailShadows = shot.scene.detailShadows
-      d.lightPreview = shot.scene.lightPreview
-      d.verticalExaggeration = shot.scene.verticalExaggeration
-      d.imagery = shot.scene.imagery
-      d.placeLabels = shot.scene.placeLabels
-      d.lightPollution = structuredClone(shot.scene.lightPollution)
-      d.nightSky = structuredClone(shot.scene.nightSky)
-      d.showSunIndicator = shot.scene.showSunIndicator
-      d.showMoonIndicator = shot.scene.showMoonIndicator
-      d.showMilkyWayIndicator = shot.scene.showMilkyWayIndicator
+      Object.assign(d, structuredClone(shot.scene))
     })
     appState().set({ viewfinder: true })
     this.viewfinder.snap(shot.viewfinder)
@@ -1289,7 +1265,7 @@ export class Engine {
       camera,
       viewfinder: { ...settings.viewfinder, sensor: link.sensor, focalLength: link.focal, portrait: link.portrait, aspect: link.aspect },
       time: { utc: new Date(utc).toISOString(), timeZone },
-      scene: { ...shotSceneFromSettings(settings), lighting: 'sun', verticalExaggeration: 1 },
+      scene: { ...shotSceneFromSettings(settings), lighting: 'sun' },
       eyeLevel
     })
     // Coarse tiles can stand well above or below the real ground until the fine ones load, which
@@ -1456,11 +1432,10 @@ export class Engine {
     const spot = position ?? this.inspector.point ?? this.searchMarker.point ?? cameraTarget(this.scene)
     this.inspector.clear()
     // On the 3D tiles a roof or tower counts as the observer's footing (at full detail); on
-    // the terrain, or with exaggerated heights, the panorama's own grids give the ground.
+    // the terrain the panorama's own grids give the ground.
     const { tilesetReady } = appState()
     const c = Cartographic.fromCartesian(spot)
-    const tiles = tilesetReady && this.scene.verticalExaggeration === 1
-    await this.horizon.open(spot, tiles ? this.preciseGround(toDeg(c.longitude), toDeg(c.latitude)) : undefined)
+    await this.horizon.open(spot, tilesetReady ? this.preciseGround(toDeg(c.longitude), toDeg(c.latitude)) : undefined)
   }
 
   /** Traces the panorama at the alignment Camera pin (for what stands behind the Subject). */
@@ -1594,8 +1569,7 @@ export class Engine {
     const { tilesetReady, settings } = appState()
     this.viewshed.configure(settings.viewshed, settings.units)
     const c = Cartographic.fromCartesian(spot)
-    const tiles = tilesetReady && this.scene.verticalExaggeration === 1
-    await this.viewshed.open(spot, tiles ? this.preciseGround(toDeg(c.longitude), toDeg(c.latitude)) : undefined)
+    await this.viewshed.open(spot, tilesetReady ? this.preciseGround(toDeg(c.longitude), toDeg(c.latitude)) : undefined)
     this.refreshInspectViewshed()
   }
 

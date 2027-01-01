@@ -860,11 +860,6 @@ input[type='checkbox']:disabled {
   min-height: 32px;
 }
 
-.toggle-row:has(input:disabled) {
-  color: var(--text-faint);
-  cursor: default;
-}
-
 .toggle-row .kbd {
   opacity: 0;
 }
@@ -882,6 +877,121 @@ input[type='checkbox']:disabled {
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--panel-hover);
+}
+
+.toggle-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.toggle-row:has(small) {
+  padding: 4px 0;
+}
+
+.light-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+}
+
+/* ───────────── overlays ───────────── */
+
+.overlay-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  align-items: start;
+  padding-top: 4px;
+}
+
+.overlay-tile {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.overlay-tile:hover,
+.overlay-tile[aria-pressed='true'] {
+  color: var(--text);
+}
+
+.overlay-swatch {
+  display: block;
+  height: 40px;
+  margin-bottom: 6px;
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+}
+
+.overlay-tile[aria-pressed='true'] .overlay-swatch {
+  box-shadow: 0 0 0 2px var(--panel-solid), 0 0 0 4px var(--accent-strong);
+}
+
+.overlay-swatch.none {
+  background: repeating-linear-gradient(45deg, var(--panel-hover) 0 6px, transparent 6px 12px);
+}
+
+.overlay-swatch.clouds {
+  background: linear-gradient(135deg, #8796b3, #d6e0f0);
+}
+
+.overlay-swatch.rain {
+  background: linear-gradient(135deg, #7ac7fa, #216bed 45%, #8533db);
+}
+
+.overlay-swatch.light-pollution {
+  background: linear-gradient(135deg, #111, #1f45c9 20%, #1f9a30 40%, #b9a92c 58%, #ff8a3c 72%, #ff6a5c 86%, #eee);
+}
+
+.overlay-swatch.slopes {
+  background: linear-gradient(135deg, #f3c27b 0 48%, #4b4a55 52%);
+}
+
+.overlay-tiles + .toggle-options {
+  margin: 12px 0 0;
+}
+
+.toggle-options .pill-row {
+  margin-top: 0;
+}
+
+/* On the map, in the chip that names the overlay. */
+.overlay-legend {
+  width: 136px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.overlay-legend .legend-labels {
+  margin-top: 2px;
+  font-size: inherit;
+}
+
+.legend-bar.zones {
+  overflow: hidden;
+}
+
+.legend-bar.zones > span {
+  flex: 1;
+}
+
+.legend-bar.clouds {
+  background: linear-gradient(90deg, #8796b3 0 33%, #b0bdd1 33% 67%, #d6e0f0 67%);
+}
+
+.legend-bar.rain {
+  background: linear-gradient(90deg, #7ac7fa, #216bed 33%, #8533db 67%, #ed338c);
+}
+
+.legend-bar.light-pollution {
+  background: linear-gradient(90deg, #000, #3a2a10 30%, #f0b45a 70%, #fff);
 }
 
 .slider-row {
@@ -926,6 +1036,13 @@ input[type='checkbox']:disabled {
   cursor: pointer;
 }
 
+.pill.small {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .pill:hover:not(:disabled) {
   color: var(--text);
 }
@@ -941,6 +1058,7 @@ input[type='checkbox']:disabled {
 }
 
 .legend-bar {
+  display: flex;
   height: 8px;
   border-radius: 4px;
 }
@@ -951,43 +1069,6 @@ input[type='checkbox']:disabled {
   font-size: 12px;
   color: var(--text-muted);
   margin-top: 3px;
-}
-
-/* Light pollution zones: a chip per zone, brightness ticks under the boundaries. */
-.lp-zones {
-  display: flex;
-  gap: 1px;
-}
-
-.lp-zones > div {
-  flex: 1;
-  min-width: 0;
-  text-align: center;
-  font-size: 10px;
-  color: var(--text-muted);
-}
-
-.lp-swatch {
-  height: 10px;
-  border-radius: 2px;
-  margin-bottom: 2px;
-}
-
-.lp-ticks {
-  position: relative;
-  height: 14px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.lp-ticks > span {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-}
-
-.lp-ticks > span:first-child {
-  transform: none;
 }
 
 /* ───────────── saved locations ───────────── */
@@ -2172,6 +2253,7 @@ input[type='checkbox']:disabled {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 
 .season-tab {
@@ -3020,8 +3102,9 @@ input[type='checkbox']:disabled {
 }
 
 /* Only once it takes a moment: hours loaded ahead are there at once. */
-.chip.weather-loading {
-  animation: chip-in 0.15s 0.2s backwards;
+.chip > .spinner {
+  margin: 0 1px;
+  animation: spin 0.8s linear infinite, chip-in 0.15s 0.2s backwards;
 }
 
 @keyframes chip-in {

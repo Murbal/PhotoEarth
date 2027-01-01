@@ -143,8 +143,7 @@ void main() {
  * Expects these uniforms declared by the host:
  *   u_vsMask0..2 (sampler2D), u_vsRect0..2 (vec4: minX, minY, cell, n),
  *   u_vsEyeToLocal (mat4), u_vsParams (vec4: base height, enabled, viewerOffset, 1 / radius),
- *   u_vsStyle (vec4: analysis radius, opacity, ringStep, colorMode: 0 solid, 1 distance, 2 share),
- *   u_vsExaggeration (vec2: factor, relative height).
+ *   u_vsStyle (vec4: analysis radius, opacity, ringStep, colorMode: 0 solid, 1 distance, 2 share).
  */
 export const VIEWSHED_RECEIVER_GLSL = /* glsl */ `
 vec2 pe_vs_decode(sampler2D t, ivec2 p) {
@@ -210,8 +209,8 @@ vec4 pe_viewshedOverlay(vec3 positionEC) {
   if (u_vsParams.y < 0.5) return vec4(0.0);
   vec3 local = (u_vsEyeToLocal * vec4(positionEC, 1.0)).xyz;
   float invR = u_vsParams.w;
-  float hRender = local.z + 0.5 * dot(local.xy, local.xy) * invR;
-  vec2 xy = local.xy / (1.0 + hRender * invR);
+  float h = local.z + 0.5 * dot(local.xy, local.xy) * invR;
+  vec2 xy = local.xy / (1.0 + h * invR);
   float dist = length(xy);
   // Compute screen-space derivative in uniform control flow to avoid quad artifacts.
   float fwDist = max(fwidth(dist), 1.0e-4);
@@ -219,7 +218,6 @@ vec4 pe_viewshedOverlay(vec3 positionEC) {
   float px = czm_pixelRatio;
   if (dist > radius + fwDist * 3.0 * px) return vec4(0.0);
 
-  float h = (hRender - u_vsExaggeration.y) / max(u_vsExaggeration.x, 0.001) + u_vsExaggeration.y;
   vec2 seen = dist <= radius ? pe_vs_visibility(xy, h + u_vsParams.z) : vec2(0.0);
   float vis = seen.x;
   float inside = 1.0 - smoothstep(radius - fwDist * px, radius + fwDist * px, dist);

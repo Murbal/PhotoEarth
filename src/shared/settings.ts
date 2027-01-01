@@ -7,13 +7,15 @@ import type {
   HomeRangeSettings,
   ImageryType,
   LightPollutionSourceId,
-  LightPreviewMode,
   NightSkySettings,
+  OverlayId,
   QualityOverrides,
   QualityPreset,
+  SceneSettings,
   ScrollGesture,
   SensorId,
   Settings,
+  SlopeSurface,
   ViewfinderSettings,
   ViewshedColorMode,
   ViewshedSettings
@@ -31,18 +33,11 @@ export const DEFAULT_VIEW: CameraView = {
 
 export const QUALITY_PRESETS: readonly QualityPreset[] = ['low', 'medium', 'high', 'ultra']
 export const SCROLL_GESTURES: readonly ScrollGesture[] = ['auto', 'pan', 'zoom']
-export const LIGHT_POLLUTION_SOURCES: readonly LightPollutionSourceId[] = [
-  'atlas-2025',
-  'atlas-2024',
-  'atlas-2023',
-  'atlas-2022',
-  'atlas-2020',
-  'atlas-2016',
-  'black-marble'
-]
+export const LIGHT_POLLUTION_SOURCES: readonly LightPollutionSourceId[] = ['atlas-2025', 'black-marble']
 /** Hosts of the light pollution tiles, allowed by the CSP (src/main/security.ts). */
 export const LIGHT_POLLUTION_ORIGINS: readonly string[] = ['https://djlorenz.github.io', 'https://gibs.earthdata.nasa.gov']
-export const LIGHT_PREVIEW_MODES: readonly LightPreviewMode[] = ['off', 'photo', 'clay']
+export const OVERLAYS: readonly OverlayId[] = ['none', 'clouds', 'rain', 'light-pollution', 'slopes']
+export const SLOPE_SURFACES: readonly SlopeSurface[] = ['photo', 'clay']
 export const IMAGERY_TYPES: readonly ImageryType[] = ['roadmap', 'terrain']
 export const SENSOR_IDS: readonly SensorId[] = ['ff', 'apsc', 'apsc-canon', 'm43', '1in', 'mf44', 'phone', 'custom']
 export const FRAME_ASPECTS: readonly FrameAspect[] = ['native', '3:2', '4:3', '1:1', '4:5', '5:4', '16:9', '65:24']
@@ -61,8 +56,6 @@ export const HOME_RANGE_MODES: readonly HomeRangeMode[] = ['out', 'back', 'both'
 export const HOME_RANGE_MINUTES: readonly number[] = [30, 45, 60, 75, 90, 120, 150, 180]
 export const HOME_RANGE_FLEXIBLE: readonly number[] = [0, 30, 60, 120]
 export const HOME_RANGE_WALKS: readonly number[] = [5, 10, 15, 30, 45, 60]
-export const MIN_EXAGGERATION = 1
-export const MAX_EXAGGERATION = 3
 /** Minimum Galactic Core altitude range for the astro dark-window setting, degrees. */
 export const MIN_CORE_ALTITUDE_RANGE = { min: 0, max: 45 } as const
 /** 3D night sky brightness / exposure multiplier range. */
@@ -98,12 +91,32 @@ export function defaultHomeRange(): HomeRangeSettings {
 }
 
 export function defaultNightSky(): NightSkySettings {
-  return { enabled: true, constellations: true, labels: true, moonLabel: true, brightness: 1.25 }
+  return { enabled: true, labels: true, brightness: 1.25 }
+}
+
+export function defaultScene(): SceneSettings {
+  return {
+    overlay: 'none',
+    lightPollution: { opacity: 0.6, source: 'atlas-2025' },
+    weatherLayer: { opacity: 0.8 },
+    slopeSurface: 'photo',
+    placeLabels: true,
+    paths: false,
+    trees: true,
+    lighting: 'sun',
+    shadows: true,
+    nightSky: defaultNightSky(),
+    imagery: 'roadmap',
+    showSunIndicator: false,
+    showMoonIndicator: false,
+    showMilkyWayIndicator: false
+  }
 }
 
 export function defaultSettings(): Settings {
   return {
     version: 1,
+    ...defaultScene(),
     units: 'metric',
     coordFormat: 'decimal',
     theme: 'dark',
@@ -121,28 +134,13 @@ export function defaultSettings(): Settings {
       scrollGesture: 'auto'
     },
     lastCamera: null,
-    imagery: 'roadmap',
-    placeLabels: true,
     placeNamesUrl: DEFAULT_PLACE_NAMES_URL,
-    lightPollution: { enabled: false, opacity: 0.6, source: 'atlas-2025' },
-    weatherLayer: { enabled: false, show: 'clouds', opacity: 0.8 },
-    verticalExaggeration: 1,
-    lighting: 'sun',
-    shadows: true,
-    detailShadows: true,
-    lightPreview: 'off',
-    showSunIndicator: false,
-    showMoonIndicator: false,
-    showMilkyWayIndicator: false,
     forecast: true,
     astro: { minCoreAltitude: 5, allowLowMoon: false },
-    nightSky: defaultNightSky(),
     viewfinder: defaultViewfinder(),
     horizon: { moon: true, milkyWay: true, peakNames: true },
     viewshed: defaultViewshed(),
     homeRange: defaultHomeRange(),
-    trees: true,
-    paths: false,
     bookmarkIncludeTime: true,
     showLocationMarkers: true,
     onboardingComplete: false
@@ -233,6 +231,47 @@ export function sanitizeHomeRange(v: Json): HomeRangeSettings {
   }
 }
 
+/** The overlay of settings and compositions saved while each had its own switch and could be on together. */
+function overlayBefore(r: Record<string, Json>): OverlayId {
+  const on = (v: Json): v is Record<string, Json> => isObject(v) && v.enabled === true
+  // Light pollution came first: it hid light on slopes and lay under the weather.
+  if (on(r.lightPollution)) return 'light-pollution'
+  if (on(r.weatherLayer)) return r.weatherLayer.show === 'rain' ? 'rain' : 'clouds'
+  if (r.lighting !== 'flat' && (r.lightPreview === 'photo' || r.lightPreview === 'clay')) return 'slopes'
+  return 'none'
+}
+
+export function sanitizeScene(raw: Json): SceneSettings {
+  const d = defaultScene()
+  const r = isObject(raw) ? raw : {}
+  const lp = isObject(r.lightPollution) ? r.lightPollution : {}
+  const wx = isObject(r.weatherLayer) ? r.weatherLayer : {}
+  const ns = isObject(r.nightSky) ? r.nightSky : {}
+  return {
+    overlay: oneOf(r.overlay, OVERLAYS, overlayBefore(r)),
+    lightPollution: {
+      opacity: num(lp.opacity, d.lightPollution.opacity, 0, 1),
+      source: oneOf(lp.source, LIGHT_POLLUTION_SOURCES, d.lightPollution.source)
+    },
+    weatherLayer: { opacity: num(wx.opacity, d.weatherLayer.opacity, 0, 1) },
+    slopeSurface: oneOf(r.slopeSurface ?? r.lightPreview, SLOPE_SURFACES, d.slopeSurface),
+    placeLabels: bool(r.placeLabels, d.placeLabels),
+    paths: bool(r.paths, d.paths),
+    trees: bool(r.trees, d.trees),
+    lighting: oneOf(r.lighting, ['sun', 'flat'], d.lighting),
+    shadows: bool(r.shadows, d.shadows),
+    nightSky: {
+      enabled: bool(ns.enabled, d.nightSky.enabled),
+      labels: bool(ns.labels, d.nightSky.labels),
+      brightness: num(ns.brightness, d.nightSky.brightness, NIGHT_SKY_BRIGHTNESS_RANGE.min, NIGHT_SKY_BRIGHTNESS_RANGE.max)
+    },
+    imagery: oneOf(r.imagery, IMAGERY_TYPES, d.imagery),
+    showSunIndicator: bool(r.showSunIndicator, d.showSunIndicator),
+    showMoonIndicator: bool(r.showMoonIndicator, d.showMoonIndicator),
+    showMilkyWayIndicator: bool(r.showMilkyWayIndicator, d.showMilkyWayIndicator)
+  }
+}
+
 /**
  * Coerces untrusted JSON (from disk or IPC) into a valid Settings object.
  * Unknown keys are dropped; missing or invalid values fall back to defaults.
@@ -245,14 +284,12 @@ export function sanitizeSettings(raw: Json): Settings {
   const n = isObject(r.navigation) ? r.navigation : {}
   const horizon = isObject(r.horizon) ? r.horizon : {}
   const astro = isObject(r.astro) ? r.astro : {}
-  const ns = isObject(r.nightSky) ? r.nightSky : {}
   const vs = isObject(r.viewshed) ? r.viewshed : {}
-  const lp = isObject(r.lightPollution) ? r.lightPollution : {}
-  const wx = isObject(r.weatherLayer) ? r.weatherLayer : {}
   const cascades = o.shadowCascades === 1 || o.shadowCascades === 4 ? o.shadowCascades : null
 
   return {
     version: 1,
+    ...sanitizeScene(r),
     units: oneOf(r.units, ['metric', 'imperial'], d.units),
     coordFormat: oneOf(r.coordFormat, ['decimal', 'dms'], d.coordFormat),
     theme: oneOf(r.theme, ['dark', 'light'], d.theme),
@@ -263,7 +300,8 @@ export function sanitizeSettings(raw: Json): Settings {
         shadowMapSize: nullableNum(o.shadowMapSize, 512, 8192),
         shadowCascades: cascades,
         softShadows: nullableBool(o.softShadows),
-        detailShadowDistance: nullableNum(o.detailShadowDistance, DETAIL_SHADOW_RANGE.min, DETAIL_SHADOW_RANGE.max),
+        // Shadows of buildings and trees used to have their own switch.
+        detailShadowDistance: r.detailShadows === false ? 0 : nullableNum(o.detailShadowDistance, DETAIL_SHADOW_RANGE.min, DETAIL_SHADOW_RANGE.max),
         terrainShadowResolution: nullableNum(o.terrainShadowResolution, 128, 1024),
         msaaSamples: nullableNum(o.msaaSamples, 1, 8),
         fxaa: nullableBool(o.fxaa),
@@ -280,38 +318,11 @@ export function sanitizeSettings(raw: Json): Settings {
       scrollGesture: oneOf(n.scrollGesture, SCROLL_GESTURES, d.navigation.scrollGesture)
     },
     lastCamera: sanitizeCameraView(r.lastCamera),
-    imagery: oneOf(r.imagery, IMAGERY_TYPES, d.imagery),
-    placeLabels: bool(r.placeLabels, d.placeLabels),
     placeNamesUrl: placeNamesUrl(r.placeNamesUrl) ?? d.placeNamesUrl,
-    lightPollution: {
-      enabled: bool(lp.enabled, d.lightPollution.enabled),
-      opacity: num(lp.opacity, d.lightPollution.opacity, 0, 1),
-      source: oneOf(lp.source, LIGHT_POLLUTION_SOURCES, d.lightPollution.source)
-    },
-    weatherLayer: {
-      enabled: bool(wx.enabled, d.weatherLayer.enabled),
-      show: oneOf(wx.show, ['clouds', 'rain'], d.weatherLayer.show),
-      opacity: num(wx.opacity, d.weatherLayer.opacity, 0, 1)
-    },
-    verticalExaggeration: num(r.verticalExaggeration, d.verticalExaggeration, MIN_EXAGGERATION, MAX_EXAGGERATION),
-    lighting: oneOf(r.lighting, ['sun', 'flat'], d.lighting),
-    shadows: bool(r.shadows, d.shadows),
-    detailShadows: bool(r.detailShadows, d.detailShadows),
-    lightPreview: oneOf(r.lightPreview, LIGHT_PREVIEW_MODES, d.lightPreview),
-    showSunIndicator: bool(r.showSunIndicator, d.showSunIndicator),
-    showMoonIndicator: bool(r.showMoonIndicator, d.showMoonIndicator),
-    showMilkyWayIndicator: bool(r.showMilkyWayIndicator, d.showMilkyWayIndicator),
     forecast: bool(r.forecast, d.forecast),
     astro: {
       minCoreAltitude: num(astro.minCoreAltitude, d.astro.minCoreAltitude, MIN_CORE_ALTITUDE_RANGE.min, MIN_CORE_ALTITUDE_RANGE.max),
       allowLowMoon: bool(astro.allowLowMoon, d.astro.allowLowMoon)
-    },
-    nightSky: {
-      enabled: bool(ns.enabled, d.nightSky.enabled),
-      constellations: bool(ns.constellations, d.nightSky.constellations),
-      labels: bool(ns.labels, d.nightSky.labels),
-      moonLabel: bool(ns.moonLabel, d.nightSky.moonLabel),
-      brightness: num(ns.brightness, d.nightSky.brightness, NIGHT_SKY_BRIGHTNESS_RANGE.min, NIGHT_SKY_BRIGHTNESS_RANGE.max)
     },
     viewfinder: sanitizeViewfinder(r.viewfinder),
     horizon: {
@@ -328,8 +339,6 @@ export function sanitizeSettings(raw: Json): Settings {
       showRings: bool(vs.showRings, d.viewshed.showRings)
     },
     homeRange: sanitizeHomeRange(r.homeRange),
-    trees: bool(r.trees, d.trees),
-    paths: bool(r.paths, d.paths),
     bookmarkIncludeTime: bool(r.bookmarkIncludeTime, d.bookmarkIncludeTime),
     showLocationMarkers: bool(r.showLocationMarkers, d.showLocationMarkers),
     onboardingComplete: bool(r.onboardingComplete, d.onboardingComplete)

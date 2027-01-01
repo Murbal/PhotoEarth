@@ -76,7 +76,6 @@ uniform vec4 u_peRect1;
 uniform vec4 u_peRect2;
 uniform vec4 u_peParams;
 uniform mat4 u_peEyeToLocal;
-uniform vec2 u_peExaggeration;
 uniform float u_treeDaylight;
 uniform vec3 u_treeShadowTint;
 in vec3 v_positionEC;

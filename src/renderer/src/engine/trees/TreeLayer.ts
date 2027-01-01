@@ -193,7 +193,7 @@ export class TreeLayer {
     if (!this.enabled || this.destroyed) return
     // Unknown height above ground (no surface under the camera sampled yet) doesn't hide them.
     const agl = appState().camera?.heightAgl ?? null
-    if ((agl !== null && agl > TREES_MAX_AGL) || this.scene.verticalExaggeration !== 1) {
+    if (agl !== null && agl > TREES_MAX_AGL) {
       if (this.frame || appState().trees !== 'far') this.reset('far')
       return
     }
@@ -505,8 +505,7 @@ export class TreeLayer {
       u_treeDaylight: () => this.daylight(),
       u_treeShadowTint: () => SHADOW_TINT,
       [RECEIVER_UNIFORMS.params]: () => s.params,
-      [RECEIVER_UNIFORMS.eyeToLocal]: () => s.eyeToLocal,
-      [RECEIVER_UNIFORMS.exaggeration]: () => s.exaggeration
+      [RECEIVER_UNIFORMS.eyeToLocal]: () => s.eyeToLocal
     }
     RECEIVER_UNIFORMS.masks.forEach((name, i) => (uniformMap[name] = () => s.masks[i] ?? fallback()))
     RECEIVER_UNIFORMS.rects.forEach((name, i) => (uniformMap[name] = () => s.rects[i]))

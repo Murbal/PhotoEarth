@@ -123,7 +123,7 @@ interface CompositeCommand {
 export class NightSky {
   private readonly scene: Scene
   private readonly credit = new Credit('Star map: NASA SVS / ESA Gaia DR2 · Catalog: XHIP / IAU (d3-celestial)')
-  private settings: NightSkySettings = { enabled: true, constellations: true, labels: true, moonLabel: true, brightness: 1.25 }
+  private settings: NightSkySettings = { enabled: true, labels: true, brightness: 1.25 }
   private sunAltitude = 45
   private flatLighting = false
   private utcMs = Date.now()
@@ -141,7 +141,6 @@ export class NightSky {
   private mwAlpha = 0
   private starsAlpha = 0
   private guidesAlpha = 0
-  private darkGuidesAlpha = 0
 
   // Background skybox resources (Milky Way + Stars + Planets)
   private readonly mwMap: MilkyWayTexture
@@ -277,7 +276,6 @@ export class NightSky {
 
   private refreshVisibility(): void {
     const vis = nightSkyVisibility(this.sunAltitude, this.flatLighting)
-    this.darkGuidesAlpha = vis.guides
     if (!this.settings.enabled) {
       this.mwAlpha = 0
       this.starsAlpha = 0
@@ -546,7 +544,7 @@ export class NightSky {
       uniformMap: {
         u_eqjToFixed: () => Matrix3.IDENTITY,
         u_cameraUp: () => this.cameraUp,
-        u_alpha: () => this.darkGuidesAlpha
+        u_alpha: () => this.guidesAlpha
       },
       owner: this
     })
@@ -782,7 +780,7 @@ export class NightSky {
       shaderProgram: labelsShader,
       uniformMap: {
         u_atlas: () => this.labelAtlas ?? context.defaultTexture,
-        u_alpha: () => this.darkGuidesAlpha
+        u_alpha: () => this.guidesAlpha
       },
       owner: this
     })
@@ -800,24 +798,13 @@ export class NightSky {
   }
 
   private executeOverlay(context: CesiumContext, passState?: unknown): void {
-    if (this.destroyed || this.darkGuidesAlpha <= 0.002) return
-    const showSkyGuides = this.settings.enabled && this.guidesAlpha > 0.002
-    const showSkyLabels = showSkyGuides && this.settings.labels
-    const showMoonLabel = this.settings.moonLabel
-    if (showSkyGuides && this.settings.constellations) {
-      this.linesCommand?.execute(context, passState)
-    }
-    if (showSkyLabels) {
-      this.coreGuideCommand?.execute(context, passState)
-    }
-    if (showMoonLabel) {
-      const camPos = this.scene.camera.positionWC
-      this.moonDirWc = directionToEcefPoint(this.moonWc, [camPos.x, camPos.y, camPos.z])
-      this.renderMoonRing(context, passState)
-    }
-    if (showSkyLabels || showMoonLabel) {
-      this.renderLabels(context, passState, showSkyLabels, showMoonLabel)
-    }
+    if (this.destroyed || !this.settings.labels || this.guidesAlpha <= 0.002) return
+    this.linesCommand?.execute(context, passState)
+    this.coreGuideCommand?.execute(context, passState)
+    const camPos = this.scene.camera.positionWC
+    this.moonDirWc = directionToEcefPoint(this.moonWc, [camPos.x, camPos.y, camPos.z])
+    this.renderMoonRing(context, passState)
+    this.renderLabels(context, passState)
   }
 
   private renderMoonRing(context: CesiumContext, passState?: unknown): void {
@@ -837,7 +824,7 @@ export class NightSky {
     this.moonGuideCommand.execute(context, passState)
   }
 
-  private renderLabels(context: CesiumContext, passState: unknown, showSkyLabels: boolean, showMoonLabel: boolean): void {
+  private renderLabels(context: CesiumContext, passState?: unknown): void {
     if (!this.labelsCommand || !this.labelBuffer || this.labelEntries.length === 0) return
     const width = this.scene.canvas.clientWidth
     const height = this.scene.canvas.clientHeight
@@ -870,11 +857,6 @@ export class NightSky {
 
     for (let i = 0; i < this.labelEntries.length && count < MAX_VISIBLE_LABELS; i++) {
       const e = this.labelEntries[i]
-      if (e.isMoon) {
-        if (!showMoonLabel) continue
-      } else if (!showSkyLabels) {
-        continue
-      }
       if (fovYDeg > e.minFovDeg) continue
 
       let wx: number

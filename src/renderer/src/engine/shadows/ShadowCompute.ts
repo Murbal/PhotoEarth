@@ -1,6 +1,5 @@
 import {
   BoundingRectangle,
-  Cartesian2,
   Cartesian3,
   Cartesian4,
   DrawCommand,
@@ -41,8 +40,6 @@ export interface ShadowBinding {
   params: Cartesian4
   /** Eye coordinates → local frame, refreshed every frame from the camera. */
   eyeToLocal: Matrix4
-  /** (vertical exaggeration, relative height), to recover true heights. */
-  exaggeration: Cartesian2
 }
 
 interface LevelState {
@@ -91,8 +88,7 @@ export class ShadowCompute {
     masks: [undefined, undefined, undefined],
     rects: [INACTIVE(), INACTIVE(), INACTIVE()],
     params: new Cartesian4(0, 0, 0, 1 / 6371000),
-    eyeToLocal: new Matrix4(),
-    exaggeration: new Cartesian2(1, 0)
+    eyeToLocal: new Matrix4()
   }
   show = true
   private context: CesiumContext | undefined

@@ -1,4 +1,4 @@
-import { Cartesian2, Cartesian4, Cesium3DTileset, Event, IonResource, type Scene } from 'cesium'
+import { Cartesian4, Cesium3DTileset, Event, IonResource, type Scene } from 'cesium'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiCheck } from '@shared/types'
 import { tileCacheBytes, TilesetManager } from '@renderer/engine/TilesetManager'
@@ -20,7 +20,7 @@ function setup() {
   // Enough of the four bindings for the shader to be built.
   const vec = () => new Cartesian4()
   const levels = [{ rect: vec() }, { rect: vec() }]
-  const binding = { rects: [vec(), vec(), vec()], params: vec(), rect: vec(), style: vec(), exaggeration: new Cartesian2(), levels } as never
+  const binding = { rects: [vec(), vec(), vec()], params: vec(), rect: vec(), style: vec(), levels } as never
   const manager = new TilesetManager(scene, events, binding, binding, binding, binding)
   const fail = (message = 'Request has failed.', tileset = manager.tileset!) => tileset.tileFailed.raiseEvent({ message })
   return { manager, camera, preUpdate: scene.preUpdate, shown, errors, onReady, fail }

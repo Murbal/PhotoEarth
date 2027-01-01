@@ -60,7 +60,7 @@ The bar on the left holds the main tools:
 - **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
 - **Viewfinder**: the view through a real lens.
 - **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Face light*, *Home Range*, *Elevation profile* and *Fly mode*.
-- **Layers**: everything the map can show: place names, trees, footpaths and tracks, light pollution, forecast clouds and rain, light and shadows, the night sky, direction lines and terrain height.
+- **Layers**: what the map shows. One overlay at a time colors the ground (clouds, rain and snow, light pollution or light on slopes), with its legend at the top of the map. Place names, saved places, footpaths, extra trees, shadows, the stars and their names switch on and off by themselves.
 - **Saved**: your scouting locations, and routes from GPX files. *Import GPX* there, or drop the files on the window: tours exported from komoot, recordings from a watch or any other GPX track or route. They are kept in the app and drawn on the ground, fainter where trees hide them. Waypoints in the files are left out.
 
 Side panels open one at a time beside the bar, and tool panels one at a time at the bottom, with tabs when several are open. The camera controls are at the bottom right.
@@ -113,7 +113,7 @@ A `photoearth://` link opens one exact view in the viewfinder: position, directi
 | `eye` | Camera height above the ground in meters, 1.7 by default |
 | `time` | Local time at the camera. Without it, the simulated time stays |
 
-The height is measured from the surface on screen when the link opens. Sunlight is switched on and vertical exaggeration off.
+The height is measured from the surface on screen when the link opens. Sunlight is switched on.
 
 ### Horizon
 
@@ -137,7 +137,7 @@ It uses Cesium World Terrain, not the 3D Tiles. Where the terrain is too smooth 
 
 ### Light on slopes
 
-*Light on slopes* (under *Layers → Light*) shades the surface by its angle to the sun and warms the light when the sun is low. *Plain clay* swaps the photo for plain gray, so only the shape of the light is left. It is a preview, not an exposure: the photo already has shadows from the day it was taken, and clay shows the flat facets of the 3D model.
+*Light on slopes* (an overlay in *Layers*) shades the surface by its angle to the sun and warms the light when the sun is low. *Plain clay* swaps the photo for plain gray, so only the shape of the light is left. It is a preview, not an exposure: the photo already has shadows from the day it was taken, and clay shows the flat facets of the 3D model.
 
 ### Home Range
 
@@ -195,7 +195,7 @@ Dragging turns the camera in place to aim the lens, at any height; right-drag st
 
 `C` (or the shutter in the viewfinder) captures the frame as a composition: the image together with everything needed to rebuild the view, that is the camera, lens, time and light. `Shift+C` opens them all: compare up to four side by side with their differences listed, slide between two, or open one to rename it, add notes and rebuild its exact view.
 
-A composition captured at a saved location (within 2 km of it, after flying there or with it open) is filed under it; the message after capturing says which, and *Location* in its details changes it. Compositions also show up in the search box and as orange pins on the map, which *Layers → Saved locations and compositions* hides.
+A composition captured at a saved location (within 2 km of it, after flying there or with it open) is filed under it; the message after capturing says which, and *Location* in its details changes it. Compositions also show up in the search box and as orange pins on the map, which *Layers → Saved places* hides.
 
 *Export PNG* writes the image with the view embedded, including the current name and notes: drop such a file on the compositions window to import it. The map data credits are drawn in the corner of the image. Google's terms limit how images of its maps may be used, so check them before publishing one.
 
@@ -240,13 +240,13 @@ Each request sends only coordinates to Open-Meteo: the view center and the two p
 
 ### Weather on the map
 
-*Layers → Weather forecast* drapes forecast clouds, or rain and snow, over the landscape for the time on the slider, so you can see which valleys should clear and when a front arrives. It is off by default.
+*Layers → Clouds* and *Rain, snow* drape the forecast over the landscape for the time on the slider, so you can see which valleys should clear and when a front arrives. It is off by default.
 
-- **Forecast models**: the finest one that covers the view and time. Météo-France AROME (1 km cells, about two days) for France and its neighbours, from up to about 25 km above the ground; ARPEGE (10 km, about four days) for the rest of Europe; NOAA GFS (13 km, 16 days) everywhere else and for later days. The panel names the one on screen and when it was started.
+- **Forecast models**: the finest one that covers the view and time. Météo-France AROME (1 km cells, about two days) for France and its neighbours, from up to about 25 km above the ground; ARPEGE (10 km, about four days) for the rest of Europe; NOAA GFS (13 km, 16 days) everywhere else and for later days. Point at the legend on the map for the one on screen and when it was started.
 - **Clouds** are gray, darker the lower they are, so that they show on snow. They say how much cloud to expect in a cell, not its shape or height.
 - **Close to the ground** it fades out (below 2.5 km, gone at 1 km), because a single cell would fill the view; the *Weather* tab is the better tool there.
 
-The data are the model files Open-Meteo publishes in a public AWS bucket. They need no key and don't count toward the forecast API's limits. Only the cells around the view are downloaded, by HTTP range: about 0.5 to 1.5 MB per forecast hour. The hours around the chosen time are loaded ahead, and the whole day while the time panel is open. While something loads, a note on the map says so. Pointing at the layer's switch already asks for the latest forecast's times and opens the connections; that says which model covers the view, not where it is. The requests show that bucket roughly where you are looking.
+The data are the model files Open-Meteo publishes in a public AWS bucket. They need no key and don't count toward the forecast API's limits. Only the cells around the view are downloaded, by HTTP range: about 0.5 to 1.5 MB per forecast hour. The hours around the chosen time are loaded ahead, and the whole day while the time panel is open. While something loads, a spinner in the legend says so. Pointing at either overlay already asks for the latest forecast's times and opens the connections; that says which model covers the view, not where it is. The requests show that bucket roughly where you are looking.
 
 ### Milky Way and dark sky
 
@@ -254,7 +254,7 @@ The *Milky Way* tab of the time panel (`T`) and the horizon panel (`H`) include 
 
 - **Core readout & arch framing**: the live direction, clickable rise/transit/set times (handling DST days and latitudes where the core never rises or is circumpolar), plus the arch's peak elevation and core tilt (*Horizontal pano*, *Diagonal / pano*, or *Vertical / overhead*).
 - **Dark sky**: intersects astronomical night (sun below −18°), moonless skies (or optionally ≤ 10 % crescent moon), Galactic Core visibility above a configurable minimum altitude (and above the traced terrain skyline while the horizon panel is open), and Open-Meteo cloud cover when within the 16-day forecast. Click a dark-window time, peak core, or a day's `✦` button in the forecast strip to jump straight to that instant.
-- **Horizon and direction line**: switch on *Milky Way* in the horizon panel's options to overlay the Galactic Core path, terrain rise/set crossings and the Milky Way arch at the current instant; switch on *Milky Way* under *Layers → Direction lines* (or in the command palette) to draw a 3D direction arrow and ray toward the core on the map and show its bearing in the viewfinder.
+- **Horizon and direction line**: switch on *Milky Way* in the horizon panel's options to overlay the Galactic Core path, terrain rise/set crossings and the Milky Way arch at the current instant; switch on *Line on map* in the time panel's *Milky Way* tab (or in the command palette) to draw a 3D direction arrow and ray toward the core on the map and show its bearing in the viewfinder.
 
 ## Architecture
 
@@ -319,14 +319,14 @@ Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lo
 
 - **Terrain shadows** (needs the ion token): three nested grids of Cesium World Terrain heights follow the view. With the High preset they are ±5 km at ~20 m, ±20 km at ~80 m and ±80 km at ~400 m. Tiles are fetched directly from the provider, independent of what the globe has loaded, and rasterized into a local tangent-plane frame (`engine/shadows/HeightField.ts`).
 - **GPU ray-march** (`engine/shadows/ShadowCompute.ts`, `shaders.ts`): a pass inside Cesium's compute stage marches each cell toward the sun through all three grids. It accounts for earth curvature, terrestrial refraction and the sun setting behind the horizon beyond the data. Each cell stores a *shadow top*, the height above which its vertical is sunlit, plus the occluder distance. Receivers compare their own height with it, so roofs, tree tops and cliff faces inside a coarse cell still shade correctly. The penumbra widens with occluder distance from the sun's 0.53° disc. The pass reruns only when the sun or the data changes, one level per frame, so playback stays smooth and a still sun costs nothing.
-- **Receivers**: the 3D tiles' custom shader and the stand-in globe's material share one GLSL receiver (`RECEIVER_GLSL`). It uses true heights under vertical exaggeration and cross-fades between levels.
-- **Detail shadows** (*Shadows of buildings and trees*, Photorealistic mode): a short-range Cesium shadow map near a low camera (600 m–2.5 km by preset; off on Low). A patch to Cesium's receive shader (`detailShadowPatch.ts`) derives normals for the normal-less tiles to remove acne, and folds the result into the terrain shadow instead of darkening twice.
+- **Receivers**: the 3D tiles' custom shader and the stand-in globe's material share one GLSL receiver (`RECEIVER_GLSL`). It cross-fades between levels.
+- **Detail shadows** of buildings and trees (Photorealistic mode; *Detail shadow range* in Settings changes or turns them off): a short-range Cesium shadow map near a low camera (600 m–2.5 km by preset; off on Low). A patch to Cesium's receive shader (`detailShadowPatch.ts`) derives normals for the normal-less tiles to remove acne, and folds the result into the terrain shadow instead of darkening twice.
 - Without an ion token, shadow maps do everything (previous behavior, with the acne fix).
 - The CPU reference in `lib/terrainShadow.ts` mirrors the GPU pass. Unit tests cover its geometry.
 
 ## Trees
 
-In some regions Google's 3D tiles have modeled trees; in others the forest is only a photo on flat ground, and a spot seems to have a free view that it doesn't have. *Layers → Trees where the 3D view is flat* (on by default) draws them there, within 3 km of a camera less than 2 km above the ground. At eye level a note says when they may block the view.
+In some regions Google's 3D tiles have modeled trees; in others the forest is only a photo on flat ground, and a spot seems to have a free view that it doesn't have. *Layers → Extra trees* (on by default) draws them there, within 3 km of a camera less than 2 km above the ground. At eye level a note says when they may block the view.
 
 - **Heights** come from Meta and WRI's [Canopy Height Map v2](https://registry.opendata.aws/dataforgood-fb-forests/) (worldwide, about 1 m pixels). In Tyrol they come from Land Tirol's 50 cm airborne laser scan, which also gives buildings. `host/canopy.ts` reads only the blocks a view needs, by HTTP range. This sends the area around the camera, not a precise position, to Meta's AWS bucket and Land Tirol's map server. Laser-scan blocks are cached on disk (up to 300 MB).
 - **Where they're drawn**: while the camera rests, rays cast onto the loaded tiles compare them with the terrain model at some of the trees (`lib/treeCoverage.ts`). Blocks whose trees the tiles already have are left alone; the others are drawn on the tiles' own ground.

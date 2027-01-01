@@ -98,8 +98,6 @@ type FrameState = CesiumFrameState & {
   camera: Camera
   cullingVolume: CullingVolume
   pixelRatio: number
-  verticalExaggeration: number
-  verticalExaggerationRelativeHeight: number
   fog: { enabled: boolean; renderable: boolean }
   context: CesiumFrameState['context'] & { drawingBufferHeight: number }
 }
@@ -172,27 +170,22 @@ export const hiddenTiles = new HiddenTiles()
 let boxes = 0
 
 /** Moves on when the transforms of all tiles have to be looked at again. */
-const transforms = { epoch: 0, tileset: null as TilesetInternals | null, matrix: new Float64Array(16), exaggeration: NaN, relativeHeight: NaN }
+const transforms = { epoch: 0, tileset: null as TilesetInternals | null, matrix: new Float64Array(16) }
 
-function checkTransforms(ts: TilesetInternals, fs: FrameState): void {
+function checkTransforms(ts: TilesetInternals): void {
   const m = ts.modelMatrix as unknown as ArrayLike<number>
-  let same =
-    transforms.tileset === ts &&
-    transforms.exaggeration === fs.verticalExaggeration &&
-    transforms.relativeHeight === fs.verticalExaggerationRelativeHeight
+  let same = transforms.tileset === ts
   for (let i = 0; same && i < 16; i++) same = transforms.matrix[i] === m[i]
   if (same) return
   transforms.epoch++
   transforms.tileset = ts
-  transforms.exaggeration = fs.verticalExaggeration
-  transforms.relativeHeight = fs.verticalExaggerationRelativeHeight
   for (let i = 0; i < 16; i++) transforms.matrix[i] = m[i]
 }
 
 function beginPass(ts: TilesetInternals, fs: FrameState): void {
   pass.tileset = ts
   pass.frame = ts._updatedVisibilityFrame
-  checkTransforms(ts, fs)
+  checkTransforms(ts)
   const { camera } = fs
   const frustum = camera.frustum as unknown as { fov?: number; sseDenominator: number }
   const planes = fs.cullingVolume.planes
@@ -368,7 +361,7 @@ const settings = { tileset: null as TilesetInternals | null, frame: -1, supporte
 function beginFrame(ts: TilesetInternals, fs: FrameState): void {
   settings.tileset = ts
   settings.frame = fs.frameNumber
-  checkTransforms(ts, fs)
+  checkTransforms(ts)
   const t = ts as unknown as Record<string, unknown>
   settings.supported = fs.mode === SceneMode.SCENE3D && UNSUPPORTED.every((name) => !t[name])
   const values: unknown[] = TILESET_SETTINGS.map((name) => t[name])
