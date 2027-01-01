@@ -45,7 +45,7 @@ export class RouteLayer extends GroundLines<Area> {
   }
 
   protected get visible(): boolean {
-    return this.routes.length > 0 && !this.destroyed && this.scene.verticalExaggeration === 1
+    return this.routes.length > 0 && !this.destroyed
   }
 
   protected get frameReach(): number {

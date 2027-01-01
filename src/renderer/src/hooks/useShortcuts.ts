@@ -3,8 +3,11 @@ import { closeSheet, runCommand } from '../commands'
 import { getEngine } from '../engine/instance'
 import { isSheetOpen } from './useSheets'
 import { isTypingTarget, usesSpace } from '../lib/focusKeys'
+import { LAYER_KEYS } from '../lib/layers'
 import { hasPrimaryModifier } from '../lib/platform'
 import { appState, type AppState } from '../store/appStore'
+
+const LAYER_SHORTCUTS = Object.fromEntries(LAYER_KEYS.map(({ keys, command }) => [keys.toLowerCase(), command]))
 
 export const CLOSED_MODALS: Partial<AppState> = {
   paletteOpen: false,
@@ -189,8 +192,7 @@ export function useShortcuts(): void {
         x: 'toggle-alignment',
         t: 'toggle-time-panel',
         l: 'toggle-layers-panel',
-        m: 'toggle-place-labels',
-        k: 'toggle-light-pollution',
+        ...LAYER_SHORTCUTS,
         v: 'toggle-viewfinder',
         '+': 'zoom-in',
         '=': 'zoom-in',

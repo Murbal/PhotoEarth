@@ -584,10 +584,9 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
 
 function RouteRow({ route: r }: { route: SavedRoute }) {
   const units = useAppStore((s) => s.settings.units)
-  const exaggerated = useAppStore((s) => s.settings.verticalExaggeration !== 1)
   const { lines } = r
   const { length, ascent } = useMemo(() => routeStats({ lines }), [lines])
-  const detail = [formatDistance(length, units), ascent !== null && `${formatElevation(ascent, units)} up`, r.visible && exaggerated && 'hidden while heights are exaggerated']
+  const detail = [formatDistance(length, units), ascent !== null && `${formatElevation(ascent, units)} up`]
   return (
     <SavedRow
       name={r.name}

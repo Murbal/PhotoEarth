@@ -30,25 +30,23 @@ export interface LightPollutionSource {
 
 const ATLAS_BASE = 'https://djlorenz.github.io/astronomy'
 const ATLAS_INFO = 'https://djlorenz.github.io/astronomy/lp/'
-export const ATLAS_YEARS = [2025, 2024, 2023, 2022, 2020, 2016] as const
+const ATLAS_YEAR = 2025
 
-function atlas(year: (typeof ATLAS_YEARS)[number]): LightPollutionSource {
-  return {
-    id: `atlas-${year}`,
-    label: `Light Pollution Atlas ${year}`,
-    kind: 'sky-brightness',
-    imagery: {
-      // 1024 px tiles, native zoom 0–6: ~600 m pixels at the equator (the model's cells are ~1 km).
-      url: `${ATLAS_BASE}/image_tiles/tiles${year}/tile_{z}_{x}_{y}.png`,
-      tileSize: 1024,
-      maximumLevel: 6,
-      bounds: { west: -180, south: -65, east: 180, north: 75 },
-      credit: `Sky brightness: <a href="${ATLAS_INFO}" target="_blank">Light Pollution Atlas ${year}</a>, D. Lorenz · VIIRS night lights: Earth Observation Group, Colorado School of Mines`
-    },
-    dataUrl: (x, y) => `${ATLAS_BASE}/binary_tiles/${year}/binary_tile_${x}_${y}.dat.gz`,
-    atlasPalette: true,
-    info: ATLAS_INFO
-  }
+const ATLAS: LightPollutionSource = {
+  id: `atlas-${ATLAS_YEAR}`,
+  label: `Light Pollution Atlas ${ATLAS_YEAR}`,
+  kind: 'sky-brightness',
+  imagery: {
+    // 1024 px tiles, native zoom 0–6: ~600 m pixels at the equator (the model's cells are ~1 km).
+    url: `${ATLAS_BASE}/image_tiles/tiles${ATLAS_YEAR}/tile_{z}_{x}_{y}.png`,
+    tileSize: 1024,
+    maximumLevel: 6,
+    bounds: { west: -180, south: -65, east: 180, north: 75 },
+    credit: `Sky brightness: <a href="${ATLAS_INFO}" target="_blank">Light Pollution Atlas ${ATLAS_YEAR}</a>, D. Lorenz · VIIRS night lights: Earth Observation Group, Colorado School of Mines`
+  },
+  dataUrl: (x, y) => `${ATLAS_BASE}/binary_tiles/${ATLAS_YEAR}/binary_tile_${x}_${y}.dat.gz`,
+  atlasPalette: true,
+  info: ATLAS_INFO
 }
 
 const BLACK_MARBLE: LightPollutionSource = {
@@ -66,7 +64,7 @@ const BLACK_MARBLE: LightPollutionSource = {
   info: 'https://earthobservatory.nasa.gov/features/NightLights'
 }
 
-export const LIGHT_POLLUTION_SOURCE_LIST: readonly LightPollutionSource[] = [...ATLAS_YEARS.map(atlas), BLACK_MARBLE]
+export const LIGHT_POLLUTION_SOURCE_LIST: readonly LightPollutionSource[] = [ATLAS, BLACK_MARBLE]
 
 export function lightPollutionSource(id: LightPollutionSourceId): LightPollutionSource {
   return LIGHT_POLLUTION_SOURCE_LIST.find((s) => s.id === id) ?? LIGHT_POLLUTION_SOURCE_LIST[0]

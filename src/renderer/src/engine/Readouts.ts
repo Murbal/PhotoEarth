@@ -2,7 +2,7 @@ import { Cartesian2, Cartesian3, Cartographic, Ellipsoid, IntersectionTests, Per
 import { toMsl } from '../lib/geoid'
 import { niceScale } from '../lib/units'
 import { appState } from '../store/appStore'
-import { cameraTarget, MIN_SURFACE_M, pickSurface, realHeight, surfaceHeight, toDeg } from './util'
+import { cameraTarget, MIN_SURFACE_M, pickSurface, surfaceHeight, toDeg } from './util'
 
 /** The cursor readout waits this long after the view stops moving (picking stalls the GPU). */
 const CURSOR_SETTLE_MS = 120
@@ -75,7 +75,7 @@ export class Readouts {
       const c = Cartographic.fromCartesian(hit)
       const longitude = toDeg(c.longitude)
       const latitude = toDeg(c.latitude)
-      appState().set({ cursor: { longitude, latitude, elevation: toMsl(latitude, longitude, realHeight(this.scene, c.height)) } })
+      appState().set({ cursor: { longitude, latitude, elevation: toMsl(latitude, longitude, c.height) } })
     }, delay)
   }
 

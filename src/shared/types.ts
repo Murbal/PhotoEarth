@@ -77,31 +77,30 @@ export interface ViewfinderSettings {
 }
 
 /**
- * Where the light pollution overlay comes from. `atlas-YYYY`: David Lorenz's Light
- * Pollution Atlas for that year (modeled zenith sky brightness from VIIRS); `black-marble`:
- * NASA's VIIRS Black Marble 2016 (light emitted upward, not sky brightness).
+ * What colors the ground. One at a time: two would blend into colors neither legend has.
+ * `slopes` shades slopes by their angle to the sun.
  */
-export type LightPollutionSourceId =
-  | 'atlas-2025'
-  | 'atlas-2024'
-  | 'atlas-2023'
-  | 'atlas-2022'
-  | 'atlas-2020'
-  | 'atlas-2016'
-  | 'black-marble'
+export type OverlayId = 'none' | 'clouds' | 'rain' | 'light-pollution' | 'slopes'
+
+/**
+ * Where the light pollution overlay comes from. `atlas-2025`: David Lorenz's Light Pollution
+ * Atlas (modeled zenith sky brightness from VIIRS); `black-marble`: NASA's VIIRS Black Marble
+ * 2016 (light emitted upward, not sky brightness).
+ */
+export type LightPollutionSourceId = 'atlas-2025' | 'black-marble'
 
 export interface LightPollutionSettings {
-  enabled: boolean
   opacity: number
   source: LightPollutionSourceId
 }
 
-/** The weather layer: forecast clouds or rain draped on the ground. */
+/** The forecast clouds and rain draped on the ground. */
 export interface WeatherLayerSettings {
-  enabled: boolean
-  show: 'clouds' | 'rain'
   opacity: number
 }
+
+/** What light on slopes is drawn on: the photo or plain clay. */
+export type SlopeSurface = 'photo' | 'clay'
 
 /** Horizon panorama: what the strip chart draws over the skyline. */
 export interface HorizonSettings {
@@ -125,12 +124,8 @@ export interface AstroSettings {
 export interface NightSkySettings {
   /** Show the simulated 3D night sky (Milky Way, stars & planets). */
   enabled: boolean
-  /** Draw IAU constellation stick-figures in the 3D sky. */
-  constellations: boolean
-  /** Draw terrain-occluded sky labels (Galactic Core, constellations, DSOs, bright stars & planets). */
+  /** Constellation figures and terrain-occluded names (Galactic Core, constellations, bright stars, planets, Moon). */
   labels: boolean
-  /** Draw a terrain-occluded label & subtle ring on the Moon once it is dark. */
-  moonLabel: boolean
   /** Exposure / brightness multiplier (0.5 = subtle naked eye, 1.25 = default astro preview, up to 2.5). */
   brightness: number
 }
@@ -175,7 +170,35 @@ export interface ViewshedSettings {
   showRings: boolean
 }
 
-export interface Settings {
+/** What the map shows and how it is lit: the Layers panel. Saved compositions keep it too. */
+export interface SceneSettings {
+  overlay: OverlayId
+  lightPollution: LightPollutionSettings
+  /** Loads the area in view from Open-Meteo's AWS bucket. */
+  weatherLayer: WeatherLayerSettings
+  slopeSurface: SlopeSurface
+  /** Place names on the map. */
+  placeLabels: boolean
+  /** Footpaths and tracks near the camera, on the ground and, more faintly, behind trees. */
+  paths: boolean
+  /**
+   * Trees drawn near a low camera where the 3D tiles are flat, from Meta / WRI tree heights; in
+   * Tyrol, trees and buildings from Land Tirol's laser scan. Sends the area around the camera
+   * to Meta's AWS bucket (and Land Tirol's map server).
+   */
+  trees: boolean
+  lighting: LightingMode
+  shadows: boolean
+  /** 3D night sky simulation (Milky Way, stars, constellations & labels). */
+  nightSky: NightSkySettings
+  imagery: ImageryType
+  /** Direction lines on the map toward the sun, the moon and the Galactic Core. */
+  showSunIndicator: boolean
+  showMoonIndicator: boolean
+  showMilkyWayIndicator: boolean
+}
+
+export interface Settings extends SceneSettings {
   version: 1
   units: Units
   coordFormat: CoordFormat
@@ -183,52 +206,21 @@ export interface Settings {
   quality: QualitySettings
   navigation: NavigationSettings
   lastCamera: CameraView | null
-  imagery: ImageryType
-  /** Place names on the map. */
-  placeLabels: boolean
   /** TileJSON address of the vector tiles the names on the map and the horizon come from. */
   placeNamesUrl: string
-  /** Artificial night sky brightness overlay. */
-  lightPollution: LightPollutionSettings
-  /** Forecast clouds or rain on the map (loads the area in view from Open-Meteo's AWS bucket). */
-  weatherLayer: WeatherLayerSettings
-  verticalExaggeration: number
-  lighting: LightingMode
-  shadows: boolean
-  /** Shadow-map detail (buildings, trees) on top of heightmap terrain shadows. */
-  detailShadows: boolean
-  /** Shades slopes by their angle to the sun, on the photo or on plain clay. */
-  lightPreview: LightPreviewMode
-  showSunIndicator: boolean
-  /** Moon direction line on the map, like the sun's. */
-  showMoonIndicator: boolean
-  /** Galactic Core direction line on the map, like the sun's and moon's. */
-  showMilkyWayIndicator: boolean
   /** Open-Meteo cloud, wind and visibility forecast in the time panel (sends the view center to Open-Meteo). */
   forecast: boolean
   /** Astrophotography / Milky Way dark-window preferences. */
   astro: AstroSettings
-  /** 3D night sky simulation (Milky Way, stars, constellations & labels). */
-  nightSky: NightSkySettings
   viewfinder: ViewfinderSettings
   horizon: HorizonSettings
   viewshed: ViewshedSettings
   homeRange: HomeRangeSettings
-  /**
-   * Trees drawn near a low camera where the 3D tiles are flat, from Meta / WRI tree heights; in
-   * Tyrol, trees and buildings from Land Tirol's laser scan. Sends the area around the camera
-   * to Meta's AWS bucket (and Land Tirol's map server).
-   */
-  trees: boolean
-  /** Footpaths and tracks near the camera, on the ground and, more faintly, behind trees. */
-  paths: boolean
   bookmarkIncludeTime: boolean
-  /** Markers for the saved locations on the map. */
+  /** Markers for the saved locations and compositions on the map. */
   showLocationMarkers: boolean
   onboardingComplete: boolean
 }
-
-export type LightPreviewMode = 'off' | 'photo' | 'clay'
 
 export interface BookmarkTime {
   /** ISO 8601 UTC instant. */
@@ -365,21 +357,8 @@ export interface ProfilePatch {
   locationId?: string | null
 }
 
-/** Scene rendering settings captured with a viewfinder composition so the exact view can be reconstructed. */
-export interface ShotSceneState {
-  lighting: LightingMode
-  shadows: boolean
-  detailShadows: boolean
-  lightPreview: LightPreviewMode
-  verticalExaggeration: number
-  imagery: ImageryType
-  placeLabels: boolean
-  lightPollution: LightPollutionSettings
-  nightSky: NightSkySettings
-  showSunIndicator: boolean
-  showMoonIndicator: boolean
-  showMilkyWayIndicator: boolean
-}
+/** The scene captured with a viewfinder composition. Older ones don't say whether trees and paths showed. */
+export type ShotSceneState = Omit<SceneSettings, 'trees' | 'paths'> & Partial<Pick<SceneSettings, 'trees' | 'paths'>>
 
 /** Instantaneous sky & vantage readings at capture time, for comparing compositions. */
 export interface ShotMeta {

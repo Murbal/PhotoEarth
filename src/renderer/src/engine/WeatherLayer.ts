@@ -11,7 +11,6 @@ import {
   type CreditDisplay,
   type Scene
 } from 'cesium'
-import type { WeatherLayerSettings } from '@shared/types'
 import type { WeatherGridRequest, WeatherGridResult, WeatherModel, WeatherModelId, WeatherRun, WeatherRunResult, WeatherWindow } from '@shared/weatherGrid'
 import { appState } from '../store/appStore'
 import {
@@ -24,6 +23,7 @@ import {
   weatherPlans,
   windowEdges,
   windowHolds,
+  type WeatherShown,
   type WeatherView
 } from '../lib/weatherLayer'
 
@@ -107,7 +107,9 @@ interface Region {
  */
 export class WeatherLayer {
   readonly binding: WeatherBinding = { texture: null, rect: new Cartesian4(0, 0, 1, 1), params: new Cartesian4(0, 0, 0, 0) }
-  private settings: WeatherLayerSettings = appState().settings.weatherLayer
+  /** What it shows; null while it is off. */
+  private show: WeatherShown | null = null
+  private opacity = 1
   private utc: number | null = null
   private heightAgl: number | null = null
   private region: Region | null = null
@@ -145,16 +147,17 @@ export class WeatherLayer {
     this.release()
   }
 
-  configure(settings: WeatherLayerSettings): void {
-    this.settings = settings
-    if (!settings.enabled) return this.release()
+  configure(show: WeatherShown | null, opacity: number): void {
+    this.show = show
+    this.opacity = opacity
+    if (!show) return this.release()
     this.apply()
     void this.update()
   }
 
   /** The layer is about to be switched on: asks for the latest forecast, which also opens the connections. */
   prepare(): void {
-    if (this.settings.enabled || weatherFade(this.heightAgl) === 0) return
+    if (this.show || weatherFade(this.heightAgl) === 0) return
     const view = this.view()
     const model = view && weatherPlans(view)[0]?.model
     if (model) void this.source.run(model.id).catch(() => undefined)
@@ -164,7 +167,7 @@ export class WeatherLayer {
   setTime(utc: number | null): void {
     if (utc === null || utc === this.utc) return
     this.utc = utc
-    if (this.settings.enabled) void this.update()
+    if (this.show) void this.update()
   }
 
   /** The camera's height above the ground, as it moves. */
@@ -172,14 +175,14 @@ export class WeatherLayer {
     const before = weatherFade(this.heightAgl)
     this.heightAgl = heightAgl
     const fade = weatherFade(heightAgl)
-    if (!this.settings.enabled || fade === before) return
+    if (!this.show || fade === before) return
     this.apply()
     if (before === 0 || fade === 0) void this.update()
   }
 
   /** The camera stopped, or the time panel opened: loads what is missing. */
   refresh(): void {
-    if (this.settings.enabled) void this.update()
+    if (this.show) void this.update()
   }
 
   private release(): void {
@@ -247,7 +250,7 @@ export class WeatherLayer {
       if (!loaded) this.report('loading', region)
       // The nearer hour (for rain, the one that has it) is drawn as soon as it is there, without
       // waiting for the other. Main takes the latest request first.
-      const main = at.fraction >= 0.5 || this.settings.show === 'rain' ? after : before
+      const main = at.fraction >= 0.5 || this.show === 'rain' ? after : before
       const otherJob = this.step(region, main === after ? before : after)
       const mainStep = await this.step(region, main)
       if (!current()) return
@@ -304,7 +307,7 @@ export class WeatherLayer {
         .catch((): WeatherGridResult => ({ status: 'error' }))
         .then((result) => {
           this.loading.delete(key)
-          if (result.status === 'ok' && this.settings.enabled && !this.destroyed) this.keep(key, result)
+          if (result.status === 'ok' && this.show && !this.destroyed) this.keep(key, result)
           return result
         })
       this.loading.set(key, job)
@@ -374,9 +377,9 @@ export class WeatherLayer {
   /** Brings the shaders' numbers, the credit and the picture up to date. */
   private apply(): void {
     const { params } = this.binding
-    const on = this.settings.enabled && this.drawn !== null && this.binding.texture !== null
-    params.x = on ? this.settings.opacity * weatherFade(this.heightAgl) : 0
-    params.y = this.settings.show === 'rain' ? 1 : 0
+    const on = this.show !== null && this.drawn !== null && this.binding.texture !== null
+    params.x = on ? this.opacity * weatherFade(this.heightAgl) : 0
+    params.y = this.show === 'rain' ? 1 : 0
     this.updateCredit()
     // The stand-in globe's material holds on to the texture, so it hears of every change.
     if (this.shown || this.wasShown) this.onChange()

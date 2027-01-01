@@ -19,8 +19,7 @@ export const RECEIVER_UNIFORMS = {
   masks: ['u_peMask0', 'u_peMask1', 'u_peMask2'],
   rects: ['u_peRect0', 'u_peRect1', 'u_peRect2'],
   params: 'u_peParams',
-  eyeToLocal: 'u_peEyeToLocal',
-  exaggeration: 'u_peExaggeration'
+  eyeToLocal: 'u_peEyeToLocal'
 } as const
 
 interface Placement {
@@ -283,8 +282,6 @@ export class TerrainShadows {
   private onPreRender(): void {
     const b = this.compute.binding
     if (this.frame) Matrix4.multiply(this.frame.fixedToEnu, this.scene.camera.inverseViewMatrix, b.eyeToLocal)
-    b.exaggeration.x = this.scene.verticalExaggeration
-    b.exaggeration.y = this.scene.verticalExaggerationRelativeHeight
     for (const m of this.materials) this.syncMaterial(m)
   }
 
@@ -298,7 +295,6 @@ export class TerrainShadows {
     }
     u[RECEIVER_UNIFORMS.params] = b.params
     u[RECEIVER_UNIFORMS.eyeToLocal] = b.eyeToLocal
-    u[RECEIVER_UNIFORMS.exaggeration] = b.exaggeration
   }
 
   private setStatus(status: TerrainShadowStatus): void {

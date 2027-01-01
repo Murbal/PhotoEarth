@@ -1,20 +1,10 @@
 // Saved viewfinder compositions (shots): sanitizers, portable PNG recipe serialization, and filename helpers. Pure.
 
-import {
-  defaultNightSky,
-  defaultSettings,
-  IMAGERY_TYPES,
-  LIGHT_POLLUTION_SOURCES,
-  LIGHT_PREVIEW_MODES,
-  MAX_EXAGGERATION,
-  MIN_EXAGGERATION,
-  NIGHT_SKY_BRIGHTNESS_RANGE,
-  sanitizeCameraView,
-  sanitizeViewfinder
-} from './settings'
+import { defaultScene, sanitizeCameraView, sanitizeScene, sanitizeViewfinder } from './settings'
 import type {
   BookmarkTime,
   SavedShot,
+  SceneSettings,
   Settings,
   ShotMeta,
   ShotPatch,
@@ -34,9 +24,6 @@ const isObject = (v: Json): v is Record<string, Json> => typeof v === 'object' &
 const finite = (v: Json): v is number => typeof v === 'number' && Number.isFinite(v)
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 const bool = (v: Json, fallback: boolean) => (typeof v === 'boolean' ? v : fallback)
-const num = (v: Json, fallback: number, min = -Infinity, max = Infinity) => (finite(v) ? clamp(v, min, max) : fallback)
-const oneOf = <T extends string>(v: Json, options: readonly T[], fallback: T): T =>
-  typeof v === 'string' && (options as readonly string[]).includes(v) ? (v as T) : fallback
 
 function isoDate(v: Json, fallback: string): string {
   return typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : fallback
@@ -57,70 +44,16 @@ function sanitizeShotTime(raw: Json, fallbackIso: string): BookmarkTime {
   }
 }
 
-export function defaultShotScene(): ShotSceneState {
-  const d = defaultSettings()
-  return {
-    lighting: d.lighting,
-    shadows: d.shadows,
-    detailShadows: d.detailShadows,
-    lightPreview: d.lightPreview,
-    verticalExaggeration: d.verticalExaggeration,
-    imagery: d.imagery,
-    placeLabels: d.placeLabels,
-    lightPollution: { ...d.lightPollution },
-    nightSky: defaultNightSky(),
-    showSunIndicator: d.showSunIndicator,
-    showMoonIndicator: d.showMoonIndicator,
-    showMilkyWayIndicator: d.showMilkyWayIndicator
-  }
-}
+const SCENE_KEYS = Object.keys(defaultScene()) as Array<keyof SceneSettings>
 
 export function shotSceneFromSettings(settings: Settings): ShotSceneState {
-  return {
-    lighting: settings.lighting,
-    shadows: settings.shadows,
-    detailShadows: settings.detailShadows,
-    lightPreview: settings.lightPreview,
-    verticalExaggeration: settings.verticalExaggeration,
-    imagery: settings.imagery,
-    placeLabels: settings.placeLabels,
-    lightPollution: { ...settings.lightPollution },
-    nightSky: { ...settings.nightSky },
-    showSunIndicator: settings.showSunIndicator,
-    showMoonIndicator: settings.showMoonIndicator,
-    showMilkyWayIndicator: settings.showMilkyWayIndicator
-  }
+  return structuredClone(Object.fromEntries(SCENE_KEYS.map((key) => [key, settings[key]]))) as unknown as SceneSettings
 }
 
 export function sanitizeShotScene(raw: Json): ShotSceneState {
-  const d = defaultShotScene()
-  const r = isObject(raw) ? raw : {}
-  const lp = isObject(r.lightPollution) ? r.lightPollution : {}
-  const ns = isObject(r.nightSky) ? r.nightSky : {}
-  return {
-    lighting: oneOf(r.lighting, ['sun', 'flat'], d.lighting),
-    shadows: bool(r.shadows, d.shadows),
-    detailShadows: bool(r.detailShadows, d.detailShadows),
-    lightPreview: oneOf(r.lightPreview, LIGHT_PREVIEW_MODES, d.lightPreview),
-    verticalExaggeration: num(r.verticalExaggeration, d.verticalExaggeration, MIN_EXAGGERATION, MAX_EXAGGERATION),
-    imagery: oneOf(r.imagery, IMAGERY_TYPES, d.imagery),
-    placeLabels: bool(r.placeLabels, d.placeLabels),
-    lightPollution: {
-      enabled: bool(lp.enabled, d.lightPollution.enabled),
-      opacity: num(lp.opacity, d.lightPollution.opacity, 0, 1),
-      source: oneOf(lp.source, LIGHT_POLLUTION_SOURCES, d.lightPollution.source)
-    },
-    nightSky: {
-      enabled: bool(ns.enabled, d.nightSky.enabled),
-      constellations: bool(ns.constellations, d.nightSky.constellations),
-      labels: bool(ns.labels, d.nightSky.labels),
-      moonLabel: bool(ns.moonLabel, d.nightSky.moonLabel),
-      brightness: num(ns.brightness, d.nightSky.brightness, NIGHT_SKY_BRIGHTNESS_RANGE.min, NIGHT_SKY_BRIGHTNESS_RANGE.max)
-    },
-    showSunIndicator: bool(r.showSunIndicator, d.showSunIndicator),
-    showMoonIndicator: bool(r.showMoonIndicator, d.showMoonIndicator),
-    showMilkyWayIndicator: bool(r.showMilkyWayIndicator, d.showMilkyWayIndicator)
-  }
+  const { trees, paths, ...scene } = sanitizeScene(raw)
+  const known = (key: string) => isObject(raw) && typeof raw[key] === 'boolean'
+  return { ...scene, ...(known('trees') && { trees }), ...(known('paths') && { paths }) }
 }
 
 function sanitizeDirection(raw: Json): { azimuth: number; altitude: number } | null {

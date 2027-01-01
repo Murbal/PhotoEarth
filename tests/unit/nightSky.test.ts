@@ -240,14 +240,12 @@ describe('planets, star colors, visibility & sky targets', () => {
 
   it('sanitizes nightSky settings with defaults and clamped brightness', () => {
     const defaults = defaultSettings().nightSky
-    expect(defaults).toEqual({ enabled: true, constellations: true, labels: true, moonLabel: true, brightness: 1.25 })
+    expect(defaults).toEqual({ enabled: true, labels: true, brightness: 1.25 })
 
-    const clean = sanitizeSettings({ nightSky: { enabled: false, constellations: false, labels: true, moonLabel: false, brightness: 99 } })
+    const clean = sanitizeSettings({ nightSky: { enabled: false, labels: false, brightness: 99 } })
     expect(clean.nightSky).toEqual({
       enabled: false,
-      constellations: false,
-      labels: true,
-      moonLabel: false,
+      labels: false,
       brightness: NIGHT_SKY_BRIGHTNESS_RANGE.max
     })
 

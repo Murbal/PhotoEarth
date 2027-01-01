@@ -77,8 +77,7 @@ function receiverUniforms(shadows: TerrainShadows): Record<string, unknown> {
   const out: Record<string, unknown> = {
     // A plain array declares a mat4 (a Matrix4 instance isn't recognized as one).
     [RECEIVER_UNIFORMS.eyeToLocal]: Matrix4.toArray(Matrix4.IDENTITY),
-    [RECEIVER_UNIFORMS.params]: b.params,
-    [RECEIVER_UNIFORMS.exaggeration]: b.exaggeration
+    [RECEIVER_UNIFORMS.params]: b.params
   }
   RECEIVER_UNIFORMS.masks.forEach((name) => (out[name] = placeholder))
   RECEIVER_UNIFORMS.rects.forEach((name, k) => (out[name] = b.rects[k]))
@@ -94,8 +93,7 @@ function viewshedReceiverUniforms(viewshed: ViewshedTool): Record<string, unknow
   const out: Record<string, unknown> = {
     [VIEWSHED_RECEIVER_UNIFORMS.eyeToLocal]: Matrix4.toArray(Matrix4.IDENTITY),
     [VIEWSHED_RECEIVER_UNIFORMS.params]: b.params,
-    [VIEWSHED_RECEIVER_UNIFORMS.style]: b.style,
-    [VIEWSHED_RECEIVER_UNIFORMS.exaggeration]: b.exaggeration
+    [VIEWSHED_RECEIVER_UNIFORMS.style]: b.style
   }
   VIEWSHED_RECEIVER_UNIFORMS.masks.forEach((name) => (out[name] = placeholder))
   VIEWSHED_RECEIVER_UNIFORMS.rects.forEach((name, k) => (out[name] = b.rects[k]))

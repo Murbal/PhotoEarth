@@ -4,6 +4,7 @@ import { photoUrl, thumbFile } from '@shared/locations'
 import { MAX_SHOT_NAME, MAX_SHOT_NOTES } from '@shared/shots'
 import type { SavedShot } from '@shared/types'
 import { useDialogFocus } from '../hooks/useDialogFocus'
+import { OVERLAY_LIST } from '../lib/layers'
 import { guideLines, lensView } from '../lib/lens'
 import { haversine } from '../lib/profile'
 import { copyShotRecipe, deleteShot, exportShotImage, importShotFile, restoreShot, updateShot } from '../lib/shots'
@@ -35,11 +36,11 @@ function shotTilt(shot: SavedShot): string {
 }
 
 function shotSceneSummary(shot: SavedShot): string {
-  const parts: string[] = [shot.scene.lighting === 'sun' ? 'Sun light' : 'Flat light']
+  const parts: string[] = [shot.scene.lighting === 'sun' ? 'Sun light' : 'Even light']
   if (shot.scene.lighting === 'sun') parts.push(shot.scene.shadows ? 'Shadows' : 'No shadows')
-  if (shot.scene.verticalExaggeration > 1.01) parts.push(`${shot.scene.verticalExaggeration.toFixed(1)}× relief`)
   if (shot.scene.nightSky.enabled && (shot.meta.sun?.altitude ?? 10) < -4) parts.push('Night sky')
-  if (shot.scene.lightPollution.enabled) parts.push('Light pollution')
+  const overlay = OVERLAY_LIST.find((o) => o.id === shot.scene.overlay)
+  if (overlay) parts.push(overlay.label)
   return parts.join(' · ')
 }
 
@@ -591,7 +592,7 @@ function buildCompareRows(shots: SavedShot[], units: 'metric' | 'imperial', coor
     )
   }
   const sceneRow = row('Scene', shotSceneSummary)
-  if (sceneRow.diff || shots.some((s) => s.scene.lighting !== 'sun' || s.scene.verticalExaggeration > 1.01)) {
+  if (sceneRow.diff || shots.some((s) => s.scene.lighting !== 'sun')) {
     rows.push(sceneRow)
   }
   return rows

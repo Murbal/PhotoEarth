@@ -1,4 +1,5 @@
 // What the weather layer shows: which part of which model, for which instants.
+import type { OverlayId } from '@shared/types'
 import { WEATHER_MODELS, type WeatherModel, type WeatherRun, type WeatherWindow } from '@shared/weatherGrid'
 import { MOSAIC_MIN_REACH_M, mosaicReach } from './lightPollutionSources'
 
@@ -7,6 +8,13 @@ const METERS_PER_DEGREE = 111_195
 const MAX_REACH_M = 2_500_000
 /** Loaded beyond what the view needs, so that small moves load nothing. */
 const MARGIN = 1.3
+
+export type WeatherShown = 'clouds' | 'rain'
+
+/** What the weather layer draws for an overlay; null for the others. */
+export function shownWeather(overlay: OverlayId): WeatherShown | null {
+  return overlay === 'clouds' || overlay === 'rain' ? overlay : null
+}
 
 /** The layer fades in between these heights above the ground: lower down a cell fills the view. */
 export const WEATHER_MIN_AGL = 1000
