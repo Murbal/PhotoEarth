@@ -44,6 +44,32 @@ describe('motion prediction for tile preloading', () => {
     expect(p.speed).toBe(0)
   })
 
+  it('takes a jump for a new place, not for speed', () => {
+    const p = new MotionPredictor()
+    fly(p, 200, 30)
+    p.sample(Cartesian3.fromDegrees(11.6, 48.1, 900), dir, 31 / 60)
+    expect(p.speed).toBe(0)
+    // Turned around on the spot.
+    fly(p, 200, 30, dir, 1)
+    p.sample(fly(new MotionPredictor(), 200, 30), Cartesian3.negate(dir, new Cartesian3()), 1 + 31 / 60)
+    expect(Cartesian3.magnitude(p.turnRate)).toBe(0)
+  })
+
+  it('still follows a fast flight at height', () => {
+    const p = new MotionPredictor()
+    fly(p, 5000, 90)
+    expect(p.speed).toBeCloseTo(5000, -1)
+  })
+
+  it('stops soon after the camera does, but not between two slow inputs', () => {
+    const p = new MotionPredictor()
+    const pos = fly(p, 200, 60)
+    for (let i = 1; i <= 4; i++) p.sample(pos, dir, 1 + i / 60)
+    expect(p.speed).toBeGreaterThan(100)
+    for (let i = 5; i <= 8; i++) p.sample(pos, dir, 1 + i / 60)
+    expect(p.speed).toBe(0)
+  })
+
   it('keeps a diving prediction above the floor height', () => {
     const p = new MotionPredictor()
     const down = Cartesian3.negate(up, new Cartesian3())

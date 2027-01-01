@@ -29,6 +29,9 @@ declare module 'cesium' {
     const statistics: {
       readonly numberOfActiveRequests: number
     }
+    /** How many requests may wait for the next update, best priority first. */
+    let priorityHeapLength: number
+    function numberOfActiveRequestsByServer(serverKey: string): number | undefined
   }
 
   export namespace TaskProcessor {
@@ -191,6 +194,8 @@ declare module 'cesium' {
   // TilePreloader with a predicted camera.
   interface Camera {
     canPreloadFlight(): boolean
+    /** Set during `flyTo` animations. */
+    readonly _currentFlight?: unknown
   }
   interface Cesium3DTileset {
     /** CPU ray cast against the loaded (selected) tiles; needs WebGL 2 or enablePick. */
