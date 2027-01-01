@@ -81,6 +81,20 @@ describe('WeatherLayer', () => {
     layer.destroy()
   })
 
+  it('shows the first forecast hour from the start, and loads the rest of the day past it', async () => {
+    // The file of the starting instant has no clouds.
+    const { layer, requests, status } = setup((r) => (r.time === 0 ? 'error' : 'ok'))
+    const hours = () => requests.map((r) => r.time / HOUR).sort((a, b) => a - b)
+    layer.setTime(0)
+    layer.configure(on)
+    await vi.waitFor(() => expect(status()).toMatchObject({ status: 'ready', model: arome.id }))
+    expect(layer.shown).toBe(true)
+    await vi.waitFor(() => expect(hours()).toEqual([1, 2, 3]))
+    layer.setTime(2.5 * HOUR)
+    await vi.waitFor(() => expect(hours()).toEqual([1, 2, 3, 4, 5]))
+    layer.destroy()
+  })
+
   it('goes without the margin at a model’s edge, then to the next model', async () => {
     const edge = setup((r) => (r.model === arome.id && r.window.rows > 300 ? 'outside' : 'ok'))
     edge.layer.configure(on)

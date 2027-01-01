@@ -16,6 +16,7 @@ import type { WeatherGridRequest, WeatherGridResult, WeatherModel, WeatherModelI
 import { appState } from '../store/appStore'
 import {
   blendSteps,
+  FIRST_STEP,
   stepHours,
   stepsAt,
   stepsNearby,
@@ -227,9 +228,11 @@ export class WeatherLayer {
         old?.model === plan.model && old.run.run === answer.run.run && old.window.rows <= 3 * plan.load.rows && windowHolds(plan.model, old.window, plan.needs)
       const region = keep ? old : { model: plan.model, run: answer.run, window: plan.load }
       if (this.outside.has(this.regionKey(region))) continue
-      const loaded = this.steps.has(this.stepKey(region, at.index)) && this.steps.has(this.stepKey(region, at.index + 1))
+      const before = Math.max(FIRST_STEP, at.index)
+      const after = at.index + 1
+      const loaded = this.steps.has(this.stepKey(region, before)) && this.steps.has(this.stepKey(region, after))
       if (!loaded) this.report('loading', region)
-      const [a, b] = await Promise.all([this.step(region, at.index), this.step(region, at.index + 1)])
+      const [a, b] = await Promise.all([this.step(region, before), this.step(region, after)])
       if (!current()) return
       if (a.status === 'outside' || b.status === 'outside') {
         this.outside.add(this.regionKey(region))
