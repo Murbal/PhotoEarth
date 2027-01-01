@@ -47,7 +47,8 @@ async function boot(): Promise<void> {
     api.shots.list()
   ])
   appState().set({
-    settings,
+    // Overlays are for a look at one thing: every launch starts without one.
+    settings: { ...settings, overlay: 'none' },
     keys,
     secrets,
     bookmarks,
