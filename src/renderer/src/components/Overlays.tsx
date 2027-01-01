@@ -218,7 +218,8 @@ function DestinationChip() {
 export function FpsIndicator() {
   const show = useAppStore((s) => s.settings.quality.showFps)
   const fps = useAppStore((s) => s.fps)
-  const pending = useAppStore((s) => s.pendingTiles)
+  // The count changes with almost every frame while tiles load: only follow it when it shows.
+  const pending = useAppStore((s) => (s.settings.quality.showFps ? s.pendingTiles : 0))
   if (!show) return null
   return (
     <div className="panel fps" title="Frames per second (0 = idle: rendering only on change) and tiles loading">
@@ -228,8 +229,8 @@ export function FpsIndicator() {
 }
 
 export function LoadingBar() {
-  const pending = useAppStore((s) => s.pendingTiles)
-  return pending > 0 ? <div className="loading-bar" aria-label="Loading tiles" /> : null
+  const loading = useAppStore((s) => s.pendingTiles > 0)
+  return loading ? <div className="loading-bar" aria-label="Loading tiles" /> : null
 }
 
 export function Crosshair() {
