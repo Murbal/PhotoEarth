@@ -3,6 +3,7 @@ import type { IconName } from './components/Icon'
 import { getEngine } from './engine/instance'
 import { saveCurrentView } from './lib/locations'
 import { GUIDES, nudgeFocal, stepFocal } from './lib/lens'
+import { pickGpxFiles } from './lib/routeImport'
 import { captureViewfinderShot } from './lib/shots'
 import { copyCurrentViewLink } from './lib/viewLinks'
 import { astroNight, LOW_MOON_ILLUMINATION } from './lib/milkyWay'
@@ -400,6 +401,7 @@ export function getCommands(): Command[] {
       keywords: 'bookmarks pins markers scouting spots shots',
       run: toggleSetting((d) => void (d.showLocationMarkers = !d.showLocationMarkers))
     },
+    { id: 'import-gpx', title: 'Import GPX routes', group: 'Tools', keywords: 'komoot garmin strava outdooractive track trail hike file open', run: pickGpxFiles },
     { id: 'profile-start', title: 'Elevation profile: draw a path', group: 'Tools', keys: 'P', keywords: 'path chart distance', suggest: 'profile', run: () => toggleSheet('profile') },
     { id: 'profile-clear', title: 'Clear elevation profile', group: 'Tools', run: () => engine()?.profile.clear() },
     {

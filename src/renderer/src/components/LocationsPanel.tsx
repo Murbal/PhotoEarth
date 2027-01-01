@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MAX_BEST_TIME, MAX_NOTES, matchesFilter, normalizeTag, photoUrl, tagCounts, thumbFile } from '@shared/locations'
-import type { Bookmark, LocationStatus, SavedProfile, SavedShot } from '@shared/types'
+import { ROUTE_COLORS } from '@shared/routes'
+import type { Bookmark, LocationStatus, SavedProfile, SavedRoute, SavedShot } from '@shared/types'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { formatLatLon } from '@shared/coords'
 import {
@@ -19,8 +20,11 @@ import {
   updateLocation
 } from '../lib/locations'
 import { shortcutLabel } from '../lib/platform'
+import { deleteRoute, openRoute, pickGpxFiles, updateRoute } from '../lib/routeImport'
+import { routeStats } from '../lib/routes'
 import { restoreShot } from '../lib/shots'
 import { formatClock, formatShortDate, utcToZoned } from '../lib/time'
+import { formatDistance, formatElevation } from '../lib/units'
 import { copyBookmarkViewLink } from '../lib/viewLinks'
 import { useAppStore, appState } from '../store/appStore'
 import { Icon } from './Icon'
@@ -71,6 +75,7 @@ function LocationList() {
   const set = useAppStore((s) => s.set)
   const tags = useMemo(() => tagCounts(bookmarks), [bookmarks])
   const shown = useMemo(() => [...bookmarks].reverse().filter((b) => matchesFilter(b, filter)), [bookmarks, filter])
+  const routes = useAppStore((s) => s.routes)
   const general = profiles.filter((p) => !p.locationId)
   // Selected tags no longer in use (their last location was deleted or retagged) stop filtering.
   useEffect(() => {
@@ -105,6 +110,9 @@ function LocationList() {
           <input type="checkbox" checked={includeTime} onChange={(e) => patch((d) => void (d.bookmarkIncludeTime = e.target.checked))} />
           Save the date and time too
         </label>
+        <button className="btn" title="Import routes or tracks from GPX files, such as those komoot exports. Dropping them on the window works too." onClick={pickGpxFiles}>
+          <Icon name="route" size={14} /> Import GPX
+        </button>
         {bookmarks.length > 0 && (
           <div className="location-filters">
             <div className="location-search">
@@ -162,6 +170,14 @@ function LocationList() {
         {shown.map((b) => (
           <LocationRow key={b.id} location={b} />
         ))}
+        {routes.length > 0 && (
+          <>
+            <div className="list-heading">Routes</div>
+            {[...routes].reverse().map((r) => (
+              <RouteRow key={r.id} route={r} />
+            ))}
+          </>
+        )}
         {general.length > 0 && (
           <>
             <div className="list-heading">Saved profiles</div>
@@ -552,11 +568,76 @@ function LocationShotRow({ shot, onOpenCompositions }: { shot: SavedShot; onOpen
 }
 
 function ProfileRow({ profile: p }: { profile: SavedProfile }) {
+  return (
+    <SavedRow
+      name={p.name}
+      kind="profile"
+      title="Reopen this profile"
+      detail={`${p.points.length} points`}
+      icon={<Icon name="profile" size={15} style={{ flex: 'none', opacity: 0.7 }} />}
+      onOpen={() => openProfile(p)}
+      onRename={(name) => void renameProfile(p.id, name)}
+      onDelete={() => void deleteProfile(p.id)}
+    />
+  )
+}
+
+function RouteRow({ route: r }: { route: SavedRoute }) {
+  const units = useAppStore((s) => s.settings.units)
+  const exaggerated = useAppStore((s) => s.settings.verticalExaggeration !== 1)
+  const { lines } = r
+  const { length, ascent } = useMemo(() => routeStats({ lines }), [lines])
+  const detail = [formatDistance(length, units), ascent !== null && `${formatElevation(ascent, units)} up`, r.visible && exaggerated && 'hidden while heights are exaggerated']
+  return (
+    <SavedRow
+      name={r.name}
+      kind="route"
+      title="Fly there and show it on the map"
+      detail={detail.filter(Boolean).join(' · ')}
+      icon={<Icon name="route" size={15} style={{ flex: 'none', color: ROUTE_COLORS[r.color], opacity: r.visible ? 1 : 0.5 }} />}
+      onOpen={() => void openRoute(r)}
+      onRename={(name) => void updateRoute(r.id, { name })}
+      onDelete={() => void deleteRoute(r.id)}
+    >
+      <input
+        type="checkbox"
+        title="Show on the map"
+        aria-label={`Show ${r.name} on the map`}
+        checked={r.visible}
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => void updateRoute(r.id, { visible: e.target.checked })}
+      />
+    </SavedRow>
+  )
+}
+
+/** A saved thing that opens with a click and can be renamed and deleted in place. */
+function SavedRow({
+  name,
+  kind,
+  title,
+  detail,
+  icon,
+  onOpen,
+  onRename,
+  onDelete,
+  children
+}: {
+  name: string
+  kind: 'profile' | 'route'
+  title: string
+  detail: string
+  icon: ReactNode
+  onOpen: () => void
+  onRename: (name: string) => void
+  onDelete: () => void
+  children?: ReactNode
+}) {
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [draft, setDraft] = useState(p.name)
+  const [draft, setDraft] = useState(name)
   const commit = () => {
-    if (draft.trim() && draft.trim() !== p.name) void renameProfile(p.id, draft.trim())
+    if (draft.trim() && draft.trim() !== name) onRename(draft.trim())
     setEditing(false)
   }
   return (
@@ -564,21 +645,21 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
       className="bookmark profile-row"
       role="button"
       tabIndex={0}
-      title="Reopen this profile"
-      onClick={() => !editing && !confirmDelete && openProfile(p)}
+      title={title}
+      onClick={() => !editing && !confirmDelete && onOpen()}
       onKeyDown={(e) => {
         if (!editing && !confirmDelete && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault()
-          openProfile(p)
+          onOpen()
         }
       }}
     >
-      <Icon name="profile" size={15} style={{ flex: 'none', opacity: 0.7 }} />
+      {icon}
       {editing ? (
         <input
           className="input grow"
           autoFocus
-          aria-label="Profile name"
+          aria-label={kind === 'profile' ? 'Profile name' : 'Route name'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onClick={(e) => e.stopPropagation()}
@@ -591,13 +672,13 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
         />
       ) : (
         <div className="name">
-          {p.name}
-          <div className="small faint">{confirmDelete ? 'Delete this profile?' : `${p.points.length} points`}</div>
+          {name}
+          <div className="small faint">{confirmDelete ? `Delete this ${kind}?` : detail}</div>
         </div>
       )}
       {confirmDelete && (
         <>
-          <button className="btn danger" onClick={() => void deleteProfile(p.id)}>
+          <button className="btn danger" onClick={onDelete}>
             Delete
           </button>
           <button
@@ -616,10 +697,10 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
           <button
             className="icon-btn small"
             title="Rename"
-            aria-label={`Rename ${p.name}`}
+            aria-label={`Rename ${name}`}
             onClick={(e) => {
               e.stopPropagation()
-              setDraft(p.name)
+              setDraft(name)
               setEditing(true)
             }}
           >
@@ -628,7 +709,7 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
           <button
             className="icon-btn small"
             title="Delete"
-            aria-label={`Delete ${p.name}`}
+            aria-label={`Delete ${name}`}
             onClick={(e) => {
               e.stopPropagation()
               setConfirmDelete(true)
@@ -638,6 +719,7 @@ function ProfileRow({ profile: p }: { profile: SavedProfile }) {
           </button>
         </div>
       )}
+      {!editing && !confirmDelete && children}
     </div>
   )
 }

@@ -1,22 +1,29 @@
-// Footpaths and tracks as smooth lines on the ground (pure, no Cesium). engine/paths/PathLayer.ts
-// loads them, reads the surface below them and draws them. Positions are meters in a local frame.
+// Footpaths, tracks and imported routes as smooth lines on the ground (pure, no Cesium).
+// engine/paths/ reads the surface below them and draws them. Positions are meters in a local frame.
 import type { PathKind } from '@shared/types'
 
+/** A footpath or track from the map, or a route of the user's. */
+export type LineKind = PathKind | 'route'
+
 export interface PlanLine {
-  kind: PathKind
+  kind: LineKind
   /** x, y, x, y, … */
   points: number[]
   /** Per point: it is on a bridge. */
   bridge: boolean[]
+  /** Per point, its height where the source gives one (meters). */
+  heights?: number[]
 }
 
 /** A line as evenly spaced points. */
 export interface PathCourse {
-  kind: PathKind
+  kind: LineKind
   n: number
   x: Float64Array
   y: Float64Array
   bridge: Uint8Array
+  /** From the line's own heights. */
+  heights?: Float64Array
 }
 
 /** Ends this close (meters) are the same place: tiles store positions to about half a meter. */
@@ -173,16 +180,18 @@ export function joinLines(lines: PlanLine[]): PlanLine[] {
 
 /** Rounds a line's corners and spaces its points evenly, `step` meters apart; null for one too short to draw. */
 export function courseOf(line: PlanLine, step = COURSE_STEP): PathCourse | null {
-  const { points: p } = line
+  const { points: p, heights: h } = line
   const n = p.length / 2
   const xs = [p[0]]
   const ys = [p[1]]
   const on = [line.bridge[0]]
-  const add = (x: number, y: number, bridge: boolean): void => {
+  const hs = [h?.[0] ?? 0]
+  const add = (x: number, y: number, bridge: boolean, height: number): void => {
     if (Math.hypot(x - xs[xs.length - 1], y - ys[ys.length - 1]) < 0.01) return
     xs.push(x)
     ys.push(y)
     on.push(bridge)
+    hs.push(height)
   }
   for (let i = 1; i < n - 1; i++) {
     const [x, y] = [p[2 * i], p[2 * i + 1]]
@@ -195,22 +204,24 @@ export function courseOf(line: PlanLine, step = COURSE_STEP): PathCourse | null 
       const t = k / 4
       const u = a * (1 - t) ** 2
       const v = b * t ** 2
-      add(x + ax * u + bx * v, y + ay * u + by * v, line.bridge[i])
+      add(x + ax * u + bx * v, y + ay * u + by * v, line.bridge[i], h ? h[i] + (h[i - 1] - h[i]) * u + (h[i + 1] - h[i]) * v : 0)
     }
   }
-  add(p[2 * n - 2], p[2 * n - 1], line.bridge[n - 1])
+  add(p[2 * n - 2], p[2 * n - 1], line.bridge[n - 1], h?.[n - 1] ?? 0)
   const along = [0]
   for (let i = 1; i < xs.length; i++) along.push(along[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]))
   const length = along[along.length - 1]
   if (length < 1) return null
   const m = Math.max(2, Math.round(length / step) + 1)
   const course: PathCourse = { kind: line.kind, n: m, x: new Float64Array(m), y: new Float64Array(m), bridge: new Uint8Array(m) }
+  if (h) course.heights = new Float64Array(m)
   for (let i = 0, k = 1; i < m; i++) {
     const s = (length * i) / (m - 1)
     while (k < along.length - 1 && along[k] < s) k++
     const t = Math.min(1, (s - along[k - 1]) / (along[k] - along[k - 1]))
     course.x[i] = xs[k - 1] + t * (xs[k] - xs[k - 1])
     course.y[i] = ys[k - 1] + t * (ys[k] - ys[k - 1])
+    if (course.heights) course.heights[i] = hs[k - 1] + t * (hs[k] - hs[k - 1])
     course.bridge[i] = (t < 0.5 ? on[k - 1] : on[k]) ? 1 : 0
   }
   return course
@@ -352,7 +363,7 @@ export function meetHeights(courses: PathCourse[], ground: Float64Array[], step 
   })
 }
 
-/** Floats per vertex: position (3), direction (3), side (±1), how much wider at a bend, kind (0 footpath, 1 track). */
+/** Floats per vertex: position (3), direction (3), side (±1), how much wider at a bend, mark (see `ribbon`). */
 export const RIBBON_STRIDE = 9
 
 /** Pieces the strip has between two points where it is seen from close by. */
@@ -378,21 +389,28 @@ function stretch(c: PathCourse, g: Float64Array, from: number, to: number, near:
   return out
 }
 
-/** The courses as strips of triangles, two vertices per point; parts without a ground height are left out. */
+/** What the shader tells footpaths and tracks apart by. */
+const pathMark = ({ kind }: PathCourse): number => (kind === 'track' ? 1 : 0)
+
+/**
+ * The courses as strips of triangles, two vertices per point; parts without a ground height are
+ * left out. `mark` is the number the shader picks a course's look by.
+ */
 export function ribbon(
   courses: PathCourse[],
   ground: Float64Array[],
   radius: number,
-  near: (x: number, y: number) => boolean = () => false
+  near: (x: number, y: number) => boolean = () => false,
+  mark: (course: PathCourse, index: number) => number = pathMark
 ): { vertices: Float32Array; indices: Uint32Array } {
-  const strips: Array<{ points: number[]; track: number }> = []
+  const strips: Array<{ points: number[]; mark: number }> = []
   courses.forEach((c, k) => {
     const g = ground[k]
     for (let i = 0; i < c.n; i++) {
       if (Number.isNaN(g[i])) continue
       const from = i
       while (i + 1 < c.n && !Number.isNaN(g[i + 1])) i++
-      if (i > from) strips.push({ points: stretch(c, g, from, i, near), track: c.kind === 'track' ? 1 : 0 })
+      if (i > from) strips.push({ points: stretch(c, g, from, i, near), mark: mark(c, k) })
     }
   })
   const total = strips.reduce((sum, s) => sum + s.points.length / 3, 0)
@@ -400,7 +418,7 @@ export function ribbon(
   const indices = new Uint32Array((total - strips.length) * 6)
   let v = 0
   let at = 0
-  for (const { points: p, track } of strips) {
+  for (const { points: p, mark } of strips) {
     const n = p.length / 3
     for (let i = 0; i < n; i++) {
       const a = 3 * Math.max(0, i - 1)
@@ -414,7 +432,7 @@ export function ribbon(
       const up = 1 + h / radius
       const [x, y] = [x0 * up, y0 * up]
       for (const side of [-1, 1]) {
-        vertices.set([x, y, h - (x * x + y * y) / (2 * radius), dx / length, dy / length, dz / length, side, wider, track], v * RIBBON_STRIDE)
+        vertices.set([x, y, h - (x * x + y * y) / (2 * radius), dx / length, dy / length, dz / length, side, wider, mark], v * RIBBON_STRIDE)
         v++
       }
       if (i < n - 1) {

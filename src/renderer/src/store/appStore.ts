@@ -3,7 +3,7 @@ import { subscribeWithSelector } from 'zustand/middleware'
 import { NO_FILTER, type LocationFilter } from '@shared/locations'
 import { defaultSettings } from '@shared/settings'
 import type { WeatherModelId } from '@shared/weatherGrid'
-import type { ApiKeys, Bookmark, SavedProfile, SavedShot, SecretsStatus, Settings } from '@shared/types'
+import type { ApiKeys, Bookmark, SavedProfile, SavedRoute, SavedShot, SecretsStatus, Settings } from '@shared/types'
 import type { BodyDay } from '../lib/celestial'
 import {
   DEFAULT_EYE_HEIGHT,
@@ -506,6 +506,8 @@ export interface AppState {
   bookmarks: Bookmark[]
   /** Saved elevation profile paths. */
   profiles: SavedProfile[]
+  /** Imported GPX routes. */
+  routes: SavedRoute[]
   /** Saved viewfinder compositions (images + exact view state). */
   shots: SavedShot[]
   /** What the locations panel and the map markers show. */
@@ -615,6 +617,7 @@ export const useAppStore = create<AppState>()(
     viewCut: 0,
     bookmarks: [],
     profiles: [],
+    routes: [],
     shots: [],
     locationFilter: NO_FILTER,
     activeLocation: null,

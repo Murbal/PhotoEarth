@@ -38,6 +38,14 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="18.5" cy="6.5" r="1.6" fill="currentColor" />
     </>
   ),
+  /** A winding way between two places: an imported route. */
+  route: (
+    <>
+      <circle cx="6" cy="18.5" r="2" />
+      <circle cx="18" cy="5.5" r="2" />
+      <path d="M8 18.5h7.5a3.2 3.2 0 0 0 0-6.5h-7a3.2 3.2 0 0 1 0-6.5H16" />
+    </>
+  ),
   bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,
   labels: (
     <>

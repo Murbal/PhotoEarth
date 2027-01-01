@@ -31,6 +31,7 @@ import type {
   NewBookmark,
   PlaceDetails,
   SavedProfile,
+  SavedRoute,
   SavedShot,
   ShotMeta,
   ShotSceneState,
@@ -40,7 +41,7 @@ import type { ViewLink } from '@shared/viewLink'
 import { zonedToUtc } from '../lib/time'
 import { lookupTimeZone } from '../lib/timezone'
 import { formatLatLon, type ParsedLocation } from '@shared/coords'
-import { loadGeoid } from '../lib/geoid'
+import { loadGeoid, toEllipsoid } from '../lib/geoid'
 import { drawCredits, readCredits } from '../lib/credits'
 import { fitFrame, FRAME_INSET, lensView } from '../lib/lens'
 import { pitchWithCore } from '../lib/coreAlignment'
@@ -64,6 +65,7 @@ import { WeatherLayer } from './WeatherLayer'
 import { pathsHeight } from '../lib/paths'
 import { locationPin, MapPins, shotPin } from './MapPins'
 import { PathLayer } from './paths/PathLayer'
+import { RouteLayer } from './paths/RouteLayer'
 import { PlaceLabels } from './PlaceLabels'
 import { PlaceTiles } from './PlaceTiles'
 import { PointInspector } from './PointInspector'
@@ -138,6 +140,8 @@ export class Engine {
   readonly nightSky: NightSky
   readonly trees: TreeLayer
   readonly paths: PathLayer
+  /** Imported routes. */
+  readonly routes: RouteLayer
   readonly globeMaterial: GlobeMaterial
   readonly profile: ProfileTool
   readonly horizon: HorizonTool
@@ -314,6 +318,12 @@ export class Engine {
       (attribution) => this.placeTiles.setAttribution(attribution)
     )
     scene.primitives.add(this.paths)
+    this.routes = new RouteLayer(
+      scene,
+      () => this.sun.daylight,
+      () => (appState().tilesetReady ? this.tiles.tileset : null)
+    )
+    scene.primitives.add(this.routes)
     this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed, this.weather.binding)
     this.profile = new ProfileTool(
       this.widget,
@@ -384,6 +394,7 @@ export class Engine {
     this.applyMode()
     this.configurePlaceNames()
     this.applyPaths()
+    this.routes.setRoutes(s.routes)
     this.placeTiles.setInUse(pathsOrNames(s))
     this.readouts.refresh()
     this.sun.update()
@@ -395,6 +406,8 @@ export class Engine {
     void loadGeoid().then(() => {
       if (this.destroyed) return
       this.readouts.refresh()
+      // Their elevations are above sea level.
+      this.routes.refresh()
     })
   }
 
@@ -557,6 +570,7 @@ export class Engine {
           this.applyMode()
           this.trees.surfaceChanged()
           this.paths.surfaceChanged()
+          this.routes.surfaceChanged()
         }
       )
     )
@@ -576,6 +590,7 @@ export class Engine {
     s.push(subscribeJson((st) => st.settings.nightSky, (ns) => this.nightSky.configure(ns)))
     s.push(useAppStore.subscribe((st) => st.settings.trees, (on) => this.applyTrees(on)))
     s.push(subscribeJson((st) => [st.settings.paths, st.settings.placeNamesUrl], () => this.applyPaths()))
+    s.push(useAppStore.subscribe((st) => st.routes, (routes) => this.routes.setRoutes(routes)))
     s.push(useAppStore.subscribe((st) => st.trees, () => this.creditTrees()))
     s.push(subscribeJson((st) => st.settings.showSunIndicator, () => this.sun.update()))
     s.push(subscribeJson((st) => st.settings.showMoonIndicator, () => this.moon.updateIndicator()))
@@ -947,6 +962,7 @@ export class Engine {
     this.moving = true
     this.trees.setMoving(true)
     this.paths.setMoving(true)
+    this.routes.setMoving(true)
     this.tiles.setMoving(true)
     this.terrainShadows.setMoving(true)
     setUploadBudgets(this.scene, true)
@@ -956,6 +972,7 @@ export class Engine {
     this.moving = false
     this.trees.setMoving(false)
     this.paths.setMoving(false)
+    this.routes.setMoving(false)
     this.tiles.setMoving(false)
     this.terrainShadows.setMoving(false)
     setUploadBudgets(this.scene, false)
@@ -996,6 +1013,7 @@ export class Engine {
       this.labels.refresh()
       this.trees.settled()
       this.paths.settled()
+      this.routes.settled()
       this.homeRange.stopLabels.refresh()
     }, 300)
   }
@@ -1329,6 +1347,19 @@ export class Engine {
     if (!c) return
     const ground = profile.points.reduce((sum, p) => sum + (p.height ?? 0), 0) / profile.points.length
     await this.camera.flyToLocation(c.latitude, c.longitude, { range: Math.max(sphere.radius * 2.6, 1500), groundHeight: ground, pitch: -45 })
+  }
+
+  /** Frames an imported route. */
+  async flyToRoute(route: SavedRoute): Promise<void> {
+    this.inspector.clear()
+    const points = route.lines.flatMap((l) => l.points)
+    const sphere = BoundingSphere.fromPoints(Cartesian3.fromDegreesArray(points))
+    const c = cartographicDeg(sphere.center)
+    if (!c) return
+    const elevations = route.lines.flatMap((l) => l.elevations ?? [])
+    const mean = elevations.reduce((sum, v) => sum + v, 0) / elevations.length
+    const groundHeight = elevations.length > 0 ? toEllipsoid(c.latitude, c.longitude, mean) : this.landingGround(c.longitude, c.latitude)
+    await this.camera.flyToLocation(c.latitude, c.longitude, { range: Math.max(sphere.radius * 2.6, 1500), groundHeight, pitch: -45 })
   }
 
   /** Pins where a search landed. It takes over from an inspected point as the spot the tools use. */

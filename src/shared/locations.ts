@@ -67,7 +67,7 @@ function text(v: Json, max: number): string {
   return typeof v === 'string' ? v.slice(0, max) : ''
 }
 
-function isoDate(v: Json, fallback: string): string {
+export function isoDate(v: Json, fallback: string): string {
   return typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : fallback
 }
 

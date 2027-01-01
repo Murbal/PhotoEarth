@@ -456,6 +456,30 @@ export interface ShotPatch {
 export type ShotResult = { ok: true; shot: SavedShot } | { ok: false; error: string }
 export type ExportShotResult = { ok: true; cancelled?: boolean; fileName?: string } | { ok: false; error: string }
 
+/** A stretch of a route without a gap. */
+export interface RouteLine {
+  /** Longitude, latitude, longitude, latitude, … in degrees. */
+  points: number[]
+  /** Meters above sea level at each point, as the file has them; null without any. */
+  elevations: number[] | null
+}
+
+/** A route or recorded track imported from a GPX file. */
+export interface SavedRoute {
+  id: string
+  name: string
+  createdAt: string
+  lines: RouteLine[]
+  /** Index into ROUTE_COLORS. */
+  color: number
+  /** Drawn on the map. */
+  visible: boolean
+}
+
+export type NewRoute = Pick<SavedRoute, 'name' | 'lines' | 'color'>
+export type RoutePatch = Partial<Pick<SavedRoute, 'name' | 'visible'>>
+export type RouteResult = { ok: true; route: SavedRoute } | { ok: false; error: string }
+
 export interface ApiKeys {
   googleApiKey: string | null
   cesiumIonToken: string | null
@@ -663,6 +687,13 @@ export interface PhotoEarthApi {
     list(): Promise<SavedProfile[]>
     create(profile: NewProfile): Promise<SavedProfile | null>
     update(id: string, patch: ProfilePatch): Promise<SavedProfile | null>
+    remove(id: string): Promise<boolean>
+  }
+  /** Imported GPX routes. */
+  routes: {
+    list(): Promise<SavedRoute[]>
+    create(route: NewRoute): Promise<RouteResult>
+    update(id: string, patch: RoutePatch): Promise<SavedRoute | null>
     remove(id: string): Promise<boolean>
   }
   shots: {

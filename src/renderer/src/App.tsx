@@ -28,6 +28,7 @@ import { CLOSED_MODALS, useShortcuts } from './hooks/useShortcuts'
 import { isTypingTarget } from './lib/focusKeys'
 import { viewfinderCut } from './lib/lens'
 import { saveCurrentView } from './lib/locations'
+import { importGpxFiles } from './lib/routeImport'
 import { captureViewfinderShot } from './lib/shots'
 import { openViewLink } from './lib/viewLinks'
 import { appState, useAppStore } from './store/appStore'
@@ -35,13 +36,14 @@ import { useSheetFront } from './hooks/useSheets'
 
 async function boot(): Promise<void> {
   const api = window.photoearth
-  const [info, settings, keys, secrets, bookmarks, profiles, shots] = await Promise.all([
+  const [info, settings, keys, secrets, bookmarks, profiles, routes, shots] = await Promise.all([
     api.info(),
     api.settings.get(),
     api.keys.get(),
     api.keys.status(),
     api.bookmarks.list(),
     api.profiles.list(),
+    api.routes.list(),
     api.shots.list()
   ])
   appState().set({
@@ -50,6 +52,7 @@ async function boot(): Promise<void> {
     secrets,
     bookmarks,
     profiles,
+    routes,
     shots,
     disable3dTiles: !!info.disable3dTiles,
     onboardingOpen: !settings.onboardingComplete,
@@ -136,6 +139,26 @@ function useMenuCommands(): void {
   )
 }
 
+/** GPX files can be dropped anywhere in the window, except where photos or compositions go. */
+function useGpxDrop(): void {
+  useEffect(() => {
+    const onDragOver = (e: DragEvent) => {
+      if (!e.defaultPrevented && e.dataTransfer?.types.includes('Files') && !appState().isModalOpen()) e.preventDefault()
+    }
+    const onDrop = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.files.length || appState().isModalOpen()) return
+      e.preventDefault()
+      void importGpxFiles(e.dataTransfer.files)
+    }
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
+}
+
 /** The tool rail and its gaps; the search and the side panels start here. */
 const LEFT = 92
 /** The camera controls and their gaps. */
@@ -206,6 +229,7 @@ export function App() {
   usePersistence()
   useMenuCommands()
   useEffect(() => window.photoearth.onViewLink((url) => void openViewLink(url)), [])
+  useGpxDrop()
   useShortcuts()
   useForecastFeed()
   useOverlayLayout(overlayRef, stackRef, topRef)
