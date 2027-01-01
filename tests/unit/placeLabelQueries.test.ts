@@ -1,8 +1,8 @@
-import { Event, type Scene } from 'cesium'
+import { Cartesian3, Ellipsoid, Event, type Scene } from 'cesium'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlaceTile, Result } from '@shared/types'
 import { PlaceLabels } from '@renderer/engine/PlaceLabels'
-import type { TileCoord } from '@renderer/lib/placeLabels'
+import { tilesForView, type TileCoord } from '@renderer/lib/placeLabels'
 import { appState } from '@renderer/store/appStore'
 
 /** Looks at a spot from close up. */
@@ -13,8 +13,13 @@ function look(latitude: number, longitude: number): void {
   } as never)
 }
 
-function setup() {
+function setup(flightGround: number | null = null) {
+  const camera: { _currentFlight?: object } = {}
+  const destination = { positionWC: new Cartesian3(), directionWC: new Cartesian3(), pitch: -Math.PI / 2 }
   const scene = {
+    camera,
+    preloadFlightCamera: destination,
+    ellipsoid: Ellipsoid.WGS84,
     postRender: new Event(),
     primitives: { add: () => {}, remove: () => {} },
     requestRender: () => {}
@@ -25,12 +30,24 @@ function setup() {
     sent.push(tile)
     return new Promise<Result<PlaceTile>>((resolve) => answers.push(resolve))
   }
-  const labels = new PlaceLabels(scene, { onError: () => {}, onReady: () => {} }, load)
+  const labels = new PlaceLabels(scene, { onError: () => {}, onReady: () => {} }, load, () => flightGround)
   const answer = async (result: Result<PlaceTile> = { ok: true, data: { places: [], attribution: '' } }) => {
     answers.splice(0).forEach((resolve) => resolve(result))
     await vi.advanceTimersByTimeAsync(0)
   }
-  return { labels, sent, answer }
+  /** Renders a frame; cheap ones only, as long as no names are known. */
+  const frame = () => (scene.postRender as unknown as Event).raiseEvent()
+  /** Starts a flight that ends looking straight down from a height (ellipsoidal). */
+  const fly = (latitude: number, longitude: number, height: number) => {
+    Cartesian3.fromDegrees(longitude, latitude, height, undefined, destination.positionWC)
+    Cartesian3.negate(Ellipsoid.WGS84.geodeticSurfaceNormal(destination.positionWC), destination.directionWC)
+    camera._currentFlight = {}
+    frame()
+  }
+  const land = () => {
+    camera._currentFlight = undefined
+  }
+  return { labels, sent, answer, frame, fly, land }
 }
 
 describe('place name requests', () => {
@@ -99,6 +116,54 @@ describe('place name requests', () => {
     expect(after).toBeGreaterThan(before)
     labels.refresh()
     expect(sent).toHaveLength(after)
+  })
+
+  it('loads the names of a flight’s destination when the flight starts', async () => {
+    const { labels, sent, answer, frame, fly, land } = setup(1600)
+    labels.configure('https://a.example/planet', true)
+    for (let i = 0; i < 5; i++) await answer()
+    const before = sent.length
+    fly(-33.9, 18.4, 21600)
+    for (let i = 0; i < 5; i++) await answer()
+    // From 20 km above ground that is 1600 m high.
+    const needed = tilesForView({ latitude: -33.9, longitude: 18.4 }, 20000)
+    expect(sent.slice(before)).toEqual(needed)
+    // Nothing is left to load on arrival, nor while the flight goes on.
+    frame()
+    land()
+    appState().set({
+      target: { latitude: -33.9, longitude: 18.4, height: 1600 },
+      camera: { latitude: -33.9, longitude: 18.4, height: 21600, heightAgl: 20000, heightMsl: 21600, heading: 0, pitch: -90, roll: 0 }
+    } as never)
+    labels.onMoveEnd()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sent).toHaveLength(before + needed.length)
+  })
+
+  it('loads the destination of a flight that replaces another, and the view where one is cut short', async () => {
+    const { labels, sent, answer, fly, land } = setup(0)
+    labels.configure('https://a.example/planet', true)
+    for (let i = 0; i < 5; i++) await answer()
+    fly(-33.9, 18.4, 800)
+    fly(35.4, 138.7, 800)
+    const before = sent.length
+    for (let i = 0; i < 5; i++) await answer()
+    // What the first flight hadn't asked for yet is dropped.
+    expect(sent.slice(before).every((t) => t.y < 2 ** (t.z - 1))).toBe(true)
+    expect(sent.length).toBeGreaterThan(before)
+    land()
+    look(20, 78)
+    labels.onMoveEnd()
+    await vi.advanceTimersByTimeAsync(1000)
+    for (let i = 0; i < 5; i++) await answer()
+    expect(sent.slice(-4)).toEqual(tilesForView({ latitude: 20, longitude: 78 }, 800 / Math.sin(Math.PI / 3)).slice(-4))
+  })
+
+  it('loads nothing for a flight while turned off', () => {
+    const { labels, sent, fly } = setup(0)
+    labels.configure('https://a.example/planet', false)
+    fly(-33.9, 18.4, 800)
+    expect(sent).toHaveLength(0)
   })
 
   it('stops at an error only the user can fix, until they retry', async () => {

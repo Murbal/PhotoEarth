@@ -3,7 +3,9 @@ import {
   BlendOption,
   Cartesian2,
   Cartesian3,
+  Ellipsoid,
   HorizontalOrigin,
+  IntersectionTests,
   NearFarScalar,
   Ray,
   SceneTransforms,
@@ -11,7 +13,7 @@ import {
   type Billboard,
   type Scene
 } from 'cesium'
-import type { ApiCheck, PlaceTile, Result } from '@shared/types'
+import type { ApiCheck, LatLng, PlaceTile, Result } from '@shared/types'
 import {
   classOf,
   comparePriority,
@@ -28,7 +30,7 @@ import {
 } from '../lib/placeLabels'
 import { appState } from '../store/appStore'
 import { drawTextImage, TEXT_PAD, textImageHeight, textImageScale } from './textImage'
-import { MIN_SURFACE_M, raycastSurface } from './util'
+import { cartographicDeg, MIN_SURFACE_M, raycastSurface, surfaceHeight, toDeg } from './util'
 
 /**
  * Tile requests per minute at most. Tiles are kept, so normal exploring stays far below this;
@@ -41,8 +43,11 @@ const MAX_VISIBLE = 60
 const PADDING = 6
 /** Labels fade out from this share of their range on. */
 const FADE_FROM = 0.88
-/** Wait this long after the camera stops before querying the new view. */
-const SETTLE_MS = 450
+/**
+ * Wait this long after the camera stops before querying the new view. Cesium reports the stop
+ * only after half a second at rest, so this just keeps quick stops in a row from adding up.
+ */
+const SETTLE_MS = 100
 /** Re-declutter at most this often while the view moves. */
 const UPDATE_MS = 90
 /**
@@ -129,6 +134,13 @@ interface Entry {
   anchorStale: boolean
 }
 
+/** What decides which tiles a view needs; `agl` is the camera's height above the ground, `pitch` in degrees. */
+interface QueryView {
+  target: LatLng
+  agl: number
+  pitch: number
+}
+
 export interface PlaceLabelEvents {
   onError: (check: ApiCheck) => void
   onReady: () => void
@@ -152,6 +164,7 @@ const FAR = new Cartesian3(1e12, 0, 0)
  *
  * Names and positions come from OpenStreetMap vector tiles, loaded around the view after the
  * camera settles: small zooms hold the main places of a wide area, bigger ones local detail.
+ * A flight loads them for its destination when it starts.
  */
 export class PlaceLabels {
   /** Screen areas other labels take (CSS pixels); names keep clear of them. */
@@ -184,13 +197,17 @@ export class PlaceLabels {
   private readonly frameDir = new Cartesian3()
   private moving = false
   private lastFrameAt = 0
+  /** The flight (`flyTo`) whose destination was queried last. */
+  private flight: unknown
   private readonly measure = document.createElement('canvas').getContext('2d')
   private readonly removePostRender: () => void
 
   constructor(
     private readonly scene: Scene,
     private readonly events: PlaceLabelEvents,
-    private readonly load: (tile: TileCoord) => Promise<Result<PlaceTile>>
+    private readonly load: (tile: TileCoord) => Promise<Result<PlaceTile>>,
+    /** Ellipsoidal ground height where the current flight ends, if known. */
+    private readonly flightGround: () => number | null = () => null
   ) {
     this.imageScale = textImageScale(pixelRatioOf(scene))
     this.collection = this.addCollection()
@@ -292,14 +309,33 @@ export class PlaceLabels {
   /** Queues what the current view needs; tiles of views already left are dropped. */
   private plan(): void {
     this.queue = []
-    const { target, camera } = appState()
-    if (!this.active || !target || !camera) return
+    if (!this.active) return
+    const view = this.scene.camera._currentFlight ? this.flightView() : this.currentView()
+    if (!view) return
     // Distance to the view's center, from the height above ground and the pitch.
-    const agl = Math.max(50, camera.heightAgl ?? camera.heightMsl)
-    const down = Math.sin((Math.min(-10, camera.pitch) * -Math.PI) / 180)
-    const distance = agl / down
-    this.queue = tilesForView(target, distance).filter((t) => !this.requested.has(tileKey(t)))
+    const down = Math.sin((Math.min(-10, view.pitch) * -Math.PI) / 180)
+    const distance = Math.max(50, view.agl) / down
+    this.queue = tilesForView(view.target, distance).filter((t) => !this.requested.has(tileKey(t)))
     this.pump()
+  }
+
+  private currentView(): QueryView | null {
+    const { target, camera } = appState()
+    return target && camera ? { target, agl: camera.heightAgl ?? camera.heightMsl, pitch: camera.pitch } : null
+  }
+
+  /** The view a flight ends in, which Cesium works out when the flight starts. */
+  private flightView(): QueryView | null {
+    const { positionWC, directionWC, pitch } = this.scene.preloadFlightCamera
+    const eye = cartographicDeg(positionWC)
+    if (!eye) return null
+    const ground = this.flightGround() ?? surfaceHeight(this.scene, eye.longitude, eye.latitude) ?? 0
+    const r = this.scene.ellipsoid.radii
+    const ray = new Ray(positionWC, directionWC)
+    const hit = IntersectionTests.rayEllipsoid(ray, new Ellipsoid(r.x + ground, r.y + ground, r.z + ground))
+    // Looking at the sky: the surroundings of the camera, as at rest.
+    const target = (hit && hit.start > 0 && cartographicDeg(Ray.getPoint(ray, hit.start))) || eye
+    return { target, agl: eye.height - ground, pitch: toDeg(pitch) }
   }
 
   private pump(): void {
@@ -417,7 +453,13 @@ export class PlaceLabels {
   }
 
   private onPostRender(): void {
-    if (!this.active || this.sorted.length === 0) return
+    if (!this.active) return
+    const flight = this.scene.camera._currentFlight
+    if (flight !== this.flight) {
+      this.flight = flight
+      if (flight) this.plan()
+    }
+    if (this.sorted.length === 0) return
     // Without another frame, a new name would stay invisible until the next one.
     if (performance.now() < this.imagesUntil) {
       if ((this.collection as unknown as { ready: boolean }).ready) this.imagesUntil = 0
