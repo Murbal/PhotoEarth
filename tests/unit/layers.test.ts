@@ -93,6 +93,16 @@ describe('settings saved before there was one overlay', () => {
     expect(overlay({ overlay: 'hail' })).toBe('none')
   })
 
+  it('get the new opacity where the old default was never changed', () => {
+    const opacities = (version: number, lightPollution: number, weather: number) => {
+      const s = sanitizeSettings({ version, lightPollution: { opacity: lightPollution }, weatherLayer: { opacity: weather } })
+      return [s.lightPollution.opacity, s.weatherLayer.opacity]
+    }
+    expect(opacities(1, 0.6, 0.8)).toEqual([0.5, 0.5])
+    expect(opacities(1, 0.3, 0.9)).toEqual([0.3, 0.9])
+    expect(opacities(2, 0.6, 0.8)).toEqual([0.6, 0.8])
+  })
+
   it('keep shadows of buildings and trees off', () => {
     const range = (raw: object) => sanitizeSettings(raw).quality.overrides.detailShadowDistance
     expect(range({ detailShadows: false })).toBe(0)

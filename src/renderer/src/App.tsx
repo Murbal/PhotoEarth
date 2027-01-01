@@ -255,8 +255,10 @@ export function App() {
         <PartBoundary name="Loading bar"><LoadingBar /></PartBoundary>
         <PartBoundary name="Top bar"><TopBar /></PartBoundary>
         <div ref={topRef} className="top-center">
-          <PartBoundary name="Status chips"><StatusChips /></PartBoundary>
-          <PartBoundary name="Banners"><Banners /></PartBoundary>
+          <div className="top-center-column">
+            <PartBoundary name="Status chips"><StatusChips /></PartBoundary>
+            <PartBoundary name="Banners"><Banners /></PartBoundary>
+          </div>
         </div>
         <PartBoundary name="Tool rail"><ToolRail /></PartBoundary>
         <PartBoundary name="Camera controls"><NavControls /></PartBoundary>

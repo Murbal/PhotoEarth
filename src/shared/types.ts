@@ -199,7 +199,8 @@ export interface SceneSettings {
 }
 
 export interface Settings extends SceneSettings {
-  version: 1
+  /** 2: overlays start at 50% opacity. */
+  version: 2
   units: Units
   coordFormat: CoordFormat
   theme: Theme

@@ -97,8 +97,8 @@ export function defaultNightSky(): NightSkySettings {
 export function defaultScene(): SceneSettings {
   return {
     overlay: 'none',
-    lightPollution: { opacity: 0.6, source: 'atlas-2025' },
-    weatherLayer: { opacity: 0.8 },
+    lightPollution: { opacity: 0.5, source: 'atlas-2025' },
+    weatherLayer: { opacity: 0.5 },
     slopeSurface: 'photo',
     placeLabels: true,
     paths: false,
@@ -115,7 +115,7 @@ export function defaultScene(): SceneSettings {
 
 export function defaultSettings(): Settings {
   return {
-    version: 1,
+    version: 2,
     ...defaultScene(),
     units: 'metric',
     coordFormat: 'decimal',
@@ -286,10 +286,16 @@ export function sanitizeSettings(raw: Json): Settings {
   const astro = isObject(r.astro) ? r.astro : {}
   const vs = isObject(r.viewshed) ? r.viewshed : {}
   const cascades = o.shadowCascades === 1 || o.shadowCascades === 4 ? o.shadowCascades : null
+  const scene = sanitizeScene(r)
+  // Every setting is saved, also untouched ones: what still has version 1's default gets the new one.
+  if (r.version === 1) {
+    if (scene.lightPollution.opacity === 0.6) scene.lightPollution.opacity = d.lightPollution.opacity
+    if (scene.weatherLayer.opacity === 0.8) scene.weatherLayer.opacity = d.weatherLayer.opacity
+  }
 
   return {
-    version: 1,
-    ...sanitizeScene(r),
+    version: 2,
+    ...scene,
     units: oneOf(r.units, ['metric', 'imperial'], d.units),
     coordFormat: oneOf(r.coordFormat, ['decimal', 'dms'], d.coordFormat),
     theme: oneOf(r.theme, ['dark', 'light'], d.theme),
