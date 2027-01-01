@@ -1,91 +1,45 @@
 // Builds the Windows x64 NSIS installer. Run after `electron-vite build` (see `npm run package:win`).
 //
-// On Windows, macOS or plain Linux this just runs electron-builder. Under WSL it doesn't
-// work in place: building the NSIS installer means running the generated uninstaller, which
-// electron-builder does through Wine on Linux. So under WSL the built app is copied to the
-// Windows host's temp dir, electron-builder runs there with the host's Node, and the
-// installer is copied back into release/<version>/.
-import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+// Works the same on Windows, macOS and Linux (WSL too), without Wine: see extractUninstaller.
+import { createRequire } from 'node:module'
+import { existsSync, rmSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { Arch, Platform, build } from 'electron-builder'
 
 const root = resolve(import.meta.dirname, '..')
-const builderArgs = ['--win', '--x64']
-
-function isWsl() {
-  if (process.platform !== 'linux') return false
-  if (process.env.WSL_DISTRO_NAME) return true
-  try {
-    return /microsoft/i.test(readFileSync('/proc/version', 'utf8'))
-  } catch {
-    return false
-  }
-}
-
-function run(cmd, args, opts = {}) {
-  const result = spawnSync(cmd, args, { stdio: 'inherit', ...opts })
-  if (result.error) throw result.error
-  if (result.status !== 0) process.exit(result.status ?? 1)
-}
-
-function versionOf(pkg) {
-  return JSON.parse(readFileSync(join(root, 'node_modules', pkg, 'package.json'), 'utf8')).version
-}
-
-if (!isWsl()) {
-  run(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['electron-builder', ...builderArgs], {
-    cwd: root,
-    shell: process.platform === 'win32'
-  })
-  process.exit(0)
-}
+const require = createRequire(import.meta.url)
 
 if (!existsSync(join(root, 'out', 'main', 'index.js'))) {
   console.error('out/ is missing; run `npm run build` first.')
   process.exit(1)
 }
 
-// cmd.exe complains when started from a \\wsl.localhost cwd, so run it from the Windows temp dir.
-const winTemp = execFileSync('cmd.exe', ['/d', '/c', 'echo %TEMP%'], { cwd: '/mnt/c', encoding: 'utf8' }).trim()
-const stage = join(execFileSync('wslpath', ['-u', winTemp], { encoding: 'utf8' }).trim(), 'photoearth-package')
-
-console.log(`Staging the app on the Windows host: ${stage}`)
-rmSync(stage, { recursive: true, force: true })
-mkdirSync(stage, { recursive: true })
-for (const entry of ['out', 'build', 'electron-builder.yml', 'package.json']) {
-  cpSync(join(root, entry), join(stage, entry), {
-    recursive: true,
-    filter: (src) => !src.endsWith('.map')
-  })
-}
-
-// No node_modules on the host: pin electron-builder and Electron to the versions installed here.
-run(
-  'cmd.exe',
-  [
-    '/d',
-    '/c',
-    'npx.cmd',
-    '-y',
-    `electron-builder@${versionOf('electron-builder')}`,
-    ...builderArgs,
-    `-c.electronVersion=${versionOf('electron')}`
-  ],
-  { cwd: stage }
-)
-
-const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
-const from = join(stage, 'release', version)
-const to = join(root, 'release', version)
-mkdirSync(to, { recursive: true })
-// A failed Linux build leaves a stub installer plus a loose .7z payload; drop them.
-for (const name of readdirSync(to)) {
-  if (name.endsWith('.nsis.7z') || /^PhotoEarth Setup .*\.exe(\.blockmap)?$/.test(name)) rmSync(join(to, name))
-}
-for (const name of readdirSync(from)) {
-  if (name.endsWith('.exe') || name.endsWith('.blockmap')) {
-    cpSync(join(from, name), join(to, name))
-    console.log(`Copied ${join('release', version, name)}`)
+// To build the uninstaller, electron-builder compiles a stub installer and runs it, and off
+// Windows that takes Wine. It also has a reader that pulls the same bytes straight out of the
+// stub, but only uses it on macOS. Use it everywhere but on Windows.
+function extractUninstaller() {
+  const { WineVmManager } = require('app-builder-lib/out/vm/WineVm.js')
+  const { UninstallerReader } = require('app-builder-lib/out/targets/nsis/nsisUtil.js')
+  WineVmManager.prototype.exec = async (stub) => {
+    // Where NsisTarget.computeScriptAndSignUninstaller expects it.
+    await UninstallerReader.exec(stub, join(dirname(stub), `${basename(stub, 'exe')}__uninstaller.exe`))
+    return ''
   }
 }
-rmSync(stage, { recursive: true, force: true })
+if (process.platform !== 'win32') extractUninstaller()
+
+// Nearly all of the installer is Electron, and compressing it is most of the work. Level 1 takes
+// 4 s where electron-builder's default takes 14 s or more, for a 10% bigger installer.
+process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL ??= '1'
+
+const installers = await build({
+  projectDir: root,
+  targets: Platform.WINDOWS.createTarget('nsis', Arch.x64),
+  publish: 'never',
+  // Differential packages and their .blockmap are for auto-updates, which the app doesn't have.
+  config: { nsis: { differentialPackage: false } }
+})
+for (const file of installers) {
+  rmSync(`${file}.blockmap`, { force: true }) // left by builds from before differentialPackage was off
+  console.log(`Built ${file}`)
+}
