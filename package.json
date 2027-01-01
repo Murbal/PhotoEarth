@@ -36,7 +36,7 @@
     "cesium": "^1.147.0",
     "cross-env": "^10.1.0",
     "egm96-universal": "^1.1.1",
-    "electron": "^45.4.1",
+    "electron": "^45.8.3",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "eslint": "^10.15.0",
