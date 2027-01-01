@@ -55,6 +55,8 @@ export interface TileInternals extends Internals {
   updateVisibility(frameState: CesiumFrameState): void
   update(tileset: TilesetInternals, frameState: CesiumFrameState, passOptions: { isRender: boolean }): void
   _viewerRequestVolume?: unknown
+  /** Cesium 1.148: the named layer the tile belongs to, which can be hidden. Google's tiles have none. */
+  _featureLayer?: unknown
   _boundingVolume: { _orientedBoundingBox?: OrientedBoundingBox; _boundingSphere?: { radius: number } }
   _distanceToCamera: number
   _centerZDepth: number
@@ -218,7 +220,9 @@ function updateVisibility(this: TileInternals, frameState: CesiumFrameState): vo
   if (this._updatedVisibilityFrame === frame) return
   const fs = frameState as FrameState
   if (pass.frame !== frame || pass.tileset !== ts) beginPass(ts, fs)
-  if (!pass.supported || this._viewerRequestVolume !== undefined || this.refine !== REPLACE) return cesiumUpdateVisibility.call(this, frameState)
+  if (!pass.supported || this._viewerRequestVolume !== undefined || this._featureLayer !== undefined || this.refine !== REPLACE) {
+    return cesiumUpdateVisibility.call(this, frameState)
+  }
   const parent = this.parent
   if (this.peEpoch !== transforms.epoch) {
     this.updateTransform(parent ? parent.computedTransform : ts.modelMatrix, frameState)

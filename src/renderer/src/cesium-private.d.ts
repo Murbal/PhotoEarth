@@ -1,7 +1,8 @@
 // Minimal typings for the Cesium renderer internals the terrain shadow pass uses. They are
 // exported at runtime by the `cesium` package but marked @private, so its typings omit them.
 // Pinned to the installed Cesium version; check them when upgrading Cesium.
-import 'cesium'
+// Cesium's own Event: unimported, the name means the DOM's.
+import type { Event } from 'cesium'
 
 declare module 'cesium' {
   /** Cesium's WebGL context wrapper (scene.context). */

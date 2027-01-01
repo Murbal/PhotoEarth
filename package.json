@@ -33,7 +33,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "astronomy-engine": "^2.1.19",
-    "cesium": "^1.147.0",
+    "cesium": "^1.148.1",
     "cross-env": "^10.1.0",
     "egm96-universal": "^1.1.1",
     "electron": "^45.8.3",
