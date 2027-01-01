@@ -25,6 +25,7 @@ import { RECEIVER_UNIFORMS } from './TerrainShadows'
 import { VIEWSHED_RECEIVER_GLSL } from './viewshed/shaders'
 import type { ViewshedBinding } from './viewshed/ViewshedCompute'
 import { VIEWSHED_RECEIVER_UNIFORMS } from './ViewshedTool'
+import { installTileRequests } from './TileRequests'
 import { httpStatusOf, responseTextOf } from './util'
 
 /** Shadowed surfaces keep this much of their color: a cool skylight tint. */
@@ -183,6 +184,7 @@ export class TilesetManager {
     this.shader = createTilesetShader(binding, viewshedBinding, lightPollutionBinding)
     this.gate = new ContentGate(scene)
     installFastTiles()
+    installTileRequests(scene)
     scene.casterVisible = casterVisible
     scene.preUpdate.addEventListener(() => (this.frameStart = performance.now()))
     scene.postRender.addEventListener(() => {

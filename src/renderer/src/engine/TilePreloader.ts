@@ -14,6 +14,17 @@ const PRELOAD_SSE_FACTOR = 2
 const PRELOAD_EVERY_FRAMES = 6
 /** Extra field of view for the preload culling volume, to cover turns (radians). */
 const EXTRA_FOV = CesiumMath.toRadians(25)
+/**
+ * A step between two samples beyond this is a jump (a saved shot, a view link), not motion:
+ * meters per meter of camera height, with a minimum height, and the cosine of the turn (20°).
+ */
+const JUMP_PER_HEIGHT = 0.2
+const JUMP_MIN_HEIGHT = 500
+const JUMP_TURN = Math.cos(CesiumMath.toRadians(20))
+/** Without any movement for this long (seconds) the camera has stopped. */
+const STOPPED_SECONDS = 0.1
+
+const scratchCartographic = new Cartographic()
 
 export interface PredictedPose {
   position: Cartesian3
@@ -32,6 +43,8 @@ export class MotionPredictor {
   private readonly lastPosition = new Cartesian3()
   private readonly lastDirection = new Cartesian3()
   private lastTime: number | null = null
+  /** When the pose last changed. */
+  private movedAt = 0
 
   get speed(): number {
     return Cartesian3.magnitude(this.velocity)
@@ -47,6 +60,19 @@ export class MotionPredictor {
     if (dt <= 1e-4) return
     if (dt > 0.5) {
       // A long gap (tab hidden, render paused): start over rather than spike.
+      this.reset(position, direction, time)
+      return
+    }
+    // Read as speed, a jump would preload places far off for seconds, ahead of the new view.
+    const step = Cartesian3.distance(position, this.lastPosition)
+    const turn = Cartesian3.dot(direction, this.lastDirection)
+    const height = Cartographic.fromCartesian(position, undefined, scratchCartographic)?.height ?? 0
+    if (step > JUMP_PER_HEIGHT * Math.max(JUMP_MIN_HEIGHT, height) || turn < JUMP_TURN) {
+      this.reset(position, direction, time)
+      return
+    }
+    if (step > 1e-3 || turn < 1 - 1e-7) this.movedAt = time
+    else if (time - this.movedAt >= STOPPED_SECONDS) {
       this.reset(position, direction, time)
       return
     }
@@ -66,6 +92,7 @@ export class MotionPredictor {
     Cartesian3.clone(Cartesian3.ZERO, this.velocity)
     Cartesian3.clone(Cartesian3.ZERO, this.turnRate)
     this.lastTime = time
+    this.movedAt = time
   }
 
   /**
