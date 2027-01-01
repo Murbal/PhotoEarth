@@ -13,7 +13,7 @@ import { Cesium3DTile, RequestScheduler, type Scene } from 'cesium'
  *   connection), within a budget per minute.
  * - Flights: the destination loads first at the detail of a moving camera, so that it looks right
  *   on arrival, and at full detail with the slots that the view on the way leaves free.
- * - Outside the view: a tile's siblings there are loaded last (at rest and in flights the picture
+ * - Outside the view, or hidden behind a ridge: a tile's siblings there are loaded last (at rest and in flights the picture
  *   doesn't wait for them, see vite/cesium.ts), ready for when the camera turns.
  * - Cesium sends requests once per frame. Here the next tile goes out as soon as an answer
  *   arrives, or slots would stay empty for 10–17 % of the time.
@@ -88,6 +88,8 @@ export interface RequestedTile {
   _screenSpaceError: number
   _foveatedFactor: number
   _visible?: boolean
+  /** Ours (FastTiles): a ridge hides the tile. */
+  peHidden?: boolean
   /** Ours (vite/cesium.ts): the content's URL as the tileset file gives it. */
   _contentUri?: string
 }
@@ -105,7 +107,7 @@ export function loadPriority(tile: RequestedTile, flightError?: number, offScree
   if (tile._contentUri?.includes('.json')) priority -= TILE_LIST_FIRST
   // With the tiles around it: the descent shows them.
   if (flightError !== undefined && error > flightError) return priority + DESTINATION_FIRST
-  if (offScreenLast && tile._visible === false) return priority + OFF_SCREEN
+  if (offScreenLast && (tile._visible === false || tile.peHidden)) return priority + OFF_SCREEN
   return flightError === undefined ? priority : priority + DESTINATION_DETAIL
 }
 

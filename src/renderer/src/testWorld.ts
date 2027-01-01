@@ -165,21 +165,54 @@ const LIST_LEVELS = 4
 /** How far the straight edges of a tile's cells cut below the curved Earth, meters: a lot for the coarsest. */
 const sag = (level: number): number => (2 * cellSize(level) ** 2) / (8 * RADIUS)
 
+/** Steps along each side of a tile when looking for its lowest and highest ground. */
+const RANGE_STEPS = 4
+
+/** Lowest and highest ground in a tile, with room for what lies between the samples. */
+function heightRange({ west, south, east, north }: Rectangle): [min: number, max: number] {
+  let min = Infinity
+  let max = -Infinity
+  for (let j = 0; j <= RANGE_STEPS; j++) {
+    for (let i = 0; i <= RANGE_STEPS; i++) {
+      const h = worldHeight(west + ((east - west) * i) / RANGE_STEPS, south + ((north - south) * j) / RANGE_STEPS)
+      min = Math.min(min, h)
+      max = Math.max(max, h)
+    }
+  }
+  // A summit is at most this far from a sample; each wave falls off from it by its curvature.
+  const away = ((north - south) * RADIUS) / RANGE_STEPS / Math.SQRT2
+  const room = WAVES.reduce((sum, [length, height]) => sum + Math.min(2 * height, (height * ((2 * Math.PI * away) / length) ** 2) / 2), 0)
+  return [Math.max(WORLD_HEIGHTS.min, min - room), Math.min(WORLD_HEIGHTS.max, max + room)]
+}
+
+interface TileJson {
+  boundingVolume: { region: number[] }
+  children?: TileJson[]
+  [more: string]: unknown
+}
+
+/** A box around the tile's own ground, as Google's have: what a ridge hides is worked out from them. */
+function region({ west, south, east, north }: Rectangle, level: number, [min, max]: [min: number, max: number]): TileJson['boundingVolume'] {
+  return { region: [west, south, east, north, min - sag(level), max] }
+}
+const rangeOf = (tiles: TileJson[]): [min: number, max: number] => [
+  Math.min(...tiles.map((t) => t.boundingVolume.region[4])),
+  Math.max(...tiles.map((t) => t.boundingVolume.region[5]))
+]
+
 /** One tile and, down to the end of its list, those below it. */
-function tileJson(x: number, y: number, level: number, last: number): object {
-  const { west, south, east, north } = scheme.tileXYToRectangle(x, y, level)
+function tileJson(x: number, y: number, level: number, last: number): TileJson {
+  const rectangle = scheme.tileXYToRectangle(x, y, level)
+  const below = [0, 1, 2, 3].map((k) => [2 * x + (k & 1), 2 * y + (k >> 1)] as const)
+  const finer = level < last ? below.map(([cx, cy]) => tileJson(cx, cy, level + 1, last)) : null
   const tile = {
-    boundingVolume: { region: [west, south, east, north, WORLD_HEIGHTS.min - sag(level), WORLD_HEIGHTS.max] },
+    boundingVolume: region(rectangle, level, finer ? rangeOf(finer) : heightRange(rectangle)),
     geometricError: level === MAX_LEVEL ? 0 : cellSize(level),
     refine: 'REPLACE',
     content: { uri: `${level}/${x}/${y}.glb` }
   }
   if (level === MAX_LEVEL) return tile
-  const below = [0, 1, 2, 3].map((k) => [2 * x + (k & 1), 2 * y + (k >> 1)] as const)
-  const children =
-    level < last
-      ? below.map(([cx, cy]) => tileJson(cx, cy, level + 1, last))
-      : [{ ...tile, geometricError: cellSize(level) / 1.5, content: { uri: `${level + 1}/${2 * x}/${2 * y}.json` } }]
+  const children = finer ?? [{ ...tile, geometricError: cellSize(level) / 1.5, content: { uri: `${level + 1}/${2 * x}/${2 * y}.json` } }]
   return { ...tile, children }
 }
 
@@ -194,7 +227,7 @@ export function tileList(x: number, y: number, level: number): object {
     asset: { version: '1.1' },
     geometricError,
     root: {
-      boundingVolume: { region: [area.west, area.south, area.east, area.north, WORLD_HEIGHTS.min - sag(Math.max(0, level - 1)), WORLD_HEIGHTS.max] },
+      boundingVolume: region(area, Math.max(0, level - 1), rangeOf(children)),
       geometricError,
       refine: 'REPLACE',
       // Relative to the list, which is two folders down except for the first one.

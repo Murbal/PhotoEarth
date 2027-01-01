@@ -133,7 +133,9 @@ export class TilePreloader {
   constructor(
     private readonly scene: Scene,
     /** Ground height (ellipsoidal) below the camera, if known. */
-    private readonly groundHeight: () => number | null
+    private readonly groundHeight: () => number | null,
+    /** Whether the destination of the current flight is final enough to be loaded. */
+    private readonly destinationKnown: () => boolean = () => true
   ) {
     const camera = scene.camera
     this.originalCanPreload = camera.canPreloadFlight.bind(camera)
@@ -141,7 +143,7 @@ export class TilePreloader {
     // every few frames only. It just issues requests; vite/cesium.ts keeps those alive between
     // runs, and TileRequests keeps sending what a flight's destination still needs.
     camera.canPreloadFlight = () =>
-      scene.frameState.frameNumber % PRELOAD_EVERY_FRAMES === 0 && (this.active || this.originalCanPreload())
+      scene.frameState.frameNumber % PRELOAD_EVERY_FRAMES === 0 && (this.active || (this.originalCanPreload() && this.destinationKnown()))
     this.removeListener = scene.preUpdate.addEventListener(() => this.update())
   }
 

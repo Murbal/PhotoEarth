@@ -12,6 +12,7 @@ interface Tile {
   isVisible: boolean
   hasRenderableContent: boolean
   contentAvailable: boolean
+  peHidden?: boolean
   _refines?: boolean
 }
 interface Tileset {
@@ -105,5 +106,17 @@ describe('replacing a tile by its children', () => {
     s.outside.contentAvailable = true
     s.besides.contentAvailable = true
     expect(s.run(true).drawn).toEqual(['inList', 'near', 'outside'])
+  })
+
+  it('doesn’t wait for children behind a ridge either, and still loads them', () => {
+    const s = scene()
+    for (const t of [s.besides, s.outside]) Object.assign(t, { isVisible: true, peHidden: true })
+    expect(s.run(true).drawn).toEqual(['root'])
+    const { drawn, requested } = s.run(false)
+    expect(drawn).toEqual(expect.arrayContaining(['inList', 'near']))
+    expect(drawn).not.toContain('root')
+    expect(requested).toEqual(['besides', 'outside'])
+    s.outside.peHidden = false
+    expect(s.run(false).drawn).toEqual(['root'])
   })
 })

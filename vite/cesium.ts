@@ -249,6 +249,7 @@ export const CESIUM_PATCHES: readonly Patch[] = [
   // it. With `tileset.waitForOffScreenTiles` false, only the children in view count (the others
   // still load, after everything in view: TileRequests). While it is true, a tile that was
   // already replaced stays so; if a missing child comes into view, its parent is drawn again.
+  // Children that a ridge hides (`peHidden`, FastTiles) count as outside the view.
   {
     file: '/Scene/Cesium3DTilesetBaseTraversal.js',
     find: `  const checkRefines = replace && tile.hasRenderableContent;
@@ -270,7 +271,9 @@ export const CESIUM_PATCHES: readonly Patch[] = [
       } else {
         childRefines = child.contentAvailable;
       }
-      refines = refines && (childRefines || (!waitForAll && !child.isVisible));`
+      refines =
+        refines &&
+        (childRefines || (!waitForAll && (!child.isVisible || child.peHidden)));`
   },
   {
     file: '/Scene/Cesium3DTilesetBaseTraversal.js',
@@ -298,7 +301,7 @@ export const CESIUM_PATCHES: readonly Patch[] = [
     replace: `    if (
       blocksRefinement &&
       !tile.contentAvailable &&
-      (waitForAll || tile.isVisible)
+      (waitForAll || (tile.isVisible && !tile.peHidden))
     ) {
       allDescendantsLoaded = false;
     }

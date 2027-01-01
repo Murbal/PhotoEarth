@@ -59,6 +59,13 @@ describe('tiles outside the view', () => {
     expect(loadPriority(outside, undefined, true)).toBeGreaterThan(loadPriority(fine, undefined, true))
     expect(loadPriority(outside)).toBeLessThan(loadPriority(fine))
   })
+
+  it('and so do tiles that a ridge hides', () => {
+    const parent = tile(400)
+    const hidden = tile(200, parent, { _visible: true, peHidden: true })
+    const outside = tile(200, parent, { _visible: false })
+    expect(loadPriority(hidden, undefined, true)).toBe(loadPriority(outside, undefined, true))
+  })
 })
 
 describe('request budget', () => {
