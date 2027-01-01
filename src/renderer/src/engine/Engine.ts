@@ -291,11 +291,7 @@ export class Engine {
       scene,
       (req) => window.photoearth.places.paths(req),
       () => this.sun.daylight,
-      (position) => {
-        const { tileset } = this.tiles
-        return tileset && appState().tilesetReady ? tileset.getHeight(position, scene) : scene.globe.getHeight(position)
-      },
-      () => (appState().tilesetReady ? (this.tiles.tileset?.tilesLoaded ?? false) : scene.globe.tilesLoaded),
+      () => (appState().tilesetReady ? this.tiles.tileset : null),
       (attribution) => this.placeTiles.setAttribution(attribution)
     )
     scene.primitives.add(this.paths)
