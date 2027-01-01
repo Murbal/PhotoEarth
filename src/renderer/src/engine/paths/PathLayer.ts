@@ -5,7 +5,6 @@ import {
   BufferUsage,
   Cartesian2,
   Cartesian3,
-  Cartesian4,
   ComponentDatatype,
   DepthFunction,
   DrawCommand,
@@ -27,24 +26,40 @@ import {
 import { PATH_TILE_ZOOM } from '@shared/paths'
 import type { PathTile, PlaceTileRequest, Result } from '@shared/types'
 import { PathHeights } from '../../lib/pathHeights'
-import { COURSE_STEP, courseOf, groundAlong, joinLines, meetHeights, ribbon, RIBBON_STRIDE, type PathCourse, type PlanLine } from '../../lib/paths'
-import { RateLimiter, tileAt, tileKey, type TileCoord } from '../../lib/placeLabels'
+import {
+  courseOf,
+  groundAlong,
+  joinLines,
+  MAX_GAP,
+  meetHeights,
+  nearestLines,
+  pathFocus,
+  pathLevelAt,
+  PATH_LEVELS,
+  PATHS_MAX_AGL,
+  pathsHeight,
+  ribbon,
+  RIBBON_STRIDE,
+  type PathCourse,
+  type PlanLine
+} from '../../lib/paths'
+import { RateLimiter, tileAt, tileKey, tilePosition, type TileCoord } from '../../lib/placeLabels'
 import { appState } from '../../store/appStore'
 import { LocalFrame, yieldToMain } from '../shadows/HeightField'
 import { PATH_FS, PATH_VS } from './shaders'
 import { forEachMesh, selectedTiles, type MeshTile } from './tileMeshes'
 
-/** How far from the camera paths are drawn (meters): as far as the trees. */
-export const PATHS_REACH = 3000
-/** Above this height over the ground (meters) no paths are drawn. */
-const MAX_AGL = 3000
-/** The lines are collected again when the camera has moved this far from where they were (meters). */
-const RECENTER = 750
+/** The lines are collected again when their focus has moved this share of their reach. */
+const RECENTER = 0.25
 const FRAME_REACH = 30000
 const RETRY_MS = 30_000
+/** Tiles for one place at most, nearest first: far north they are so small that the widest reach has over a thousand. */
 const MAX_TILES = 200
-/** Tile requests per minute at most, as for the place names: a guard against runaway requests. */
-const MAX_PER_MINUTE = 120
+const MAX_CACHED_TILES = 600
+/** Requested at the same time, so the nearest arrive first on a slow connection and none time out waiting. */
+const MAX_REQUESTS = 24
+/** Tile requests per minute at most, a guard against runaway requests: from high up, one view takes over a hundred. */
+const MAX_PER_MINUTE = 400
 /** Points of lines at most, nearest lines first: cities have far more footpaths than anyone can read. */
 const MAX_POINTS = 60_000
 /** Reading heights pauses for input and rendering after this much work (ms). */
@@ -53,11 +68,24 @@ const SLICE_MS = 4
 const READ_MS = 400
 /** On the globe a height is read again once the camera has come this much closer: finer tiles have loaded. */
 const CLOSER = 0.5
-/** On the globe heights are read at every nth point: every one nearby, one in 24 m at the far end. */
-const strideAt = (distance: number): number => Math.max(1, Math.min(6, Math.round((distance * 0.01) / COURSE_STEP)))
+/** On the globe heights are read at every nth point of those `step` meters apart: every one nearby, one in 1 % of the distance farther out. */
+const strideAt = (distance: number, step: number): number => Math.max(1, Math.min(MAX_GAP / 2, Math.round((distance * 0.01) / step)))
 
 /** Bends are drawn as curves this close to the camera (meters); farther away the points are close enough. */
 const FINE_WITHIN = 200
+
+/** What lines were collected for. */
+interface Area {
+  /** Its focus in the frame (meters). */
+  x: number
+  y: number
+  /** Index in PATH_LEVELS. */
+  level: number
+  /** How far out the lines are complete (meters). */
+  reach: number
+  /** Tiles that couldn't be loaded. */
+  missing: number
+}
 
 /**
  * Footpaths and tracks from OpenStreetMap vector tiles, as smooth ribbons on the ground. Their
@@ -75,9 +103,12 @@ export class PathLayer {
   private enabled = false
   private source = ''
   private frame: LocalFrame | null = null
-  private centre: { x: number; y: number } | null = null
-  private loading = false
+  private area: Area | null = null
+  /** What is being collected right now. */
+  private loading: Pick<Area, 'x' | 'y' | 'level'> | null = null
   private retryAt = 0
+  /** Nothing could be loaded: until the next try, nothing is asked for elsewhere either. */
+  private blocked = false
   private readonly tiles = new Map<string, Promise<Result<PathTile>>>()
   private courses: PathCourse[] = []
   /** The surface heights read so far at the points of the courses. */
@@ -97,12 +128,14 @@ export class PathLayer {
   private request = 0
   private run = 0
   private moving = false
-  /** New vertices for the next frame. */
-  private pending: ReturnType<typeof ribbon> | null = null
+  /** New vertices for the next frame, with the area they are for. */
+  private pending: (ReturnType<typeof ribbon> & { area: Area }) | null = null
   private vertexArray: VertexArray | null = null
   private commands: DrawCommand[] = []
   private programs: ShaderProgram[] = []
-  private readonly params = new Cartesian4()
+  private readonly params = new Cartesian3()
+  /** Focus and reach of the lines drawn: they fade out toward its edge. */
+  private readonly drawnArea = new Cartesian3()
   private readonly cameraAt = new Cartesian2()
   private readonly modelMatrix = new Matrix4()
   private readonly removePreRender: () => void
@@ -159,11 +192,12 @@ export class PathLayer {
   }
 
   private get visible(): boolean {
-    const agl = appState().camera?.heightAgl ?? null
-    return this.enabled && !this.destroyed && this.scene.verticalExaggeration === 1 && (agl === null || agl <= MAX_AGL)
+    const { camera, target } = appState()
+    const agl = pathsHeight(camera, target)
+    return this.enabled && !this.destroyed && this.scene.verticalExaggeration === 1 && (agl === null || agl <= PATHS_MAX_AGL)
   }
 
-  /** Collects the lines around the camera when it has moved. Cheap when nothing changes. */
+  /** Collects the lines in front of the camera when it has moved. Cheap when nothing changes. */
   private follow(): void {
     if (!this.visible) return
     const { camera } = this.scene
@@ -183,31 +217,62 @@ export class PathLayer {
     this.params.x = drawingBufferHeight / (2 * Math.tan((camera.frustum as PerspectiveFrustum).fovy! / 2))
     this.params.y = pixelRatio
     this.params.z = 0.35 + 0.65 * this.daylight()
-    this.params.w = PATHS_REACH
     // Both take work that would hold up frames while the camera moves.
     if (this.moving) return
     // The globe is only read once loaded, which settled() tells.
     const due = this.tileset() ? performance.now() - this.readAt >= READ_MS : this.readAt === -Infinity
     if (due && !this.reading && this.courses.length > 0) void this.read()
-    if (this.loading || performance.now() < this.retryAt) return
-    if (!this.centre || Math.hypot(at.x - this.centre.x, at.y - this.centre.y) > RECENTER) void this.load(at.x, at.y)
+    const { area, loading } = this
+    const view = this.viewed(at.x, at.y)
+    const covers = (a: Pick<Area, 'x' | 'y' | 'level'>): boolean =>
+      a.level === view.level && Math.hypot(view.x - a.x, view.y - a.y) <= PATH_LEVELS[a.level].reach * RECENTER
+    if (loading && covers(loading)) return
+    const moved = !area || !covers(area)
+    if (performance.now() < this.retryAt && (this.blocked || !moved)) return
+    if (moved) return void this.load(view.x, view.y, view.level)
+    // Back where the lines are from already, before those for elsewhere arrived.
+    if (loading) {
+      this.request++
+      this.loading = null
+    }
+    // Some of its tiles were missing.
+    if (area.missing > 0) void this.load(area.x, area.y, area.level)
   }
 
-  private async load(x: number, y: number): Promise<void> {
+  /** What the camera looks at from `x`, `y`, and the level for its height. */
+  private viewed(x: number, y: number): Pick<Area, 'x' | 'y' | 'level'> {
+    const { camera, target } = appState()
+    const agl = pathsHeight(camera, target) ?? 0
+    const level = pathLevelAt(agl, (this.loading ?? this.area)?.level ?? null)
+    const { heading, pitch } = this.scene.camera
+    const ahead = pathFocus(agl, pitch, PATH_LEVELS[level].reach)
+    return { x: x + Math.sin(heading) * ahead, y: y + Math.cos(heading) * ahead, level }
+  }
+
+  /** Collects the lines around a place; takes over from a load still under way for another. */
+  private async load(x: number, y: number, level: number): Promise<void> {
     const frame = this.frame!
-    const id = this.request
-    const wanted = this.tilesOver(frame, x, y, PATHS_REACH)
-    const fresh = Math.min(MAX_PER_MINUTE, wanted.filter((t) => !this.tiles.has(tileKey(t))).length)
-    const wait = this.limiter.wait(fresh, performance.now())
-    if (wait > 0) return this.retryIn(wait)
-    this.limiter.record(fresh, performance.now())
-    this.loading = true
+    const { step } = PATH_LEVELS[level]
+    const { wanted, reach } = this.tilesOver(frame, x, y, PATH_LEVELS[level].reach)
+    const wait = this.limiter.wait(wanted.filter((t) => !this.tiles.has(tileKey(t))).length, performance.now())
+    if (wait > 0) {
+      this.blocked = true
+      return this.retryIn(wait)
+    }
+    const id = ++this.request
+    this.loading = { x, y, level }
     try {
-      const tiles = await Promise.all(wanted.map((t) => this.tile(t)))
-      if (id !== this.request) return
-      if (!tiles.every((t) => t.ok)) this.retryIn(RETRY_MS)
-      if (!tiles.some((t) => t.ok)) return
+      const tiles = await this.fetchAll(wanted, id)
+      if (!tiles) return
+      const missing = tiles.filter((t) => !t.ok).length
+      this.blocked = missing === tiles.length
+      if (missing > 0) this.retryIn(RETRY_MS)
+      if (this.blocked) return
+      const { area } = this
+      // Trying again for missing tiles brought nothing new.
+      if (area && area.x === x && area.y === y && area.level === level && area.missing === missing) return
       const lines: PlanLine[] = []
+      let sliceStart = performance.now()
       for (const tile of tiles) {
         if (!tile.ok) continue
         for (const { kind, bridge, points } of tile.data.lines) {
@@ -219,31 +284,43 @@ export class PathLayer {
           }
           lines.push(line)
         }
+        if (performance.now() - sliceStart < SLICE_MS) continue
+        await yieldToMain()
+        if (id !== this.request) return
+        sliceStart = performance.now()
       }
+      const near = nearestLines(lines, x, y, reach, step, MAX_POINTS)
       await yieldToMain()
       if (id !== this.request) return
-      const near = joinLines(lines)
-        .map(courseOf)
-        .filter((c) => c !== null)
-        .map((course) => {
-          let distance = Infinity
-          for (let i = 0; i < course.n; i++) distance = Math.min(distance, Math.hypot(course.x[i] - x, course.y[i] - y))
-          return { course, distance }
-        })
-        .filter((c) => c.distance < PATHS_REACH)
-        .sort((a, b) => a.distance - b.distance)
-      let points = 0
-      this.setCourses(near.filter(({ course }) => (points += course.n) <= MAX_POINTS).map(({ course }) => course))
-      this.centre = { x, y }
+      const joined = joinLines(near.lines)
+      await yieldToMain()
+      if (id !== this.request) return
+      const courses = joined.map((line) => courseOf(line, step)).filter((c) => c !== null)
+      this.area = { x, y, level, reach: near.reach, missing }
+      this.setCourses(courses)
       // The lines drawn so far stay until the new ones have heights.
-      if (near.length === 0) {
+      if (courses.length === 0) {
         this.pending = null
         this.dispose()
       }
       this.scene.requestRender()
     } finally {
-      if (id === this.request) this.loading = false
+      if (id === this.request) this.loading = null
     }
+  }
+
+  /** The tiles in this order, a few at a time; null once another load has taken over. */
+  private async fetchAll(wanted: TileCoord[], id: number): Promise<Array<Result<PathTile>> | null> {
+    const out: Array<Result<PathTile>> = new Array(wanted.length)
+    let next = 0
+    const worker = async (): Promise<void> => {
+      while (next < wanted.length && id === this.request) {
+        const k = next++
+        out[k] = await this.tile(wanted[k])
+      }
+    }
+    await Promise.all(Array.from({ length: MAX_REQUESTS }, worker))
+    return id === this.request ? out : null
   }
 
   /** Asks for the lines again after this long (ms), even if nothing else draws a frame by then. */
@@ -306,6 +383,8 @@ export class PathLayer {
   private async readGlobe(run: number): Promise<boolean> {
     const frame = this.frame!
     const { heights } = this
+    const area = this.area!
+    const { step } = PATH_LEVELS[area.level]
     const { camera, globe } = this.scene
     if (!globe.tilesLoaded) return false
     const c = camera.positionCartographic
@@ -317,10 +396,10 @@ export class PathLayer {
       for (let point = 0; point < line.n; point++) {
         const x = line.x[point]
         const y = line.y[point]
+        if (Math.hypot(x - area.x, y - area.y) > area.reach) continue
         const flat = Math.hypot(x - this.cameraAt.x, y - this.cameraAt.y)
-        if (flat > PATHS_REACH) continue
         const distance = Math.hypot(flat, c.height - ground)
-        if (point % strideAt(distance) !== 0 && point !== line.n - 1) continue
+        if (point % strideAt(distance, step) !== 0 && point !== line.n - 1) continue
         if (distance > heights.errorAt(course, point) * CLOSER) continue
         // How high the place is isn't known yet: anywhere from well below to well above the ground here.
         sphere.radius = 40 + flat * 0.5
@@ -343,9 +422,11 @@ export class PathLayer {
   /** Lines on the ground from what has been read. */
   private async build(run: number): Promise<void> {
     const { courses, heights, grounds } = this
+    const area = this.area!
+    const { step } = PATH_LEVELS[area.level]
     let sliceStart = performance.now()
     for (const k of heights.changed) {
-      grounds[k] = groundAlong(heights.surface[k], courses[k].bridge)
+      grounds[k] = groundAlong(heights.surface[k], courses[k].bridge, step)
       heights.changed.delete(k)
       // What is done here stays; the rest follows when the camera rests again.
       this.stale = true
@@ -354,10 +435,11 @@ export class PathLayer {
       sliceStart = performance.now()
     }
     const ground = grounds.map((g) => g.slice())
-    meetHeights(courses, ground)
+    meetHeights(courses, ground, step)
     if (!(await this.pause(run))) return
     const { x, y } = this.cameraAt
-    this.pending = ribbon(courses, ground, this.frame!.radius, (px, py) => Math.hypot(px - x, py - y) < FINE_WITHIN)
+    const near = (px: number, py: number): boolean => area.level === 0 && Math.hypot(px - x, py - y) < FINE_WITHIN
+    this.pending = { ...ribbon(courses, ground, this.frame!.radius, near), area }
     this.stale = false
     this.builtAt.x = x
     this.builtAt.y = y
@@ -367,7 +449,9 @@ export class PathLayer {
   update(frameState: CesiumFrameState): void {
     if (!this.show || !this.visible || !this.frame || !frameState.passes.render) return
     if (this.pending) {
+      const { area } = this.pending
       this.upload(frameState.context, this.pending)
+      Cartesian3.fromElements(area.x, area.y, area.reach, this.drawnArea)
       this.pending = null
     }
     frameState.commandList.push(...this.commands)
@@ -403,7 +487,7 @@ export class PathLayer {
           count: indices.length,
           renderState: RenderState.fromCache({ depthTest: { enabled: true, func }, depthMask: false, cull: { enabled: false }, blending: BlendingState.ALPHA_BLEND }),
           shaderProgram: this.programs[i],
-          uniformMap: { u_path: () => this.params, u_pathCamera: () => this.cameraAt },
+          uniformMap: { u_path: () => this.params, u_pathArea: () => this.drawnArea },
           modelMatrix: this.modelMatrix,
           boundingVolume,
           cull: true,
@@ -415,7 +499,8 @@ export class PathLayer {
     )
   }
 
-  private tilesOver(frame: LocalFrame, cx: number, cy: number, half: number): TileCoord[] {
+  /** The tiles within `half` of a place, nearest first, and how far out they cover everything. */
+  private tilesOver(frame: LocalFrame, cx: number, cy: number, half: number): { wanted: TileCoord[]; reach: number } {
     const deg = (x: number, y: number): TileCoord => {
       const c = frame.toCartographic(x, y)
       return tileAt(PATH_TILE_ZOOM, { latitude: (c.latitude * 180) / Math.PI, longitude: (c.longitude * 180) / Math.PI })
@@ -426,11 +511,23 @@ export class PathLayer {
     // Around the antimeridian the columns start over.
     const xs = corners.map((c) => ((c.x - x0 + across * 1.5) % across) - across / 2)
     const ys = corners.map((c) => c.y)
-    const out: TileCoord[] = []
+    const columns = Math.max(...xs) - Math.min(...xs) + 1
+    // Half a tile's diagonal; they are about square on the ground.
+    const centre = frame.toCartographic(cx, cy)
+    const size = (2 * Math.PI * frame.radius * Math.cos(centre.latitude)) / across
+    const corner = size * Math.SQRT1_2
+    const at = tilePosition(PATH_TILE_ZOOM, { latitude: (centre.latitude * 180) / Math.PI, longitude: (centre.longitude * 180) / Math.PI })
+    const found: Array<{ tile: TileCoord; distance: number }> = []
     for (let y = Math.min(...ys); y <= Math.max(...ys); y++) {
-      for (let x = Math.min(...xs); x <= Math.max(...xs); x++) out.push({ z: PATH_TILE_ZOOM, x: (x0 + x + across) % across, y })
+      for (let i = 0; i < columns; i++) {
+        const x = (x0 + Math.min(...xs) + i + across) % across
+        const dx = ((x + 0.5 - at.x + across * 1.5) % across) - across / 2
+        const distance = Math.hypot(dx, y + 0.5 - at.y) * size - corner
+        if (distance < half) found.push({ tile: { z: PATH_TILE_ZOOM, x, y }, distance })
+      }
     }
-    return out
+    found.sort((a, b) => a.distance - b.distance)
+    return { wanted: found.slice(0, MAX_TILES).map((t) => t.tile), reach: found[MAX_TILES]?.distance ?? half }
   }
 
   private tile(t: TileCoord): Promise<Result<PathTile>> {
@@ -438,9 +535,10 @@ export class PathLayer {
     const known = this.tiles.get(key)
     if (known) return known
     const { source } = this
+    this.limiter.record(1, performance.now())
     const job = this.fetch({ source, ...t }).catch((): Result<PathTile> => ({ ok: false, error: { status: 'error', message: 'Paths could not be loaded.' } }))
     this.tiles.set(key, job)
-    if (this.tiles.size > MAX_TILES) this.tiles.delete(this.tiles.keys().next().value!)
+    if (this.tiles.size > MAX_CACHED_TILES) this.tiles.delete(this.tiles.keys().next().value!)
     void job.then((res) => {
       if (source !== this.source) return
       if (res.ok) this.onAttribution(res.data.attribution)
@@ -453,9 +551,10 @@ export class PathLayer {
     this.request++
     this.run++
     this.frame = null
-    this.centre = null
-    this.loading = false
+    this.area = null
+    this.loading = null
     this.retryAt = 0
+    this.blocked = false
     this.setCourses([])
     this.pending = null
     this.dispose()

@@ -23,8 +23,92 @@ export interface PathCourse {
 const JOIN_M = 1.5
 /** Corners are rounded by cutting this much (meters) off both sides at most. */
 const CORNER_M = 5
-/** Distance between the points of a course (meters). */
+/** Distance between the points of a course seen from nearby (meters). */
 export const COURSE_STEP = 4
+
+/** What is drawn at a height of the camera: the higher, the farther paths reach and the coarser they are. */
+export interface PathLevel {
+  /** Up to this height above the ground (meters). */
+  maxAgl: number
+  /** How far from the focus paths are drawn (meters): beyond the corners of a view straight down. */
+  reach: number
+  /** Distance between the points of a course (meters): about three pixels at most. */
+  step: number
+}
+export const PATH_LEVELS: readonly PathLevel[] = [
+  { maxAgl: 2500, reach: 3000, step: COURSE_STEP },
+  { maxAgl: 5000, reach: 6000, step: 10 },
+  { maxAgl: 10_000, reach: 9000, step: 20 }
+]
+/** Above this height over the ground (meters) no paths are drawn. */
+export const PATHS_MAX_AGL = PATH_LEVELS[PATH_LEVELS.length - 1].maxAgl
+/** A level is left for the one below it this far under their border, so hovering there doesn't switch back and forth. */
+const LEVEL_MARGIN = 0.85
+
+/**
+ * The camera's height over the ground. In a tilted view from high up the ground below it isn't
+ * loaded; then it is the height over what it looks at, or else over the sea.
+ */
+export function pathsHeight(
+  camera: { heightAgl: number | null; height: number; heightMsl: number } | null,
+  target: { height: number } | null
+): number | null {
+  if (!camera) return null
+  return camera.heightAgl ?? (target ? Math.max(0, camera.height - target.height) : camera.heightMsl)
+}
+
+/** Index of the level for a height above the ground, coming from `current`. */
+export function pathLevelAt(agl: number, current: number | null): number {
+  const last = PATH_LEVELS.length - 1
+  const at = (height: number): number => {
+    const k = PATH_LEVELS.findIndex((l) => height <= l.maxAgl)
+    return k < 0 ? last : k
+  }
+  const level = at(agl)
+  return current !== null && level < current ? Math.min(current, at(agl / LEVEL_MARGIN)) : level
+}
+
+/** Up to this height above the ground (meters) paths are centred on the camera, so turning it doesn't move them. */
+const CENTRED_BELOW = 500
+/**
+ * How far ahead of the camera (meters along the ground) paths are centred: from high up on what it
+ * looks at, but never so far that those below it are lost. Pitch in radians.
+ */
+export function pathFocus(agl: number, pitch: number, reach: number): number {
+  const most = Math.min(1.5 * Math.max(0, agl - CENTRED_BELOW), 0.6 * reach)
+  return pitch < 0 ? Math.min(most, Math.max(0, agl) / Math.tan(Math.min(Math.PI / 2, -pitch))) : most
+}
+
+/** Distance of a line from a place. */
+function lineDistance({ points: p }: PlanLine, x: number, y: number): number {
+  let best = Infinity
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const [dx, dy] = [p[i + 2] - p[i], p[i + 3] - p[i + 1]]
+    const t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(p[i] + t * dx - x, p[i + 1] + t * dy - y))
+  }
+  return best
+}
+
+/**
+ * The lines within `reach` of a place, the nearest first and only as many as make up `maxPoints`
+ * points `step` apart. `reach` in the result is how far out none is missing.
+ */
+export function nearestLines(lines: PlanLine[], x: number, y: number, reach: number, step: number, maxPoints: number): { lines: PlanLine[]; reach: number } {
+  const near = lines
+    .map((line) => ({ line, distance: lineDistance(line, x, y) }))
+    .filter((l) => l.distance < reach)
+    .sort((a, b) => a.distance - b.distance)
+  let points = 0
+  for (let k = 0; k < near.length; k++) {
+    const { points: p } = near[k].line
+    let length = 0
+    for (let i = 2; i < p.length; i += 2) length += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])
+    points += Math.max(2, Math.round(length / step) + 1)
+    if (points > maxPoints) return { lines: near.slice(0, k).map((l) => l.line), reach: near[k].distance }
+  }
+  return { lines: near.map((l) => l.line), reach }
+}
 
 /** Cells in a row of the numbering below: more than there are across any frame. */
 const ROW = 2 ** 20
@@ -87,8 +171,8 @@ export function joinLines(lines: PlanLine[]): PlanLine[] {
   return out
 }
 
-/** Rounds a line's corners and spaces its points evenly; null for one too short to draw. */
-export function courseOf(line: PlanLine): PathCourse | null {
+/** Rounds a line's corners and spaces its points evenly, `step` meters apart; null for one too short to draw. */
+export function courseOf(line: PlanLine, step = COURSE_STEP): PathCourse | null {
   const { points: p } = line
   const n = p.length / 2
   const xs = [p[0]]
@@ -119,7 +203,7 @@ export function courseOf(line: PlanLine): PathCourse | null {
   for (let i = 1; i < xs.length; i++) along.push(along[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]))
   const length = along[along.length - 1]
   if (length < 1) return null
-  const m = Math.max(2, Math.round(length / COURSE_STEP) + 1)
+  const m = Math.max(2, Math.round(length / step) + 1)
   const course: PathCourse = { kind: line.kind, n: m, x: new Float64Array(m), y: new Float64Array(m), bridge: new Uint8Array(m) }
   for (let i = 0, k = 1; i < m; i++) {
     const s = (length * i) / (m - 1)
@@ -133,14 +217,17 @@ export function courseOf(line: PlanLine): PathCourse | null {
 }
 
 /** Points without a height are filled in between known ones this close (points). */
-const MAX_GAP = 12
-/** Anything on the surface that is shorter than this along the path (points each way) is a tree or a roof, not a hill. */
-const OPENING = 7
+export const MAX_GAP = 12
+/** Anything on the surface that is shorter than this along the path (meters each way) is a tree or a roof, not a hill. */
+const OPENING_M = 28
 /** What stands out less than the first is ground, more than the second a tree (meters). */
 const BUMP = [1.2, 3.5]
 /** Paths climb at most this steeply; what is higher above its surroundings is a crown or a cliff's top. */
 const MAX_SLOPE = 0.8
-const SMOOTH = 4
+/** Heights are averaged this far to both sides (meters). */
+const SMOOTH_M = 16
+/** A distance along a course as a number of its points. */
+const inPoints = (meters: number, step: number): number => Math.max(1, Math.round(meters / step))
 
 /** Smallest (or, for sign −1, largest) value within `r` points. */
 function extreme(v: Float64Array, r: number, sign: 1 | -1): Float64Array {
@@ -152,35 +239,38 @@ function extreme(v: Float64Array, r: number, sign: 1 | -1): Float64Array {
 }
 
 /**
- * Heights with OPENING more of them before the first, carrying on its slope: a hill that ends with
+ * Heights with `opening` more of them before the first, carrying on its slope: a hill that ends with
  * the line would count as a bump otherwise. Trees don't disturb the slope, a median, or the height,
  * the lowest near the end.
  */
-function extended(h: Float64Array): Float64Array {
-  const n = Math.min(h.length, 3 * OPENING)
+function extended(h: Float64Array, opening: number): Float64Array {
+  const n = Math.min(h.length, 3 * opening)
   const slopes: number[] = []
   for (let i = 0; i < n; i++) for (let j = i + Math.max(1, Math.floor(n / 3)); j < n; j++) slopes.push((h[j] - h[i]) / (j - i))
   const slope = slopes.sort((a, b) => a - b)[slopes.length >> 1] ?? 0
   let base = Infinity
-  for (let i = 0; i <= Math.min(OPENING, h.length - 1); i++) base = Math.min(base, h[i] - slope * i)
-  const out = new Float64Array(h.length + OPENING)
-  for (let k = 1; k <= OPENING; k++) out[OPENING - k] = base - slope * k
-  out.set(h, OPENING)
+  for (let i = 0; i <= Math.min(opening, h.length - 1); i++) base = Math.min(base, h[i] - slope * i)
+  const out = new Float64Array(h.length + opening)
+  for (let k = 1; k <= opening; k++) out[opening - k] = base - slope * k
+  out.set(h, opening)
   return out
 }
 
 /** Takes off everything on a profile that is narrower than the opening. */
-function opened(h: Float64Array): Float64Array {
-  const both = extended(extended(h).reverse()).reverse()
-  return extreme(extreme(both, OPENING, 1), OPENING, -1).slice(OPENING, OPENING + h.length)
+function opened(h: Float64Array, opening: number): Float64Array {
+  const both = extended(extended(h, opening).reverse(), opening).reverse()
+  return extreme(extreme(both, opening, 1), opening, -1).slice(opening, opening + h.length)
 }
 
 /**
  * The ground along a course from the surface heights read at its points (NaN: none read there).
  * The surface has trees and roofs on it where they are modeled, and a line that climbs over each
  * looks torn. So bumps are taken off, the steepness is limited and the rest is smoothed.
+ * `step`: meters between the points.
  */
-export function groundAlong(surface: Float64Array, bridge: Uint8Array): Float64Array {
+export function groundAlong(surface: Float64Array, bridge: Uint8Array, step = COURSE_STEP): Float64Array {
+  const opening = inPoints(OPENING_M, step)
+  const smooth = inPoints(SMOOTH_M, step)
   const out = new Float64Array(surface.length).fill(NaN)
   const known: number[] = []
   surface.forEach((h, i) => !Number.isNaN(h) && known.push(i))
@@ -194,19 +284,19 @@ export function groundAlong(surface: Float64Array, bridge: Uint8Array): Float64A
       const [a, b] = [known[k - 1], known[k]]
       for (let i = a + 1; i <= b; i++) h[i - start] = surface[a] + ((surface[b] - surface[a]) * (i - a)) / (b - a)
     }
-    const g = opened(h)
+    const g = opened(h, opening)
     for (let i = 0; i < h.length; i++) {
       const t = Math.max(0, Math.min(1, (h[i] - g[i] - BUMP[0]) / (BUMP[1] - BUMP[0])))
       g[i] = bridge[start + i] ? h[i] : g[i] + (h[i] - g[i]) * (1 - t * t * (3 - 2 * t))
     }
-    const rise = MAX_SLOPE * COURSE_STEP
+    const rise = MAX_SLOPE * step
     for (let i = 1; i < g.length; i++) g[i] = Math.min(g[i], g[i - 1] + rise)
     for (let i = g.length - 2; i >= 0; i--) g[i] = Math.min(g[i], g[i + 1] + rise)
     for (let i = 0; i < g.length; i++) {
       let sum = 0
       let weights = 0
       // As far to both sides, so the ends of a slope stay where they are.
-      const r = Math.min(SMOOTH, i, g.length - 1 - i)
+      const r = Math.min(smooth, i, g.length - 1 - i)
       for (let k = -r; k <= r; k++) {
         const w = r + 1 - Math.abs(k)
         sum += w * g[i + k]
@@ -219,17 +309,20 @@ export function groundAlong(surface: Float64Array, bridge: Uint8Array): Float64A
   return out
 }
 
-/** A line's end meets another line at most this far away (meters), and is led to its height over this many points. */
+/** A line's end meets another line at most this far away (meters), and is led to its height over this distance. */
 const MEET_M = 3
-const LEAD = 12
+const LEAD_M = 48
 
 /** Brings the ends of lines to the height of the lines they meet, which were estimated on their own. */
-export function meetHeights(courses: PathCourse[], ground: Float64Array[]): void {
+export function meetHeights(courses: PathCourse[], ground: Float64Array[], step = COURSE_STEP): void {
+  // A line passing through has a point at most half a step away.
+  const meet = Math.max(MEET_M, 0.6 * step)
+  const lead = inPoints(LEAD_M, step)
   const cells = new Map<number, Array<[number, number]>>()
   courses.forEach((c, k) => {
     for (let i = 0; i < c.n; i++) {
       if (Number.isNaN(ground[k][i])) continue
-      const key = cellKey(c.x[i], c.y[i], MEET_M)
+      const key = cellKey(c.x[i], c.y[i], meet)
       const list = cells.get(key)
       if (list) list.push([k, i])
       else cells.set(key, [[k, i]])
@@ -243,17 +336,17 @@ export function meetHeights(courses: PathCourse[], ground: Float64Array[]): void
       if (Number.isNaN(own)) continue
       let lowest = Infinity
       let passing = Infinity
-      forNear(c.x[end], c.y[end], MEET_M, (key) => {
+      forNear(c.x[end], c.y[end], meet, (key) => {
         for (const [other, i] of cells.get(key) ?? []) {
           const o = courses[other]
-          if (other === k || Math.hypot(o.x[i] - c.x[end], o.y[i] - c.y[end]) > MEET_M) continue
+          if (other === k || Math.hypot(o.x[i] - c.x[end], o.y[i] - c.y[end]) > meet) continue
           if (i === 0 || i === o.n - 1) lowest = Math.min(lowest, heightAt(other, i))
           else passing = Math.min(passing, heightAt(other, i))
         }
       })
       // A line passing through keeps its height; where only ends meet, all go to the lowest.
       const target = passing < Infinity ? passing : Math.min(own, lowest)
-      const reach = Math.min(LEAD, Math.max(1, Math.floor((c.n - 1) / 2)))
+      const reach = Math.min(lead, Math.max(1, Math.floor((c.n - 1) / 2)))
       for (let i = 0; i < reach; i++) ground[k][end === 0 ? i : end - i] += (target - own) * (1 - i / reach)
     }
   })

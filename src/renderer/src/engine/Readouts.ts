@@ -163,10 +163,12 @@ export class Readouts {
     if (!target) return
     const c = Cartographic.fromCartesian(target)
     if (!c) return
-    const next = { longitude: toDeg(c.longitude), latitude: toDeg(c.latitude) }
+    const next = { longitude: toDeg(c.longitude), latitude: toDeg(c.latitude), height: c.height }
     this.targetHeight = c.height
     const prev = appState().target
-    if (!prev || Math.abs(prev.longitude - next.longitude) > 1e-4 || Math.abs(prev.latitude - next.latitude) > 1e-4) {
+    const moved = !prev || Math.abs(prev.longitude - next.longitude) > 1e-4 || Math.abs(prev.latitude - next.latitude) > 1e-4
+    // Finer tiles change the height a little as they load: not worth telling everyone.
+    if (moved || Math.abs(prev.height - next.height) > 20) {
       appState().set({ target: next })
     }
     this.onTarget(target)

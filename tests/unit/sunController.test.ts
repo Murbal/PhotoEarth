@@ -4,8 +4,8 @@ import { SunController } from '@renderer/engine/SunController'
 import type { TilesetManager } from '@renderer/engine/TilesetManager'
 import { appState } from '@renderer/store/appStore'
 
-const ZURICH = { longitude: 8.54, latitude: 47.37 }
-const NEW_YORK = { longitude: -74, latitude: 40.71 }
+const ZURICH = { longitude: 8.54, latitude: 47.37, height: 450 }
+const NEW_YORK = { longitude: -74, latitude: 40.71, height: 10 }
 
 describe('the simulated time at launch', () => {
   let sun: SunController

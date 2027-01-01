@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { MAX_EXAGGERATION, MIN_EXAGGERATION, NIGHT_SKY_BRIGHTNESS_RANGE } from '@shared/settings'
 import type { Settings } from '@shared/types'
+import { PATHS_MAX_AGL, pathsHeight } from '../lib/paths'
 import { TREES_MAX_AGL, TREES_REACH } from '../engine/trees/TreeLayer'
 import { formatDistance } from '../lib/units'
 import { resolveQuality } from '../engine/quality'
@@ -56,6 +57,7 @@ export function LayersPanel() {
   const disable3dTiles = useAppStore((st) => st.disable3dTiles)
   const terrainShadows = useAppStore((st) => st.terrainShadows)
   const trees = useAppStore((st) => st.trees)
+  const pathsTooHigh = useAppStore((st) => (pathsHeight(st.camera, st.target) ?? 0) > PATHS_MAX_AGL)
   const patch = useAppStore((st) => st.patchSettings)
   const togglePanel = useAppStore((st) => st.togglePanel)
   if (!open) return null
@@ -118,11 +120,17 @@ export function LayersPanel() {
           </Toggle>
           <Toggle
             label="Footpaths and tracks"
-            title="From OpenStreetMap, within 3 km of a low camera. Fainter where trees hide them."
+            title="From OpenStreetMap, around what the camera looks at: farther out the higher it is. Fainter where trees hide them."
             checked={s.paths}
             onChange={(d, on) => void (d.paths = on)}
           >
-            <div className="hint">Orange: footpaths. Pale: forest and farm tracks. They can be some meters off the photo, and not every path is mapped.</div>
+            <div className="hint">
+              {s.verticalExaggeration !== 1
+                ? 'Hidden while heights are exaggerated.'
+                : pathsTooHigh
+                  ? `Shows once the camera is less than ${formatDistance(PATHS_MAX_AGL, s.units)} above the ground.`
+                  : 'Orange: footpaths. Pale: forest and farm tracks. They can be some meters off the photo, and not every path is mapped.'}
+            </div>
           </Toggle>
           <Toggle label="Light pollution" keys="K" checked={s.lightPollution.enabled} onChange={(d, on) => void (d.lightPollution.enabled = on)}>
             <LightPollutionOptions />
