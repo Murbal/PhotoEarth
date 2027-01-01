@@ -7,6 +7,7 @@ import type { ApiKeys, ExportShotResult, Settings } from '@shared/types'
 import type { BookmarkStore } from './bookmarks'
 import { SurfaceReader } from '../host/canopy'
 import { createHandlers, type HandledChannel } from '../host/handlers'
+import { RouteStore } from '../host/routes'
 import { WeatherGridReader } from '../host/weatherGrids'
 import type { JsonFile } from './jsonStore'
 import { nodeFs } from './nodeFs'
@@ -62,6 +63,7 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
     settings,
     secrets,
     bookmarks,
+    routes: new RouteStore(nodeFs, join(app.getPath('userData'), 'routes')),
     network,
     // Classified laser-scan blocks are kept on disk (CC BY 4.0 data).
     surface: new SurfaceReader(electronHttp, nodeFs, join(app.getPath('userData'), 'surface-cache')),

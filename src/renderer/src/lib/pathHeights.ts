@@ -3,8 +3,9 @@
 // Cesium offers, goes through all triangles of a tile every time: hundreds of times the work.
 import type { PathCourse } from './paths'
 
-/** Points are looked up in squares of this size (meters). */
-const BIN = 32
+/** Points are looked up in squares of at least this size (meters): larger ones where the lines go far. */
+const MIN_BIN = 32
+const MAX_BINS = 1e6
 
 export class PathHeights {
   /** Per course, the surface height at each of its points; NaN where none is known. */
@@ -15,6 +16,7 @@ export class PathHeights {
   private readonly errors: Float64Array[]
   private readonly minX: number = Infinity
   private readonly minY: number = Infinity
+  private readonly bin: number = MIN_BIN
   private readonly columns: number = 0
   private readonly rows: number = 0
   /** The points of bin b are at start[b] to start[b + 1]: their course, and their place in it. */
@@ -39,14 +41,17 @@ export class PathHeights {
       }
     }
     if (total > 0) {
-      this.columns = Math.floor((maxX - this.minX) / BIN) + 1
-      this.rows = Math.floor((maxY - this.minY) / BIN) + 1
+      const width = maxX - this.minX
+      const height = maxY - this.minY
+      this.bin = Math.max(MIN_BIN, Math.sqrt((width * height) / MAX_BINS))
+      this.columns = Math.floor(width / this.bin) + 1
+      this.rows = Math.floor(height / this.bin) + 1
     }
     this.start = new Uint32Array(this.columns * this.rows + 1)
     this.courseAt = new Uint32Array(total)
     this.pointAt = new Uint32Array(total)
     const binOf = (c: PathCourse, i: number): number =>
-      Math.floor((c.y[i] - this.minY) / BIN) * this.columns + Math.floor((c.x[i] - this.minX) / BIN)
+      Math.floor((c.y[i] - this.minY) / this.bin) * this.columns + Math.floor((c.x[i] - this.minX) / this.bin)
     for (const c of courses) for (let i = 0; i < c.n; i++) this.start[binOf(c, i) + 1]++
     for (let b = 1; b < this.start.length; b++) this.start[b] += this.start[b - 1]
     const next = this.start.slice()
@@ -62,7 +67,7 @@ export class PathHeights {
   /** Whether there can be points within `radius` (meters) of a place. */
   reaches(x: number, y: number, radius: number): boolean {
     return (
-      x + radius >= this.minX && y + radius >= this.minY && x - radius <= this.minX + this.columns * BIN && y - radius <= this.minY + this.rows * BIN
+      x + radius >= this.minX && y + radius >= this.minY && x - radius <= this.minX + this.columns * this.bin && y - radius <= this.minY + this.rows * this.bin
     )
   }
 
@@ -83,7 +88,7 @@ export class PathHeights {
    * earth (of this radius) at the origin. Heights from a finer mesh stay.
    */
   readMesh(positions: ArrayLike<number>, indices: ArrayLike<number>, toLocal: ArrayLike<number>, radius: number, error: number): void {
-    const { courses, surface, errors, minX, minY, columns, rows, start } = this
+    const { courses, surface, errors, minX, minY, bin, columns, rows, start } = this
     const m = toLocal
     if (this.local.length < positions.length) this.local = new Float64Array(positions.length)
     const v = this.local
@@ -113,10 +118,10 @@ export class PathHeights {
       const area = bx * cy - by * cx
       // Upright, or not a triangle.
       if (!(Math.abs(area) > 1e-9)) continue
-      const i0 = Math.max(0, Math.floor((ax + Math.min(0, bx, cx) - minX) / BIN))
-      const i1 = Math.min(columns - 1, Math.floor((ax + Math.max(0, bx, cx) - minX) / BIN))
-      const j0 = Math.max(0, Math.floor((ay + Math.min(0, by, cy) - minY) / BIN))
-      const j1 = Math.min(rows - 1, Math.floor((ay + Math.max(0, by, cy) - minY) / BIN))
+      const i0 = Math.max(0, Math.floor((ax + Math.min(0, bx, cx) - minX) / bin))
+      const i1 = Math.min(columns - 1, Math.floor((ax + Math.max(0, bx, cx) - minX) / bin))
+      const j0 = Math.max(0, Math.floor((ay + Math.min(0, by, cy) - minY) / bin))
+      const j1 = Math.min(rows - 1, Math.floor((ay + Math.max(0, by, cy) - minY) / bin))
       for (let j = j0; j <= j1; j++) {
         const end = start[j * columns + i1 + 1]
         for (let at = start[j * columns + i0]; at < end; at++) {

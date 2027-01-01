@@ -4,6 +4,7 @@ import { getCommands, type Command } from '../commands'
 import { getEngine } from '../engine/instance'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { flyToBookmark, openProfile } from '../lib/locations'
+import { openRoute } from '../lib/routeImport'
 import { openShot } from '../lib/shots'
 import { coordinateProblem, formatLatLon, isShortMapsLink, parseLocationInput } from '@shared/coords'
 import { isViewLink, parseViewLink } from '@shared/viewLink'
@@ -62,6 +63,7 @@ function PaletteDialog() {
   const set = useAppStore((s) => s.set)
   const bookmarks = useAppStore((s) => s.bookmarks)
   const profiles = useAppStore((s) => s.profiles)
+  const routes = useAppStore((s) => s.routes)
   const shots = useAppStore((s) => s.shots)
   const hasGoogleKey = useAppStore((s) => !!s.keys.googleApiKey)
   const target = useAppStore((s) => s.target)
@@ -213,6 +215,9 @@ function PaletteDialog() {
         const at = p.locationId ? names.get(p.locationId) : undefined
         out.push({ key: `pr-${p.id}`, group: 'Saved profiles', icon: 'profile', title: p.name, subtitle: at, run: () => openProfile(p) })
       }
+      for (const r of routes.filter((r) => matches(q, r.name, 'route gpx') > 0).slice(0, 4)) {
+        out.push({ key: `route-${r.id}`, group: 'Routes', icon: 'route', title: r.name, run: () => void openRoute(r) })
+      }
     }
     // Before anything is typed: the main tools only, rather than every command there is.
     if (!q) {
@@ -241,7 +246,7 @@ function PaletteDialog() {
       })
     }
     return out
-  }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, shots, session, canSearch, placesError])
+  }, [q, viewLink, coords, shortCoords, resolving, places, bookmarks, profiles, routes, shots, session, canSearch, placesError])
 
   useEffect(() => setSelected(0), [q, places.length])
   const selectedIndex = items.length === 0 ? -1 : Math.min(selected, items.length - 1)

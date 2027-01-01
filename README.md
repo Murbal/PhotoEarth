@@ -61,7 +61,7 @@ The bar on the left holds the main tools:
 - **Viewfinder**: the view through a real lens.
 - **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Face light*, *Home Range*, *Elevation profile* and *Fly mode*.
 - **Layers**: everything the map can show: place names, trees, footpaths and tracks, light pollution, forecast clouds and rain, light and shadows, the night sky, direction lines and terrain height.
-- **Saved**: your scouting locations.
+- **Saved**: your scouting locations, and routes from GPX files. *Import GPX* there, or drop the files on the window: tours exported from komoot, recordings from a watch or any other GPX track or route. They are kept in the app and drawn on the ground, fainter where trees hide them. Waypoints in the files are left out.
 
 Side panels open one at a time beside the bar, and tool panels one at a time at the bottom, with tabs when several are open. The camera controls are at the bottom right.
 

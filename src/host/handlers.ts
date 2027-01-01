@@ -23,6 +23,7 @@ import type { SurfaceReader } from './canopy'
 import type { JsonFile } from './jsonStore'
 import type { Network } from './network'
 import type { PhotoInput } from './photos'
+import type { RouteStore } from './routes'
 import type { WeatherGridReader } from './weatherGrids'
 
 /** Where the API keys are kept: Electron safeStorage (main/secrets.ts). */
@@ -37,6 +38,7 @@ export interface HostContext {
   settings: JsonFile<Settings>
   secrets: KeyStore
   bookmarks: BookmarkStore
+  routes: RouteStore
   network: Network
   /** Tree and building heights (host/canopy.ts). */
   surface: Pick<SurfaceReader, 'block'>
@@ -72,7 +74,7 @@ const str = (v: unknown, max = 500): string => (typeof v === 'string' ? v.slice(
  * so each is checked or sanitized here before it reaches a store or a request.
  */
 export function createHandlers(ctx: HostContext): Handlers {
-  const { settings, secrets, bookmarks, network } = ctx
+  const { settings, secrets, bookmarks, routes, network } = ctx
 
   return {
     [IPC.info]: () => ctx.info(),
@@ -122,6 +124,10 @@ export function createHandlers(ctx: HostContext): Handlers {
     [IPC.profilesCreate]: (input) => bookmarks.createProfile(input),
     [IPC.profilesUpdate]: (id, patch) => bookmarks.updateProfile(str(id, 100), patch),
     [IPC.profilesRemove]: (id) => bookmarks.removeProfile(str(id, 100)),
+    [IPC.routesList]: () => routes.list(),
+    [IPC.routesCreate]: (input) => routes.create(input),
+    [IPC.routesUpdate]: (id, patch) => routes.update(str(id, 100), patch),
+    [IPC.routesRemove]: (id) => routes.remove(str(id, 100)),
     [IPC.shotsList]: () => bookmarks.listShots(),
     [IPC.shotsCreate]: (input) => bookmarks.createShot(input),
     [IPC.shotsUpdate]: (id, patch) => bookmarks.updateShot(str(id, 100), patch),
