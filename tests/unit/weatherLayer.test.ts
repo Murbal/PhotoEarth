@@ -66,8 +66,13 @@ describe('weather layer times', () => {
   })
 
   it('loads the nearest hours first', () => {
-    expect(stepsNearby(run, 1.25 * HOUR, 3)).toEqual([0, 3])
+    expect(stepsNearby(run, 2.25 * HOUR, 4)).toEqual([1, 4])
     expect(stepsNearby(run, 20 * HOUR, 3)).toEqual([])
+  })
+
+  it('never loads the instant the forecast starts at, whose file has no clouds or rain', () => {
+    expect(stepsNearby(run, 1.25 * HOUR, 3)).toEqual([3])
+    expect(stepsNearby(run, 0, 2)).toEqual([2])
   })
 
   it('blends clouds between steps, and takes the rain of the later one', () => {

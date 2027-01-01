@@ -89,6 +89,12 @@ export function windowEdges(model: WeatherModel, w: WeatherWindow): { west: numb
   }
 }
 
+/**
+ * The first step that can be shown. The file of the instant a forecast starts at has no rain and,
+ * from most models, no clouds either, so the hour until this step shows this step's sky.
+ */
+export const FIRST_STEP = 1
+
 /** The forecast steps around an instant: `index` and the next, and how far it is between them (0–1). */
 export function stepsAt(run: WeatherRun, utc: number): { index: number; fraction: number } | null {
   const { times } = run
@@ -104,13 +110,13 @@ export function stepsNearby(run: WeatherRun, utc: number, hours: number): number
   if (!at) return []
   return run.times
     .map((t, i) => ({ i, away: Math.abs(t - utc) }))
-    .filter(({ i, away }) => away <= hours * 3600_000 && i !== at.index && i !== at.index + 1)
+    .filter(({ i, away }) => i >= FIRST_STEP && away <= hours * 3600_000 && i !== at.index && i !== at.index + 1)
     .sort((a, b) => a.away - b.away)
     .map(({ i }) => i)
 }
 
-/** Hours the rain at step `i` adds up: since the step before. */
-export const stepHours = (run: WeatherRun, i: number): number => (i === 0 ? 1 : (run.times[i] - run.times[i - 1]) / 3600_000)
+/** Hours the rain at step `i`, FIRST_STEP or later, adds up: since the step before. */
+export const stepHours = (run: WeatherRun, i: number): number => (run.times[i] - run.times[i - 1]) / 3600_000
 
 /** The sky between two steps. Rain is the later step's, which has what falls between them. */
 export function blendSteps(a: Uint8Array, b: Uint8Array, fraction: number, out: Uint8Array): void {
