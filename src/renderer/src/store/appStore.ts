@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { NO_FILTER, type LocationFilter } from '@shared/locations'
 import { defaultSettings } from '@shared/settings'
+import type { WeatherModelId } from '@shared/weatherGrid'
 import type { ApiKeys, Bookmark, SavedProfile, SavedShot, SecretsStatus, Settings } from '@shared/types'
 import type { BodyDay } from '../lib/celestial'
 import {
@@ -520,6 +521,13 @@ export interface AppState {
   /** Heightmap terrain shadows. */
   terrainShadows: 'off' | 'loading' | 'ready' | 'unavailable'
   /** Trees near a low camera: 'far' while the camera is too high for them. */
+  /** The weather layer; `low`: the camera is too close to the ground for it. */
+  weatherLayer: {
+    status: 'off' | 'low' | 'loading' | 'ready' | 'no-forecast' | 'unavailable'
+    model: WeatherModelId | null
+    /** When the forecast was started (UTC). */
+    run: number | null
+  }
   trees: 'off' | 'far' | 'loading' | 'ready' | 'unavailable' | 'no-terrain'
   /** Drawn trees in the way of the eye-level view. */
   treesAhead: TreesAhead | null
@@ -615,6 +623,7 @@ export const useAppStore = create<AppState>()(
     tilesetReady: false,
     disable3dTiles: false,
     terrainShadows: 'off',
+    weatherLayer: { status: 'off', model: null, run: null },
     trees: 'off',
     treesAhead: null,
 

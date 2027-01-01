@@ -25,6 +25,7 @@ import { distanceLodDensity, MotionLod } from './MotionLod'
 import { RECEIVER_UNIFORMS } from './TerrainShadows'
 import { VIEWSHED_RECEIVER_GLSL } from './viewshed/shaders'
 import type { ViewshedBinding } from './viewshed/ViewshedCompute'
+import { WEATHER_RECEIVER_GLSL, WEATHER_UNIFORMS, type WeatherBinding } from './WeatherLayer'
 import { VIEWSHED_RECEIVER_UNIFORMS } from './ViewshedTool'
 import { installTileRequests } from './TileRequests'
 import { httpStatusOf, responseTextOf } from './util'
@@ -35,12 +36,17 @@ export const SHADOW_TINT = Cartesian3.fromArray(SKY_LIGHT)
 /**
  * The tileset's shader. Google's tiles are unlit (lighting is baked into the photos), so
  * this applies the simulated sun itself: heightmap terrain shadows (RECEIVER_GLSL) and
- * night/twilight dimming, plus the light pollution overlay (LIGHT_POLLUTION_RECEIVER_GLSL)
- * and the viewshed visibility overlay (VIEWSHED_RECEIVER_GLSL) on top. It publishes the
+ * night/twilight dimming, plus the light pollution overlay (LIGHT_POLLUTION_RECEIVER_GLSL),
+ * the weather layer (WEATHER_RECEIVER_GLSL) and the viewshed visibility overlay (VIEWSHED_RECEIVER_GLSL) on top. It publishes the
  * factor it applied (pe_F0 + (pe_F1 − pe_F0)·vis) so the patched shadow-map receive shader
  * can fold detail shadows into it.
  */
-function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, lightPollution: LightPollutionBinding): CustomShader {
+function createTilesetShader(
+  binding: ShadowBinding,
+  viewshed: ViewshedBinding,
+  lightPollution: LightPollutionBinding,
+  weather: WeatherBinding
+): CustomShader {
   const dummy = new TextureUniform({ typedArray: new Uint8Array(4), width: 1, height: 1 })
   const shader = new CustomShader({
     lightingModel: LightingModel.UNLIT,
@@ -74,11 +80,15 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
       u_lpTexture1: { type: UniformType.SAMPLER_2D, value: dummy },
       u_lpRect0: { type: UniformType.VEC4, value: lightPollution.levels[0].rect },
       u_lpRect1: { type: UniformType.VEC4, value: lightPollution.levels[1].rect },
-      u_lpParams: { type: UniformType.VEC4, value: lightPollution.params }
+      u_lpParams: { type: UniformType.VEC4, value: lightPollution.params },
+      u_wxTexture: { type: UniformType.SAMPLER_2D, value: dummy },
+      u_wxRect: { type: UniformType.VEC4, value: weather.rect },
+      u_wxParams: { type: UniformType.VEC4, value: weather.params }
     },
     fragmentShaderText: /* glsl */ `
       ${RECEIVER_GLSL}
       ${LIGHT_POLLUTION_RECEIVER_GLSL}
+      ${WEATHER_RECEIVER_GLSL}
       ${VIEWSHED_RECEIVER_GLSL}
       vec3 pe_F0 = vec3(1.0);
       vec3 pe_F1 = vec3(1.0);
@@ -104,6 +114,8 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
         // Over the shading, so the overlay reads as its legend whatever the light.
         vec4 lp = pe_lightPollution(fsInput.attributes.positionWC);
         material.diffuse = mix(material.diffuse, lp.rgb, lp.a);
+        vec4 wx = pe_weather(fsInput.attributes.positionWC);
+        material.diffuse = mix(material.diffuse, czm_srgbToLinear(wx.rgb), wx.a);
         vec4 vs = pe_viewshedOverlay(fsInput.attributes.positionEC);
         if (vs.a > 0.0) {
           material.diffuse = mix(material.diffuse, vs.rgb, vs.a);
@@ -129,6 +141,9 @@ function createTilesetShader(binding: ShadowBinding, viewshed: ViewshedBinding, 
   LIGHT_POLLUTION_UNIFORMS.textures.forEach((name, k) => (map[name] = () => lightPollution.levels[k].texture ?? fallback()))
   LIGHT_POLLUTION_UNIFORMS.rects.forEach((name, k) => (map[name] = () => lightPollution.levels[k].rect))
   map[LIGHT_POLLUTION_UNIFORMS.params] = () => lightPollution.params
+  map[WEATHER_UNIFORMS.texture] = () => weather.texture ?? fallback()
+  map[WEATHER_UNIFORMS.rect] = () => weather.rect
+  map[WEATHER_UNIFORMS.params] = () => weather.params
   // Every tile reads the same values: evaluate them once per frame (vite/cesium.ts).
   for (const [name, read] of Object.entries(map)) (read as { sharedKey?: string }).sharedKey = `tiles:${name}`
   return shader
@@ -202,9 +217,10 @@ export class TilesetManager {
     private readonly events: TilesetEvents,
     binding: ShadowBinding,
     viewshedBinding: ViewshedBinding,
-    lightPollutionBinding: LightPollutionBinding
+    lightPollutionBinding: LightPollutionBinding,
+    weatherBinding: WeatherBinding
   ) {
-    this.shader = createTilesetShader(binding, viewshedBinding, lightPollutionBinding)
+    this.shader = createTilesetShader(binding, viewshedBinding, lightPollutionBinding, weatherBinding)
     this.gate = new ContentGate(scene)
     installFastTiles()
     installTileRequests(scene)

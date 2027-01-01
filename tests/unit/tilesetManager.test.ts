@@ -17,11 +17,11 @@ function setup() {
   const errors: ApiCheck[] = []
   const onReady = vi.fn()
   const events = { onError: (c: ApiCheck) => void errors.push(c), onReady, onProgress: () => {} }
-  // Enough of the three bindings for the shader to be built.
+  // Enough of the four bindings for the shader to be built.
   const vec = () => new Cartesian4()
   const levels = [{ rect: vec() }, { rect: vec() }]
-  const binding = { rects: [vec(), vec(), vec()], params: vec(), style: vec(), exaggeration: new Cartesian2(), levels } as never
-  const manager = new TilesetManager(scene, events, binding, binding, binding)
+  const binding = { rects: [vec(), vec(), vec()], params: vec(), rect: vec(), style: vec(), exaggeration: new Cartesian2(), levels } as never
+  const manager = new TilesetManager(scene, events, binding, binding, binding, binding)
   const fail = (message = 'Request has failed.', tileset = manager.tileset!) => tileset.tileFailed.raiseEvent({ message })
   return { manager, camera, preUpdate: scene.preUpdate, shown, errors, onReady, fail }
 }

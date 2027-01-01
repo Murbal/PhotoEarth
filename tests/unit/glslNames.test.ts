@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GLOBE_SHADER } from '@renderer/engine/GlobeMaterial'
+import { GLOBE_SHADER, GLOBE_WEATHER_SHADER } from '@renderer/engine/GlobeMaterial'
 import { LIGHT_POLLUTION_RECEIVER_GLSL } from '@renderer/engine/LightPollution'
 import {
   LABELS_FS,
@@ -13,6 +13,7 @@ import {
 } from '@renderer/engine/nightSkyShaders'
 import { COMPUTE_FS, COMPUTE_VS, RECEIVER_GLSL } from '@renderer/engine/shadows/shaders'
 import { TREE_FS, TREE_VS } from '@renderer/engine/trees/shaders'
+import { WEATHER_RECEIVER_GLSL } from '@renderer/engine/WeatherLayer'
 import { VIEWSHED_COMPUTE_FS, VIEWSHED_RECEIVER_GLSL } from '@renderer/engine/viewshed/shaders'
 
 // GLSL ES 3.00 keywords and reserved words (§3.6): none may name a variable or function, or
@@ -40,12 +41,14 @@ function declaredNames(source: string): string[] {
 describe('GLSL sources', () => {
   const sources = {
     GLOBE_SHADER,
+    GLOBE_WEATHER_SHADER,
     COMPUTE_VS,
     COMPUTE_FS,
     RECEIVER_GLSL,
     VIEWSHED_COMPUTE_FS,
     VIEWSHED_RECEIVER_GLSL,
     LIGHT_POLLUTION_RECEIVER_GLSL,
+    WEATHER_RECEIVER_GLSL,
     MILKY_WAY_VS,
     MILKY_WAY_FS,
     STARS_VS,
@@ -61,6 +64,10 @@ describe('GLSL sources', () => {
     const names = declaredNames(source)
     expect(names.length).toBeGreaterThan(0)
     expect(names.filter((n) => RESERVED.has(n))).toEqual([])
+  })
+
+  it('names no normals in the material for terrain without them, or Cesium leaves it out', () => {
+    expect(GLOBE_WEATHER_SHADER).not.toMatch(/normalEC|slope/)
   })
 
   it('catches a reserved name', () => {

@@ -69,7 +69,9 @@ const api: PhotoEarthApi = {
     paths: (request) => ipcRenderer.invoke(IPC.placesPaths, request)
   },
   weather: {
-    forecast: (request) => ipcRenderer.invoke(IPC.weatherForecast, request)
+    forecast: (request) => ipcRenderer.invoke(IPC.weatherForecast, request),
+    run: (model) => ipcRenderer.invoke(IPC.weatherRun, model),
+    grid: (request) => ipcRenderer.invoke(IPC.weatherGrid, request)
   },
   maps: {
     resolveShortLink: (url) => ipcRenderer.invoke(IPC.mapsResolveShortLink, url)

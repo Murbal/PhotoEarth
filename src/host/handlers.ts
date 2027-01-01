@@ -17,11 +17,13 @@ import type {
   WeatherRequest
 } from '@shared/types'
 import { MAX_FORECAST_POINTS } from '@shared/weather'
+import { MAX_WINDOW_CELLS, weatherModel, type WeatherGridRequest } from '@shared/weatherGrid'
 import type { BookmarkStore } from './bookmarks'
 import type { SurfaceReader } from './canopy'
 import type { JsonFile } from './jsonStore'
 import type { Network } from './network'
 import type { PhotoInput } from './photos'
+import type { WeatherGridReader } from './weatherGrids'
 
 /** Where the API keys are kept: Electron safeStorage (main/secrets.ts). */
 export interface KeyStore {
@@ -38,6 +40,8 @@ export interface HostContext {
   network: Network
   /** Tree and building heights (host/canopy.ts). */
   surface: Pick<SurfaceReader, 'block'>
+  /** Forecast grids for the weather layer. */
+  weatherGrids: Pick<WeatherGridReader, 'run' | 'grid'>
   openExternal: (url: string) => void | Promise<void>
   /** The native photo picker; [] when cancelled. */
   pickPhotos: (title: string) => Promise<PickedPhoto[]>
@@ -56,6 +60,9 @@ export type Handlers = Record<HandledChannel, Handler>
 
 /** A whole number from 0 up to, but not including, `max`. */
 const inRange = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < max
+
+/** The year 2100. */
+const MAX_TIME = 4102444800000
 
 const str = (v: unknown, max = 500): string => (typeof v === 'string' ? v.slice(0, max) : '')
 
@@ -176,6 +183,32 @@ export function createHandlers(ctx: HostContext): Handlers {
           longitude: ((((p.longitude + 180) % 360) + 360) % 360) - 180
         }))
       })
+    },
+    [IPC.weatherRun]: (id) => {
+      const model = weatherModel(id)
+      return model ? ctx.weatherGrids.run(model.id) : { status: 'error' }
+    },
+    [IPC.weatherGrid]: (req) => {
+      const { model: id, run, time, hours, window } = (req ?? {}) as Partial<WeatherGridRequest>
+      const model = weatherModel(id)
+      const w = (window ?? {}) as Partial<WeatherGridRequest['window']>
+      if (
+        !model ||
+        !inRange(run, MAX_TIME) ||
+        !inRange(time, MAX_TIME) ||
+        typeof hours !== 'number' ||
+        !(hours > 0 && hours <= 24) ||
+        !inRange(w.row, model.rows) ||
+        !Number.isInteger(w.column) ||
+        Math.abs(w.column!) > 2 * model.columns ||
+        !inRange(w.rows, model.rows + 1) ||
+        !inRange(w.columns, model.columns + 1) ||
+        w.rows * w.columns === 0 ||
+        w.rows * w.columns > MAX_WINDOW_CELLS
+      ) {
+        return { status: 'error' }
+      }
+      return ctx.weatherGrids.grid({ model: model.id, run, time, hours, window: { row: w.row, column: w.column!, rows: w.rows, columns: w.columns } })
     },
     [IPC.canopyBlock]: (req) => {
       const { quadkey, overview, bx, by } = (req ?? {}) as Partial<CanopyBlockRequest>

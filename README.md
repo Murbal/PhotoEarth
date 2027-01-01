@@ -60,7 +60,7 @@ The bar on the left holds the main tools:
 - **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
 - **Viewfinder**: the view through a real lens.
 - **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Face light*, *Home Range*, *Elevation profile* and *Fly mode*.
-- **Layers**: everything the map can show: place names, trees, footpaths and tracks, light pollution, light and shadows, the night sky, direction lines and terrain height.
+- **Layers**: everything the map can show: place names, trees, footpaths and tracks, light pollution, forecast clouds and rain, light and shadows, the night sky, direction lines and terrain height.
 - **Saved**: your scouting locations.
 
 Side panels open one at a time beside the bar, and tool panels one at a time at the bottom, with tabs when several are open. The camera controls are at the bottom right.
@@ -238,6 +238,16 @@ The *Weather* tab of the time panel (`T`) shows the [Open-Meteo](https://open-me
 
 Each request sends only coordinates to Open-Meteo: the view center and the two points 150 km toward the sunset and sunrise. It's made from the main process once the view settles, only while the *Weather* or *Milky Way* tab is open, and at most once an hour per place (forecasts are reused within 3 km). Switch it off with *Turn off* in the *Weather* tab.
 
+### Weather on the map
+
+*Layers → Weather forecast* drapes forecast clouds, or rain and snow, over the landscape for the time on the slider, so you can see which valleys should clear and when a front arrives. It is off by default.
+
+- **Forecast models**: the finest one that covers the view and time. Météo-France AROME (1 km cells, about two days) for France and its neighbours, from up to about 25 km above the ground; ARPEGE (10 km, about four days) for the rest of Europe; NOAA GFS (13 km, 16 days) everywhere else and for later days. The panel names the one on screen and when it was started.
+- **Clouds** are gray, darker the lower they are, so that they show on snow. They say how much cloud to expect in a cell, not its shape or height.
+- **Close to the ground** it fades out (below 2.5 km, gone at 1 km), because a single cell would fill the view; the *Weather* tab is the better tool there.
+
+The data are the model files Open-Meteo publishes in a public AWS bucket. They need no key and don't count toward the forecast API's limits. Only the cells around the view are downloaded, by HTTP range: about 0.5 to 1.5 MB per forecast hour. The hours around the chosen time are loaded ahead, and the whole day while the time panel is open. The requests show that bucket roughly where you are looking.
+
 ### Milky Way and dark sky
 
 The *Milky Way* tab of the time panel (`T`) and the horizon panel (`H`) include astrophotography planning for the **Galactic Core** (Sagittarius A*) and the **Milky Way arch**:
@@ -278,6 +288,7 @@ Notable decisions:
 - **Place names come from OpenStreetMap vector tiles** in the [OpenMapTiles layout](https://openmaptiles.org/schema/), served free and without a key by [OpenFreeMap](https://openfreemap.org). *Place names source* in Settings takes the TileJSON address of any other host with that layout, such as MapTiler (the address, with any key in it, is stored in plain text). Once the camera settles, up to eight tiles around the view load: the 2×2 block of the finest tiles that span the view, and the block two zooms coarser. A flight loads those of its destination as it starts. The main process fetches and decodes them and passes on only names, positions, ranks and heights. A place's kind and rank decide its size, how far away it stays visible and who wins the space on screen; a summit shows from farther the wider the tile it stands out in, and higher summits win. Only the best names of each tile are kept. Labels stay upright, anchored on the ground (a downward CPU ray cast onto the loaded 3D tiles or terrain, redone once finer tiles have loaded), and are hidden as a whole when a CPU ray cast finds a ridge or building in the line of sight. These ray casts run on a time budget while the camera rests, never while it moves, and only for labels that would find room on screen. Labels fade with distance; states, cantons and countries fade in as the camera rises.
 - **Heights are shown above mean sea level.** Google tiles and Cesium terrain report ellipsoidal heights; readouts and profiles are corrected with the EGM96 geoid (loaded lazily).
 - **The terrain globe stands in for the 3D Tiles** when they aren't loaded (no token, `PHOTOEARTH_NO_3D_TILES`, or an outage). Its material (`GlobeMaterial`) draws the same terrain shadows and viewshed the tiles get from their custom shader.
+- **Weather on the map** is read by `src/host/omFile.ts`, this project's own reader for Open-Meteo's `.om` files. It was written from the published file layout and the files themselves, because Open-Meteo's reader is GPL-2.0; please don't port code from it. `src/host/weatherGrids.ts` picks the byte ranges, and the same GLSL draws the cells on the 3D Tiles and on the stand-in globe from one small texture, looked up by latitude and longitude.
 - **Light pollution on the 3D Tiles** is drawn by the tileset's custom shader, which looks up each fragment's latitude and longitude in two Web Mercator mosaics of the overlay's source tiles: a detailed block reaching at least 150 km around the view center, and, when the camera is high enough to see past it, a coarser half-resolution one out to the horizon that the detailed block fades into. They move along when the camera stops, never while it moves. The stand-in globe gets the overlay as an ordinary imagery layer. While it shows, neither is shaded by day and night, so its colors read as the legend says.
 - **Local time follows the camera target.** The app opens at the current time there. The time slider is wall-clock time in the target's IANA zone, resolved offline. Crossing into another zone keeps the local time, so "07:30" means 07:30 wherever you look.
 - **Google 2D Tiles** (the stand-in globe's road map) use the session-token flow, with renewal before expiry and on repeated 4xx tile failures. Attribution comes from the viewport endpoint for what's on screen. The 3D tileset shows its copyright data on screen.
@@ -345,7 +356,7 @@ Google imagery and 3D geometry can't be exported, cached beyond the standard HTT
 
 Tree heights are from the [Meta and WRI Canopy Height Map v2](https://registry.opendata.aws/dataforgood-fb-forests/) and Land Tirol – tiris (both CC BY 4.0), credited under *Data sources* while they show.
 
-Weather data is by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), credited in the time panel next to the forecast. Its free API is for non-commercial use (up to 10,000 requests a day); commercial use needs one of its API plans.
+Weather data is by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), credited in the time panel next to the forecast, and with the weather layer, whose forecasts come from Météo-France and NOAA. Its free API is for non-commercial use (up to 10,000 requests a day); commercial use needs one of its API plans.
 
 ## License
 

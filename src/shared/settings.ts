@@ -125,6 +125,7 @@ export function defaultSettings(): Settings {
     placeLabels: true,
     placeNamesUrl: DEFAULT_PLACE_NAMES_URL,
     lightPollution: { enabled: false, opacity: 0.6, source: 'atlas-2025' },
+    weatherLayer: { enabled: false, show: 'clouds', opacity: 0.8 },
     verticalExaggeration: 1,
     lighting: 'sun',
     shadows: true,
@@ -247,6 +248,7 @@ export function sanitizeSettings(raw: Json): Settings {
   const ns = isObject(r.nightSky) ? r.nightSky : {}
   const vs = isObject(r.viewshed) ? r.viewshed : {}
   const lp = isObject(r.lightPollution) ? r.lightPollution : {}
+  const wx = isObject(r.weatherLayer) ? r.weatherLayer : {}
   const cascades = o.shadowCascades === 1 || o.shadowCascades === 4 ? o.shadowCascades : null
 
   return {
@@ -285,6 +287,11 @@ export function sanitizeSettings(raw: Json): Settings {
       enabled: bool(lp.enabled, d.lightPollution.enabled),
       opacity: num(lp.opacity, d.lightPollution.opacity, 0, 1),
       source: oneOf(lp.source, LIGHT_POLLUTION_SOURCES, d.lightPollution.source)
+    },
+    weatherLayer: {
+      enabled: bool(wx.enabled, d.weatherLayer.enabled),
+      show: oneOf(wx.show, ['clouds', 'rain'], d.weatherLayer.show),
+      opacity: num(wx.opacity, d.weatherLayer.opacity, 0, 1)
     },
     verticalExaggeration: num(r.verticalExaggeration, d.verticalExaggeration, MIN_EXAGGERATION, MAX_EXAGGERATION),
     lighting: oneOf(r.lighting, ['sun', 'flat'], d.lighting),
