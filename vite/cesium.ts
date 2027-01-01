@@ -179,14 +179,14 @@ export const CESIUM_PATCHES: readonly Patch[] = [
   },
   // Tile content (glTF parsing, model set-up) was created on the main thread the moment each
   // response arrived, so a burst of arrivals landed in one gap between frames. With
-  // `tileset.contentGate` (a function returning a promise), creation waits for its turn;
-  // PhotoEarth hands out one turn per frame while the camera moves.
+  // `tileset.contentGate` (a function of the tile returning a promise), creation waits for its
+  // turn; while the camera moves, PhotoEarth hands out only as many as fit into the frame.
   {
     file: '/Scene/Cesium3DTile.js',
     find: `  try {
     const content = await makeContent(tile, arrayBuffer);`,
     replace: `  if (typeof tileset.contentGate === "function") {
-    await tileset.contentGate();
+    await tileset.contentGate(tile);
     if (tile.isDestroyed()) {
       --tileset.statistics.numberOfPendingRequests;
       return;
@@ -199,7 +199,9 @@ export const CESIUM_PATCHES: readonly Patch[] = [
   // The preload-flight pass traverses every tileset with the full level of detail. With
   // `scene.preloadFlightScreenSpaceErrorFactor`, it uses a coarser one (memory-adjusted error
   // scaled for the pass, restored after): far fewer tiles to visit, and the coarse tiles are
-  // what a moving view shows anyway (TilesetManager.setMoving).
+  // what a moving view shows anyway (TilesetManager.setMoving). A flight's destination is seen
+  // at rest: with `scene.preloadFlightAtRest` the pass uses `tileset.restingScreenSpaceError`
+  // and no distance-based reduction, not the coarser detail of the camera in motion.
   {
     file: '/Scene/Scene.js',
     find: `  preloadFlightTilesetPassState.camera = scene.preloadFlightCamera;
@@ -214,20 +216,105 @@ export const CESIUM_PATCHES: readonly Patch[] = [
 
   const primitives = scene.primitives;
   const sseFactor = scene.preloadFlightScreenSpaceErrorFactor ?? 1;
+  const atRest = scene.preloadFlightAtRest === true;
   const scaled = [];
-  if (sseFactor !== 1) {
+  if (sseFactor !== 1 || atRest) {
     for (let i = 0; i < primitives.length; ++i) {
       const p = primitives.get(i);
       if (defined(p) && p.isCesium3DTileset) {
-        scaled.push(p, p._memoryAdjustedScreenSpaceError);
-        p._memoryAdjustedScreenSpaceError *= sseFactor;
+        scaled.push(
+          p,
+          p._memoryAdjustedScreenSpaceError,
+          p._dynamicScreenSpaceErrorComputedDensity,
+        );
+        if (atRest && defined(p.restingScreenSpaceError)) {
+          // In proportion, which keeps what Cesium added to fit the memory limit.
+          p._memoryAdjustedScreenSpaceError *=
+            p.restingScreenSpaceError / p.maximumScreenSpaceError;
+          p._dynamicScreenSpaceErrorComputedDensity = 0;
+        } else {
+          p._memoryAdjustedScreenSpaceError *= sseFactor;
+        }
       }
     }
   }
   primitives.updateForPass(frameState, preloadFlightTilesetPassState);
-  for (let i = 0; i < scaled.length; i += 2) {
+  for (let i = 0; i < scaled.length; i += 3) {
     scaled[i]._memoryAdjustedScreenSpaceError = scaled[i + 1];
+    scaled[i]._dynamicScreenSpaceErrorComputedDensity = scaled[i + 2];
   }`
+  },
+  // A tile is replaced by its children only once all of them are loaded, also those outside the
+  // view: about every sixth request was for a tile that isn't drawn, and the picture waited for
+  // it. With `tileset.waitForOffScreenTiles` false, only the children in view count (the others
+  // still load, after everything in view: TileRequests). While it is true, a tile that was
+  // already replaced stays so; if a missing child comes into view, its parent is drawn again.
+  {
+    file: '/Scene/Cesium3DTilesetBaseTraversal.js',
+    find: `  const checkRefines = replace && tile.hasRenderableContent;
+  let refines = true;
+`,
+    replace: `  const checkRefines = replace && tile.hasRenderableContent;
+  const waitForAll = tileset.waitForOffScreenTiles !== false && !tile._refines;
+  let refines = true;
+`
+  },
+  {
+    file: '/Scene/Cesium3DTilesetBaseTraversal.js',
+    find: `        childRefines = executeEmptyTraversal(child, frameState);
+      } else {
+        childRefines = child.contentAvailable;
+      }
+      refines = refines && childRefines;`,
+    replace: `        childRefines = executeEmptyTraversal(child, frameState, waitForAll);
+      } else {
+        childRefines = child.contentAvailable;
+      }
+      refines = refines && (childRefines || (!waitForAll && !child.isVisible));`
+  },
+  {
+    file: '/Scene/Cesium3DTilesetBaseTraversal.js',
+    find: 'function executeEmptyTraversal(root, frameState) {',
+    replace: 'function executeEmptyTraversal(root, frameState, waitForAll) {'
+  },
+  {
+    file: '/Scene/Cesium3DTilesetBaseTraversal.js',
+    find: `    const childrenLength = children.length;
+
+    // Only traverse`,
+    replace: `    const childrenLength = children.length;
+    updateTile(tile, frameState);
+
+    // Only traverse`
+  },
+  {
+    file: '/Scene/Cesium3DTilesetBaseTraversal.js',
+    find: `    if (blocksRefinement && !tile.contentAvailable) {
+      allDescendantsLoaded = false;
+    }
+
+    updateTile(tile, frameState);
+    if`,
+    replace: `    if (
+      blocksRefinement &&
+      !tile.contentAvailable &&
+      (waitForAll || tile.isVisible)
+    ) {
+      allDescendantsLoaded = false;
+    }
+
+    if`
+  },
+  // Cesium sends requests once per frame, so a free slot stays empty until the next one.
+  // TileRequests uses this to fill it as soon as an answer arrives.
+  {
+    file: '/Scene/Cesium3DTileset.js',
+    find: `function sortTilesByPriority(a, b) {`,
+    replace: `Cesium3DTileset.prototype.requestTile = function (tile) {
+  requestContent(this, tile);
+};
+
+function sortTilesByPriority(a, b) {`
   },
   // A shader program whose last user (a tile) unloads was destroyed at the end of the frame,
   // and the next tile needing it compiled it again: a synchronous link of 60–120 ms (ANGLE /

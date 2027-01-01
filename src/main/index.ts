@@ -18,6 +18,10 @@ const devServer = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefine
 // Allow scripted runs (benchmarks) to use a throwaway profile.
 if (process.env.PHOTOEARTH_USER_DATA) app.setPath('userData', process.env.PHOTOEARTH_USER_DATA)
 
+// Tiles may be reused for as long as Google's cache headers say (4 hours), but Chromium's default
+// of about 300 MB holds only two or three views. Returning to a place then loads from disk.
+app.commandLine.appendSwitch('disk-cache-size', String(1024 ** 3))
+
 // Scripted runs: never show the window or activate the app, so a run doesn't pop up
 // over or take focus from whatever the user is doing. The page still renders at full rate
 // (no background throttling), and the script drives it over CDP, which needs no OS focus.

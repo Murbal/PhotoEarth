@@ -10,7 +10,7 @@ const SMOOTHING_SECONDS = 0.2
 const TURN_FRACTION = 0.5
 /** Screen-space error multiplier for the predicted-pose preload traversal. */
 const PRELOAD_SSE_FACTOR = 2
-/** Run the predicted-pose preload traversal on one frame in this many. */
+/** Run the preload traversal (predicted pose, flight destination) on one frame in this many. */
 const PRELOAD_EVERY_FRAMES = 6
 /** Extra field of view for the preload culling volume, to cover turns (radians). */
 const EXTRA_FOV = CesiumMath.toRadians(25)
@@ -137,10 +137,11 @@ export class TilePreloader {
   ) {
     const camera = scene.camera
     this.originalCanPreload = camera.canPreloadFlight.bind(camera)
-    // The predicted-pose pass is a full extra tileset traversal: run it every few frames only
-    // (it just issues requests; vite/cesium.ts keeps those alive between runs).
+    // The pass is a full extra tileset traversal (2–4 ms for a flight's destination): run it
+    // every few frames only. It just issues requests; vite/cesium.ts keeps those alive between
+    // runs, and TileRequests keeps sending what a flight's destination still needs.
     camera.canPreloadFlight = () =>
-      this.originalCanPreload() || (this.active && scene.frameState.frameNumber % PRELOAD_EVERY_FRAMES === 0)
+      scene.frameState.frameNumber % PRELOAD_EVERY_FRAMES === 0 && (this.active || this.originalCanPreload())
     this.removeListener = scene.preUpdate.addEventListener(() => this.update())
   }
 
@@ -157,17 +158,28 @@ export class TilePreloader {
   private update(): void {
     const camera = this.scene.camera
     this.predictor.sample(camera.positionWC, camera.directionWC, performance.now() / 1000)
-    // A Cesium flight is preloading its destination already (at full detail).
-    const sceneWithFactor = this.scene as Scene & { preloadFlightScreenSpaceErrorFactor?: number }
-    if (this.originalCanPreload()) {
+    const scene = this.scene as Scene & { preloadFlightScreenSpaceErrorFactor?: number; preloadFlightAtRest?: boolean }
+    // A Cesium flight preloads its destination already: make that the detail and lens it will
+    // be seen with (vite/cesium.ts). The pass has a camera of its own, whose lens nothing else sets.
+    const flying = this.originalCanPreload()
+    scene.preloadFlightAtRest = flying
+    if (flying) {
       this.active = false
-      sceneWithFactor.preloadFlightScreenSpaceErrorFactor = 1
+      if (camera.frustum instanceof PerspectiveFrustum) {
+        const destination = scene.preloadFlightCamera
+        destination.frustum = camera.frustum.clone(this.frustum)
+        scene.preloadFlightCullingVolume = this.frustum.computeCullingVolume(
+          destination.positionWC,
+          destination.directionWC,
+          destination.upWC
+        )
+      }
       return
     }
     this.active = this.predictor.speed > MIN_SPEED && camera.frustum instanceof PerspectiveFrustum
     // Coarser than the view: far fewer tiles to traverse, and a moving view shows coarser
     // tiles anyway (see vite/cesium.ts).
-    sceneWithFactor.preloadFlightScreenSpaceErrorFactor = PRELOAD_SSE_FACTOR
+    scene.preloadFlightScreenSpaceErrorFactor = PRELOAD_SSE_FACTOR
     if (!this.active) return
 
     const c = Cartographic.fromCartesian(camera.positionWC)

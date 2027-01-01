@@ -152,6 +152,26 @@ function classifyTileFailure(status: number): ApiCheck {
     : { status: 'offline', message: 'You appear to be offline. What has already loaded stays on screen.' }
 }
 
+/**
+ * Memory for tiles that aren't in view, so that turning back or returning needs no loading. One
+ * Ultra view takes 0.7–1 GB. Computers with 16 GB and more keep about three of them; not more,
+ * because it is graphics memory (the app needs 1 GB besides) and some cards have only 4 GB.
+ */
+const GB = 1024 ** 3
+export function tileCacheBytes(deviceMemoryGb: number | undefined): number {
+  return deviceMemoryGb !== undefined && deviceMemoryGb >= 16 ? 2.5 * GB : 1.5 * GB
+}
+
+/** Our additions to Cesium's tileset (vite/cesium.ts). */
+interface TilesetHooks {
+  contentGate?: ContentGate['acquire']
+  distanceLodDensity?: (camera: Camera) => number | undefined
+  /** The detail at rest, for preloading a flight's destination. */
+  restingScreenSpaceError?: number
+  /** Whether a tile is replaced by its children only once those outside the view are loaded too. */
+  waitForOffScreenTiles?: boolean
+}
+
 /** Cesium ion asset ID for Google Photorealistic 3D Tiles. */
 const GOOGLE_3D_TILES_ION_ASSET = 2275207
 
@@ -171,6 +191,8 @@ export class TilesetManager {
   private shadows = true
   private readonly shader: CustomShader
   private readonly gate: ContentGate
+  /** Whether the motion that is going on is, or began as, a flight. */
+  private flown = false
   private readonly motion = new MotionLod()
   private frameStart = 0
 
@@ -186,9 +208,12 @@ export class TilesetManager {
     installFastTiles()
     installTileRequests(scene)
     scene.casterVisible = casterVisible
-    scene.preUpdate.addEventListener(() => (this.frameStart = performance.now()))
+    scene.preUpdate.addEventListener(() => {
+      this.frameStart = performance.now()
+      this.updateWaiting()
+    })
     scene.postRender.addEventListener(() => {
-      if (this.moving && this.tileset && this.motion.frame(performance.now() - this.frameStart)) this.applyScreenSpaceError()
+      if (this.moving && this.tileset && this.motion.frame(performance.now() - this.frameStart)) this.applyDetail()
     })
   }
 
@@ -202,8 +227,8 @@ export class TilesetManager {
       const tileset = await Cesium3DTileset.fromUrl(resource, {
         // Google requires its attributions to be visible on screen, not in a lightbox.
         showCreditsOnScreen: true,
-        cacheBytes: 1536 * 1024 * 1024,
-        maximumCacheOverflowBytes: 1024 * 1024 * 1024,
+        cacheBytes: tileCacheBytes((navigator as { deviceMemory?: number }).deviceMemory),
+        maximumCacheOverflowBytes: GB,
         maximumScreenSpaceError: this.moving ? this.sse * this.motion.detail.sse : this.sse,
         enableCollision: true,
         // Keep CPU copies of tile geometry for picking (collision, surface heights, ray
@@ -221,10 +246,7 @@ export class TilesetManager {
       }
       tileset.show = this.visible
       tileset.customShader = this.shader
-      const hooks = tileset as unknown as {
-        contentGate?: () => Promise<void>
-        distanceLodDensity?: (camera: Camera) => number | undefined
-      }
+      const hooks = tileset as unknown as TilesetHooks
       hooks.contentGate = this.gate.acquire
       // At rest: undefined, which leaves Cesium's own value.
       hooks.distanceLodDensity = (camera) =>
@@ -242,6 +264,7 @@ export class TilesetManager {
       this.reported.clear()
       this.scene.primitives.add(tileset)
       this.tileset = tileset
+      this.applyDetail()
       this.events.onReady()
     } catch (error) {
       if (generation !== this.generation) return
@@ -282,7 +305,7 @@ export class TilesetManager {
 
   setScreenSpaceError(sse: number): void {
     this.sse = sse
-    this.applyScreenSpaceError()
+    this.applyDetail()
   }
 
   /**
@@ -295,12 +318,25 @@ export class TilesetManager {
     if (moving === this.moving) return
     this.moving = moving
     if (moving) this.motion.start()
-    this.applyScreenSpaceError()
+    this.applyDetail()
     this.gate.setMoving(moving)
   }
 
-  private applyScreenSpaceError(): void {
-    if (this.tileset) this.tileset.maximumScreenSpaceError = this.moving ? this.sse * this.motion.detail.sse : this.sse
+  /**
+   * In motion, tiles just outside the view may come into it in the next frame, and the picture
+   * would turn coarse at the edge without them. A flight closes in on its destination instead, and
+   * would arrive with a coarse picture that waits for them (the motion ends a little later).
+   */
+  private updateWaiting(): void {
+    this.flown = this.moving && (this.flown || this.scene.camera._currentFlight !== undefined)
+    if (this.tileset) (this.tileset as TilesetHooks).waitForOffScreenTiles = this.moving && !this.flown
+  }
+
+  private applyDetail(): void {
+    if (!this.tileset) return
+    this.tileset.maximumScreenSpaceError = this.moving ? this.sse * this.motion.detail.sse : this.sse
+    ;(this.tileset as TilesetHooks).restingScreenSpaceError = this.sse
+    this.updateWaiting()
   }
 
   setShadows(enabled: boolean): void {
