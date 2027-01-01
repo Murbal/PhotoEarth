@@ -1,13 +1,15 @@
 import { Cartesian2, Cartesian4, Cesium3DTileset, Event, IonResource, type Scene } from 'cesium'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiCheck } from '@shared/types'
-import { TilesetManager } from '@renderer/engine/TilesetManager'
+import { tileCacheBytes, TilesetManager } from '@renderer/engine/TilesetManager'
 
 const fakeTileset = () => ({ loadProgress: new Event(), tileFailed: new Event() }) as unknown as Cesium3DTileset
 
 function setup() {
   const shown: unknown[] = []
+  const camera: { _currentFlight?: object } = {}
   const scene = {
+    camera,
     preUpdate: new Event(),
     postRender: new Event(),
     primitives: { add: (p: unknown) => shown.push(p), remove: (p: unknown) => shown.splice(shown.indexOf(p), 1) }
@@ -21,10 +23,39 @@ function setup() {
   const binding = { rects: [vec(), vec(), vec()], params: vec(), style: vec(), exaggeration: new Cartesian2(), levels } as never
   const manager = new TilesetManager(scene, events, binding, binding, binding)
   const fail = (message = 'Request has failed.', tileset = manager.tileset!) => tileset.tileFailed.raiseEvent({ message })
-  return { manager, shown, errors, onReady, fail }
+  return { manager, camera, preUpdate: scene.preUpdate, shown, errors, onReady, fail }
 }
 
+describe('tile memory', () => {
+  it('keeps several views only on computers with plenty of memory', () => {
+    expect(tileCacheBytes(32)).toBe(2.5 * 1024 ** 3)
+    expect(tileCacheBytes(8)).toBe(1.5 * 1024 ** 3)
+    expect(tileCacheBytes(undefined)).toBe(1.5 * 1024 ** 3)
+  })
+})
+
 describe('TilesetManager', () => {
+  it('tells the flight preload the detail at rest, and waits for tiles outside the view only in motion', async () => {
+    const { manager, camera, preUpdate } = setup()
+    manager.setScreenSpaceError(6)
+    await manager.load('token')
+    const tileset = manager.tileset as unknown as Record<string, unknown>
+    expect(tileset).toMatchObject({ maximumScreenSpaceError: 6, restingScreenSpaceError: 6, waitForOffScreenTiles: false })
+    manager.setMoving(true)
+    expect(tileset).toMatchObject({ maximumScreenSpaceError: 9, restingScreenSpaceError: 6, waitForOffScreenTiles: true })
+    // Flights know where they are going.
+    camera._currentFlight = {}
+    preUpdate.raiseEvent()
+    expect(tileset).toMatchObject({ waitForOffScreenTiles: false })
+    camera._currentFlight = undefined
+    preUpdate.raiseEvent()
+    expect(tileset).toMatchObject({ waitForOffScreenTiles: false })
+    manager.setMoving(false)
+    expect(tileset).toMatchObject({ maximumScreenSpaceError: 6, waitForOffScreenTiles: false })
+    manager.setMoving(true)
+    expect(tileset).toMatchObject({ waitForOffScreenTiles: true })
+  })
+
   beforeEach(() => {
     vi.useFakeTimers()
     vi.stubGlobal('navigator', { onLine: true })

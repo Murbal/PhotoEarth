@@ -32,6 +32,8 @@ declare module 'cesium' {
     /** How many requests may wait for the next update, best priority first. */
     let priorityHeapLength: number
     function numberOfActiveRequestsByServer(serverKey: string): number | undefined
+    /** Sends what is waiting, as far as the limits allow; Cesium calls it once per frame. */
+    function update(): void
   }
 
   export namespace TaskProcessor {

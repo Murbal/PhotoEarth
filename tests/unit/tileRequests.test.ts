@@ -14,35 +14,63 @@ describe('load order of 3D tiles', () => {
   it('loads what blocks the coarsest part of the picture first, also toward the edge', () => {
     const coarse = tile(400)
     const fine = tile(20, coarse)
-    const edge = loadPriority(tile(200, coarse, { _foveatedFactor: 0.3 }), false)
-    const middle = loadPriority(tile(10, fine), false)
+    const edge = loadPriority(tile(200, coarse, { _foveatedFactor: 0.3 }))
+    const middle = loadPriority(tile(10, fine))
     expect(edge).toBeLessThan(middle)
   })
 
   it('prefers the middle of the view among equals', () => {
     const parent = tile(50)
-    expect(loadPriority(tile(25, parent), false)).toBeLessThan(loadPriority(tile(25, parent, { _foveatedFactor: 0.2 }), false))
+    expect(loadPriority(tile(25, parent))).toBeLessThan(loadPriority(tile(25, parent, { _foveatedFactor: 0.2 })))
   })
 
   it('looks past tiles that only hold a tile list to the drawn tile that waits', () => {
     const drawn = tile(300)
     const list = tile(5, drawn, { hasRenderableContent: false })
-    expect(loadPriority(tile(5, list), false)).toBe(loadPriority(tile(5, drawn), false))
+    expect(loadPriority(tile(5, list))).toBe(loadPriority(tile(5, drawn)))
   })
 
-  it('puts tile lists ahead of their siblings, and a flight’s destination ahead of everything', () => {
+  it('puts tile lists ahead of their siblings', () => {
     const parent = tile(50)
-    const content = loadPriority(tile(25, parent, { _contentUri: '/v1/3dtiles/a.glb?session=x' }), false)
-    expect(loadPriority(tile(25, parent, { _contentUri: '/v1/3dtiles/a.json?session=x' }), false)).toBeLessThan(content)
-    expect(loadPriority(tile(1, tile(1e-3, parent)), true)).toBeLessThan(loadPriority(tile(1e9, tile(1e9)), false))
+    const content = loadPriority(tile(25, parent, { _contentUri: '/v1/3dtiles/a.glb?session=x' }))
+    expect(loadPriority(tile(25, parent, { _contentUri: '/v1/3dtiles/a.json?session=x' }))).toBeLessThan(content)
+  })
+
+  it('loads a flight’s destination as seen in motion, then the view on the way, then the rest of it', () => {
+    const coarse = loadPriority(tile(8, tile(16), { _foveatedFactor: 0.3 }), 12)
+    const view = [tile(1e9, tile(1e9)), tile(1, tile(2), { _foveatedFactor: 0.3 })].map((t) => loadPriority(t))
+    const detail = loadPriority(tile(4, tile(8)), 12)
+    const outside = { _visible: false }
+    expect(coarse).toBeLessThan(Math.min(...view))
+    expect(loadPriority(tile(8, tile(16), outside), 12, true)).toBeLessThan(Math.min(...view))
+    expect(detail).toBeGreaterThan(Math.max(...view))
+    expect(loadPriority(tile(4, tile(8), outside), 12, true)).toBeGreaterThan(detail)
   })
 
   it('gives tiles without a usable error a finite priority', () => {
-    for (const t of [tile(0), tile(0, tile(0)), tile(1, tile(Infinity))]) expect(Number.isFinite(loadPriority(t, false))).toBe(true)
+    for (const t of [tile(0), tile(0, tile(0)), tile(1, tile(Infinity))]) expect(Number.isFinite(loadPriority(t))).toBe(true)
+  })
+})
+
+describe('tiles outside the view', () => {
+  it('come after everything in view, but only when the picture doesn’t wait for them', () => {
+    const outside = tile(200, tile(400), { _visible: false })
+    const fine = tile(10, tile(12), { _visible: true, _foveatedFactor: 0.3 })
+    expect(loadPriority(outside, undefined, true)).toBeGreaterThan(loadPriority(fine, undefined, true))
+    expect(loadPriority(outside)).toBeLessThan(loadPriority(fine))
   })
 })
 
 describe('request budget', () => {
+  it('gets back what the cache answered, up to a full budget', () => {
+    const budget = new RequestBudget(10, 0)
+    for (let i = 0; i < 4; i++) budget.spend()
+    budget.refund()
+    expect(budget.available(0)).toBe(7)
+    for (let i = 0; i < 9; i++) budget.refund()
+    expect(budget.available(0)).toBe(10)
+  })
+
   it('never lets a minute exceed Google’s 12,000 requests, however greedy the camera is', () => {
     const budget = new RequestBudget()
     const sent: number[] = []
@@ -70,18 +98,27 @@ describe('request budget', () => {
 
 describe('requests per frame', () => {
   const preUpdate = new Event()
-  const original = vi.fn(() => Promise.resolve())
+  const postRender = new Event()
+  const original = vi.fn(function (this: { name: string }) {
+    return Promise.resolve()
+  })
   let left = 1000
   const budget = { available: () => left, spend: vi.fn() } as unknown as RequestBudget
   const proto = Cesium3DTile.prototype as unknown as { requestContent: () => unknown; updatePriority: () => void }
   const active = vi.spyOn(RequestScheduler, 'numberOfActiveRequestsByServer')
   const statistics = { numberOfAttemptedRequests: 0 }
-  const wanted = (more = {}) => Object.assign(Object.create(proto) as { requestContent(): unknown }, { _tileset: { _pass: 0, statistics }, ...more })
+  const update = vi.spyOn(RequestScheduler, 'update').mockImplementation(() => {})
+  const tileset = { _pass: 0, statistics, requestTile: (t: { requestContent(): unknown }) => void t.requestContent() }
+  const wanted = (more = {}) => {
+    const tile = Object.assign(Object.create(proto) as { requestContent(): unknown }, { _tileset: tileset, isDestroyed: () => false, ...more })
+    return Object.defineProperty(tile, 'contentUnloaded', { value: true })
+  }
 
   // The tile's own getters read its URL.
   Object.defineProperty(proto, '_serverKey', { value: 'tiles.test:443', configurable: true })
   proto.requestContent = original
-  installTileRequests({ preUpdate, camera: {} } as unknown as Scene, budget)
+  const camera: { _currentFlight?: object } = {}
+  installTileRequests({ preUpdate, postRender, camera } as unknown as Scene, budget)
 
   const ask = (n: number) => {
     for (let i = 0; i < n; i++) wanted({ hasEmptyContent: false }).requestContent()
@@ -103,6 +140,77 @@ describe('requests per frame', () => {
     preUpdate.raiseEvent()
     ask(300)
     expect(original).toHaveBeenCalledTimes(10)
+  })
+
+  it('sends the next tile as soon as an answer arrives, without waiting for a frame', async () => {
+    active.mockReturnValue(PARALLEL_REQUESTS - 1)
+    ask(3)
+    expect(original).toHaveBeenCalledTimes(1)
+    postRender.raiseEvent()
+    update.mockClear()
+    // Two answers in one go: both slots are filled once, in one pass.
+    active.mockReturnValue(PARALLEL_REQUESTS - 2)
+    RequestScheduler.requestCompletedEvent.raiseEvent()
+    RequestScheduler.requestCompletedEvent.raiseEvent()
+    await Promise.resolve()
+    expect(original).toHaveBeenCalledTimes(3)
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets waiting tiles once a frame doesn’t ask for any', async () => {
+    active.mockReturnValue(PARALLEL_REQUESTS)
+    ask(3)
+    postRender.raiseEvent()
+    preUpdate.raiseEvent()
+    postRender.raiseEvent()
+    active.mockReturnValue(0)
+    RequestScheduler.requestCompletedEvent.raiseEvent()
+    await Promise.resolve()
+    expect(original).not.toHaveBeenCalled()
+  })
+
+  it('keeps a flight’s destination first between two looks at it', async () => {
+    camera._currentFlight = {}
+    active.mockReturnValue(PARALLEL_REQUESTS)
+    tileset._pass = 4
+    const sent: string[] = []
+    original.mockImplementation(function (this: { name: string }) {
+      sent.push(this.name)
+      return Promise.resolve()
+    })
+    for (const name of ['d1', 'd2', 'd3']) wanted({ name, _priority: -45 }).requestContent()
+    wanted({ name: 'detail', _priority: 16 }).requestContent()
+    tileset._pass = 0
+    wanted({ name: 'v0' }).requestContent()
+    postRender.raiseEvent()
+    // Frames without the preload pass: only the view asks.
+    for (const name of ['v1', 'v2']) {
+      preUpdate.raiseEvent()
+      active.mockReturnValue(PARALLEL_REQUESTS - 1)
+      wanted({ name }).requestContent()
+      postRender.raiseEvent()
+    }
+    expect(sent).toEqual(['d1', 'd2'])
+    active.mockReturnValue(PARALLEL_REQUESTS - 5)
+    RequestScheduler.requestCompletedEvent.raiseEvent()
+    await Promise.resolve()
+    expect(sent).toEqual(['d1', 'd2', 'd3', 'v2'])
+    // The destination's full detail leaves slots free for what the view may need next.
+    active.mockReturnValue(10)
+    RequestScheduler.requestCompletedEvent.raiseEvent()
+    await Promise.resolve()
+    expect(sent).toEqual(['d1', 'd2', 'd3', 'v2', 'detail'])
+
+    // Landed: what the destination still needed is now the view's to ask for.
+    preUpdate.raiseEvent()
+    active.mockReturnValue(PARALLEL_REQUESTS)
+    tileset._pass = 4
+    wanted({ name: 'd4' }).requestContent()
+    tileset._pass = 0
+    camera._currentFlight = undefined
+    active.mockReturnValue(0)
+    postRender.raiseEvent()
+    expect(sent).not.toContain('d4')
   })
 
   it('holds back when the budget is used up', () => {
