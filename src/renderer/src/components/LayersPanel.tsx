@@ -4,6 +4,7 @@ import type { Settings } from '@shared/types'
 import { PATHS_MAX_AGL, pathsHeight } from '../lib/paths'
 import { TREES_MAX_AGL, TREES_REACH } from '../engine/trees/TreeLayer'
 import { formatDistance } from '../lib/units'
+import { getEngine } from '../engine/instance'
 import { resolveQuality } from '../engine/quality'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
@@ -19,6 +20,7 @@ function Toggle({
   checked,
   disabled,
   onChange,
+  onReach,
   children
 }: {
   label: string
@@ -27,12 +29,14 @@ function Toggle({
   checked: boolean
   disabled?: boolean
   onChange: (draft: Settings, on: boolean) => void
+  /** The pointer or the keyboard got to the switch: it may be used next. */
+  onReach?: () => void
   children?: ReactNode
 }) {
   const patch = useAppStore((s) => s.patchSettings)
   return (
     <>
-      <label className="switch toggle-row" title={title}>
+      <label className="switch toggle-row" title={title} onPointerEnter={onReach} onFocus={onReach}>
         <span className="grow">{label}</span>
         {keys && <span className="kbd">{keys}</span>}
         <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => patch((d) => onChange(d, e.target.checked))} />
@@ -141,6 +145,7 @@ export function LayersPanel() {
             title="Forecast clouds or rain at the time of the slider. Loads the area in view from Open-Meteo’s public files."
             checked={s.weatherLayer.enabled}
             onChange={(d, on) => void (d.weatherLayer.enabled = on)}
+            onReach={() => getEngine()?.weather.prepare()}
           >
             <WeatherLayerOptions />
           </Toggle>

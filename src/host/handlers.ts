@@ -189,7 +189,7 @@ export function createHandlers(ctx: HostContext): Handlers {
       return model ? ctx.weatherGrids.run(model.id) : { status: 'error' }
     },
     [IPC.weatherGrid]: (req) => {
-      const { model: id, run, time, hours, window } = (req ?? {}) as Partial<WeatherGridRequest>
+      const { model: id, run, time, hours, window, ahead } = (req ?? {}) as Partial<WeatherGridRequest>
       const model = weatherModel(id)
       const w = (window ?? {}) as Partial<WeatherGridRequest['window']>
       if (
@@ -208,7 +208,7 @@ export function createHandlers(ctx: HostContext): Handlers {
       ) {
         return { status: 'error' }
       }
-      return ctx.weatherGrids.grid({ model: model.id, run, time, hours, window: { row: w.row, column: w.column!, rows: w.rows, columns: w.columns } })
+      return ctx.weatherGrids.grid({ model: model.id, run, time, hours, window: { row: w.row, column: w.column!, rows: w.rows, columns: w.columns }, ahead: ahead === true })
     },
     [IPC.canopyBlock]: (req) => {
       const { quadkey, overview, bx, by } = (req ?? {}) as Partial<CanopyBlockRequest>

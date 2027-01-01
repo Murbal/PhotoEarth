@@ -1,6 +1,7 @@
 import type { CreditDisplay, Scene } from 'cesium'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WEATHER_MODELS, type WeatherGridRequest, type WeatherGridResult } from '@shared/weatherGrid'
+import type { WeatherSource } from '@renderer/engine/WeatherLayer'
 import { appState } from '@renderer/store/appStore'
 
 vi.mock('cesium', async (original) => ({
@@ -26,23 +27,24 @@ function setup(answer: (request: WeatherGridRequest) => WeatherGridResult['statu
   appState().set({ weatherLayer: { status: 'off', model: null, run: null } })
   const view = { longitude: 8, latitude: 46.5, heightAgl: 5000 }
   const requests: WeatherGridRequest[] = []
+  const source: WeatherSource = {
+    run: async (model) => ({ status: 'ok', run: { model, run: 0, times: Array.from({ length: 30 }, (_, i) => i * HOUR) } }),
+    grid: async (request) => {
+      requests.push(request)
+      const status = answer(request)
+      return status === 'ok' ? { status, data: new Uint8Array(4 * request.window.rows * request.window.columns) } : { status }
+    }
+  }
   const layer = new WeatherLayer(
     { requestRender: () => undefined, context: {} } as unknown as Scene,
     { addStaticCredit: () => undefined, removeStaticCredit: () => undefined } as unknown as CreditDisplay,
-    {
-      run: async (model) => ({ status: 'ok', run: { model, run: 0, times: Array.from({ length: 30 }, (_, i) => i * HOUR) } }),
-      grid: async (request) => {
-        requests.push(request)
-        const status = answer(request)
-        return status === 'ok' ? { status, data: new Uint8Array(4 * request.window.rows * request.window.columns) } : { status }
-      }
-    },
+    source,
     () => view,
     () => undefined
   )
   layer.setTime(10.5 * HOUR)
   layer.setHeight(view.heightAgl)
-  return { layer, view, requests, status: () => appState().weatherLayer }
+  return { layer, source, view, requests, status: () => appState().weatherLayer }
 }
 
 describe('WeatherLayer', () => {
@@ -105,6 +107,35 @@ describe('WeatherLayer', () => {
     beyond.layer.configure(on)
     await vi.waitFor(() => expect(beyond.status()).toMatchObject({ status: 'ready', model: arpege.id }))
     beyond.layer.destroy()
+  })
+
+  it('shows the nearer hour while the other still loads, and says that it loads from the start', async () => {
+    const { layer, source, status } = setup()
+    const waiting = new Map<number, () => void>()
+    const { run, grid } = source
+    let started = (): void => undefined
+    source.run = (model) => new Promise((done) => (started = () => void run(model).then(done)))
+    source.grid = (request) => new Promise((done) => waiting.set(request.time / HOUR, () => void grid(request).then(done)))
+    layer.setTime(10.2 * HOUR)
+    layer.configure(on)
+    expect(status().status).toBe('loading')
+    started()
+    await vi.waitFor(() => expect([...waiting.keys()]).toEqual([11, 10]))
+    waiting.get(10)!()
+    await vi.waitFor(() => expect(layer.shown).toBe(true))
+    expect(status().status).toBe('loading')
+    waiting.get(11)!()
+    await vi.waitFor(() => expect(status().status).toBe('ready'))
+    layer.destroy()
+  })
+
+  it('asks for the latest forecast before it is switched on', () => {
+    const { layer, source, requests, status } = setup()
+    const run = vi.spyOn(source, 'run')
+    layer.prepare()
+    expect(run).toHaveBeenCalledWith(arome.id)
+    expect([requests.length, status().status]).toEqual([0, 'off'])
+    layer.destroy()
   })
 
   it('hides for times the forecast doesn’t reach, and says so', async () => {

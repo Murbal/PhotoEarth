@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cloudByte, rainByte, WEATHER_MODELS, type WeatherModel } from '@shared/weatherGrid'
+import { cloudByte, rainByte, WEATHER_MODELS, type WeatherModel, type WeatherRunResult } from '@shared/weatherGrid'
 import type { HttpClient } from '../../src/host/network'
 import { decodeChunk, decodeIndex, joinRanges, OmFormatError, parseOmTail, windowChunks, type OmGrid } from '../../src/host/omFile'
 import { parseRun, splitWindow, WeatherGridReader, weatherFilePath } from '../../src/host/weatherGrids'
@@ -123,19 +123,26 @@ describe('weather file decoding', () => {
 
   it('finds the grids from the end of a file, asking for more when it is too short', () => {
     const file = encodeFile(40, 70, { a: () => 1, b: (r, c) => r + c })
-    let parsed = parseOmTail(file.subarray(file.length - 24))
-    for (let i = 0; i < 3 && 'need' in parsed; i++) parsed = parseOmTail(file.subarray(file.length - parsed.need))
+    const wanted = ['a', 'b']
+    let parsed = parseOmTail(file.subarray(file.length - 24), wanted)
+    for (let i = 0; i < 3 && 'need' in parsed; i++) parsed = parseOmTail(file.subarray(file.length - parsed.need), wanted)
     if ('need' in parsed) throw new Error('still too short')
     expect([...parsed.grids.keys()]).toEqual(['a', 'b'])
     expect(parsed.grids.get('b')).toMatchObject({ rows: 40, columns: 70, chunkRows: 32, chunkColumns: 32, scale: 10 })
-    expect(() => parseOmTail(new Uint8Array(40))).toThrow(OmFormatError)
+    expect(() => parseOmTail(new Uint8Array(40), wanted)).toThrow(OmFormatError)
+    // What isn't asked for may lie before the tail.
+    const shorter = file.subarray(parsed.tailStart + 8)
+    expect(parseOmTail(shorter, wanted)).toHaveProperty('need')
+    const only = parseOmTail(shorter, ['b'])
+    expect('need' in only ? null : [...only.grids.keys()]).toEqual(['b'])
   })
 
   it('lists the chunks a window touches and joins neighbouring ranges', () => {
     const grid = { rows: 100, columns: 100, chunkRows: 32, chunkColumns: 32 } as OmGrid
     expect(windowChunks(grid, { row: 31, column: 64, rows: 2, columns: 36 })).toEqual([2, 3, 6, 7])
     expect(() => windowChunks(grid, { row: 90, column: 0, rows: 20, columns: 5 })).toThrow(OmFormatError)
-    expect(joinRanges([{ start: 50, end: 60 }, { start: 0, end: 10 }, { start: 12, end: 20 }, { start: 5, end: 5 }], 5)).toEqual([{ start: 0, end: 20 }, { start: 50, end: 60 }])
+    expect(joinRanges([{ start: 50, end: 60 }, { start: 0, end: 10 }, { start: 12, end: 20 }, { start: 5, end: 5 }], 5, 100)).toEqual([{ start: 0, end: 20 }, { start: 50, end: 60 }])
+    expect(joinRanges([{ start: 0, end: 10 }, { start: 10, end: 20 }, { start: 20, end: 30 }], 5, 20)).toEqual([{ start: 0, end: 20 }, { start: 20, end: 30 }])
   })
 })
 
@@ -190,10 +197,10 @@ describe('WeatherGridReader', () => {
       const cell = (row: number, column: number) => [...result.data.slice(4 * (row * 3 + column), 4 * (row * 3 + column) + 4)]
       expect(cell(0, 0)).toEqual([cloudByte(33), cloudByte(60), 255, 0])
       expect(cell(3, 2)).toEqual([cloudByte(30), cloudByte(62), 255, rainByte(2)])
-      // The directory is read once.
+      // The directory and the parts of the file are kept.
       const before = requestBytes.mock.calls.length
-      await reader.grid(request)
-      expect(requestBytes.mock.calls.slice(before).every(([, , h]) => !h!.Range.startsWith('bytes=-'))).toBe(true)
+      expect((await reader.grid({ ...request, window: { row: 33, column: 61, rows: 3, columns: 3 } })).status).toBe('ok')
+      expect(requestBytes.mock.calls.length).toBe(before)
     } finally {
       restore()
     }
@@ -215,26 +222,68 @@ describe('WeatherGridReader', () => {
 
   it('reports files it cannot read, and tries again', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const requestBytes = vi.fn(async () => ({ status: 0, body: new Uint8Array() }))
+    const requestBytes = vi.fn(async (_url: string, _timeout: number, _headers?: Record<string, string>) => ({ status: 0, body: new Uint8Array() }))
     const reader = new WeatherGridReader({ requestBytes } as unknown as HttpClient)
     expect(await reader.grid(request)).toEqual({ status: 'error' })
     expect(await reader.grid(request)).toEqual({ status: 'error' })
-    expect(requestBytes).toHaveBeenCalledTimes(2)
+    // Besides those that only open connections.
+    expect(requestBytes.mock.calls.filter(([, , h]) => h!.Range !== 'bytes=0-0')).toHaveLength(2)
+    warn.mockRestore()
+  })
+
+  it('asks first for what someone waits for, the latest first, and leaves it room', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const asked: number[] = []
+    const answers: Array<() => void> = []
+    const requestBytes = vi.fn((url: string, _timeout: number, headers?: Record<string, string>) => {
+      if (headers!.Range === 'bytes=0-0') return Promise.resolve({ status: 206, body: new Uint8Array(1) })
+      asked.push(Number(/T(\d\d)00\.om$/.exec(url)![1]))
+      return new Promise((answer) => answers.push(() => answer({ status: 0, body: new Uint8Array() })))
+    })
+    const reader = new WeatherGridReader({ requestBytes } as unknown as HttpClient)
+    const ask = (hour: number, ahead: boolean) => reader.grid({ ...request, time: hour * 3600_000, ahead })
+    const jobs = Array.from({ length: 10 }, (_, i) => ask(i, true))
+    await vi.waitFor(() => expect(asked).toEqual([0, 1, 2, 3, 4, 5, 6, 7]))
+    jobs.push(...[11, 12, 13, 14, 15, 16].map((hour) => ask(hour, false)))
+    await vi.waitFor(() => expect(asked.slice(8)).toEqual([11, 12, 13, 14]))
+    for (let i = 0; i < jobs.length; i++) {
+      await vi.waitFor(() => expect(answers.length).toBeGreaterThan(i))
+      answers[i]()
+    }
+    await Promise.all(jobs)
+    expect(asked.slice(12)).toEqual([16, 15, 8, 9])
     warn.mockRestore()
   })
 
   it('asks for a model’s latest run at most every quarter of an hour, unless it failed', async () => {
     let now = 0
     let body = 'broken'
-    const http = { request: vi.fn(async () => ({ status: 200, body })) }
+    const asked = vi.fn()
+    const http = {
+      requestBytes: async (_url: string, _timeout: number, headers?: object) => {
+        if (!headers) asked()
+        return { status: 200, body: new TextEncoder().encode(body) }
+      }
+    }
     const reader = new WeatherGridReader(http as unknown as HttpClient, () => now)
     expect(await reader.run(gfs.id)).toEqual({ status: 'error' })
     body = JSON.stringify({ completed: true, reference_time: '2027-01-01T12:00Z', valid_times: ['2027-01-01T12:00Z', '2027-01-01T13:00Z'] })
     expect((await reader.run(gfs.id)).status).toBe('ok')
     await reader.run(gfs.id)
-    expect(http.request).toHaveBeenCalledTimes(2)
+    expect(asked).toHaveBeenCalledTimes(2)
+    // The one known serves until the newer one is there.
+    const hour = (result: WeatherRunResult) => result.status === 'ok' && new Date(result.run.run).getUTCHours()
+    body = body.replace('01T12:00Z', '01T06:00Z')
     now = 16 * 60_000
+    expect(hour(await reader.run(gfs.id))).toBe(12)
+    expect(asked).toHaveBeenCalledTimes(3)
+    await vi.waitFor(async () => expect(hour(await reader.run(gfs.id))).toBe(6))
+    // A failure doesn't lose it, unless it is hours old.
+    body = 'broken'
+    now += 16 * 60_000
     await reader.run(gfs.id)
-    expect(http.request).toHaveBeenCalledTimes(3)
+    expect(hour(await reader.run(gfs.id))).toBe(6)
+    now += 7 * 3600_000
+    expect(await reader.run(gfs.id)).toEqual({ status: 'error' })
   })
 })

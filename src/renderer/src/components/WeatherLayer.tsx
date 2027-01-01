@@ -3,11 +3,40 @@ import { WEATHER_MIN_AGL } from '../lib/weatherLayer'
 import { formatClock, formatShortDate, utcToZoned } from '../lib/time'
 import { formatDistance } from '../lib/units'
 import { useAppStore } from '../store/appStore'
+import { Icon } from './Icon'
 
 const SHOW = [
   ['clouds', 'Clouds'],
   ['rain', 'Rain and snow']
 ] as const
+
+/** On the map, so that it shows with the Layers panel closed too: why the clouds or rain aren't there (yet). */
+export function WeatherLayerChip() {
+  const status = useAppStore((s) => s.weatherLayer.status)
+  const rain = useAppStore((s) => s.settings.weatherLayer.show === 'rain')
+  if (status === 'loading') {
+    return (
+      <span className="panel chip weather-loading" role="status">
+        <span className="spinner" aria-hidden="true" /> Loading {rain ? 'rain and snow' : 'clouds'}…
+      </span>
+    )
+  }
+  if (status === 'unavailable') {
+    return (
+      <span className="panel chip warn" role="status" title="Trying again every half minute">
+        <Icon name="warning" size={14} /> The weather forecast couldn’t be loaded
+      </span>
+    )
+  }
+  if (status === 'no-forecast') {
+    return (
+      <span className="panel chip" role="status" title="It starts a few hours ago and reaches about two weeks ahead">
+        No weather forecast for this time
+      </span>
+    )
+  }
+  return null
+}
 
 /** What the weather layer shows, its legend and where the forecast is from, under its switch in the Layers panel. */
 export function WeatherLayerOptions() {
@@ -65,7 +94,7 @@ export function WeatherLayerOptions() {
         {status === 'low'
           ? `Shows once the camera is more than ${formatDistance(WEATHER_MIN_AGL, units)} above the ground.`
           : status === 'loading'
-            ? 'Loading the forecast…'
+            ? <><span className="spinner" aria-hidden="true" /> Loading the forecast…</>
             : status === 'unavailable'
               ? 'The forecast couldn’t be loaded. Trying again shortly.'
               : status === 'no-forecast'

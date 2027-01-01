@@ -10,6 +10,7 @@ import { Icon } from './Icon'
 import { SkyReadout, skySummary } from './LightPollution'
 import { HomeRangeReadout } from './HomeRangePanel'
 import { ViewshedReadout } from './ViewshedPanel'
+import { WeatherLayerChip } from './WeatherLayer'
 
 export function StatusChips() {
   const exaggeration = useAppStore((s) => s.settings.verticalExaggeration)
@@ -47,6 +48,7 @@ export function StatusChips() {
           </button>
         </span>
       )}
+      <WeatherLayerChip />
       {eyeLevel && !flyMode && (
         <span className="panel chip">
           Eye level: drag to look around, {isTouchOnly ? 'pinch to leave' : 'WASD to walk'}

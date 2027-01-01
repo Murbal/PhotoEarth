@@ -73,7 +73,14 @@ export const electronHttp: HttpClient = {
   },
   async requestBytes(url, timeoutMs, headers) {
     try {
-      const res = await net.fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs), credentials: 'omit' })
+      const res = await net.fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(timeoutMs),
+        credentials: 'omit',
+        // The HTTP cache lets only one request per address run at a time, so parts of a file would
+        // load one after another.
+        cache: headers?.Range ? 'no-store' : 'default'
+      })
       return { status: res.status, body: new Uint8Array(await res.arrayBuffer()) }
     } catch {
       return { status: 0, body: new Uint8Array() }

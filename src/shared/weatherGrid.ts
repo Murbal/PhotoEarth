@@ -2,7 +2,8 @@
 // The data are Open-Meteo's published files (CC BY 4.0) in its public AWS bucket, which needs no
 // key and, unlike the forecast API (shared/weather.ts), counts no requests.
 
-export const WEATHER_GRID_URL = 'https://openmeteo.s3.amazonaws.com/data_spatial/'
+/** Two names of the same bucket: Chromium opens only six connections to each. */
+export const WEATHER_GRID_URLS = ['https://openmeteo.s3.amazonaws.com/data_spatial/', 'https://openmeteo.s3.us-west-2.amazonaws.com/data_spatial/'] as const
 
 export type WeatherModelId = 'meteofrance_arome_france_hd' | 'meteofrance_arpege_europe' | 'ncep_gfs013'
 
@@ -22,7 +23,7 @@ export interface WeatherModel {
   global: boolean
   /** Used for views that reach at most this far, meters: finer grids get too big beyond. */
   maxReach: number
-  /** Last bytes of a file that hold its directory and index. */
+  /** Last bytes of a file that hold its directory and the layer's indexes, with a little to spare. */
   tailBytes: number
 }
 
@@ -40,7 +41,7 @@ export const WEATHER_MODELS: readonly WeatherModel[] = [
     columns: 2801,
     global: false,
     maxReach: 300_000,
-    tailBytes: 120_000
+    tailBytes: 70_000
   },
   {
     id: 'meteofrance_arpege_europe',
@@ -54,7 +55,7 @@ export const WEATHER_MODELS: readonly WeatherModel[] = [
     columns: 741,
     global: false,
     maxReach: 1_500_000,
-    tailBytes: 120_000
+    tailBytes: 42_000
   },
   {
     id: 'ncep_gfs013',
@@ -68,7 +69,7 @@ export const WEATHER_MODELS: readonly WeatherModel[] = [
     columns: 3072,
     global: true,
     maxReach: Infinity,
-    tailBytes: 200_000
+    tailBytes: 94_000
   }
 ]
 
@@ -102,6 +103,8 @@ export interface WeatherGridRequest {
   /** Hours of rain the values at `time` add up. */
   hours: number
   window: WeatherWindow
+  /** Loaded in advance: requests someone waits for go first. */
+  ahead?: boolean
 }
 
 /**
