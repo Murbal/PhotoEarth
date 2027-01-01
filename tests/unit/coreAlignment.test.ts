@@ -61,7 +61,9 @@ function expectMatchesBruteForce(o: CoreAlignmentOptions): void {
   }
 }
 
-describe('Milky Way alignment search', () => {
+// The minute-by-minute comparisons take about 2 s alone and several times that while other checks
+// keep the computer busy.
+describe('Milky Way alignment search', { timeout: 30_000 }, () => {
   it('finds a year of nights with the core above the subject in a dark, moonless sky', () => {
     const res = findCoreAlignments(YOSEMITE)
     expect(res.unreachable).toBeNull()

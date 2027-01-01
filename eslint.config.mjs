@@ -21,6 +21,11 @@ export default tseslint.config(
     languageOptions: { globals: globals.node }
   },
   {
+    // Has a function that runs in the page.
+    files: ['scripts/drive.mjs'],
+    languageOptions: { globals: { document: 'readonly' } }
+  },
+  {
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/no-unused-expressions': ['error', { allowShortCircuit: true, allowTernary: true }],

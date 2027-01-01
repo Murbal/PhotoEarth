@@ -6,6 +6,7 @@ import {
   IonResource,
   LightingModel,
   Matrix4,
+  type Resource,
   ShadowMode,
   TextureUniform,
   UniformType,
@@ -220,9 +221,14 @@ export class TilesetManager {
   /** Starts a new Cesium ion session. The tileset already on screen stays until the new one is ready. */
   async load(token: string | null): Promise<void> {
     if (!token) return this.unload()
+    return this.loadFrom(() => IonResource.fromAssetId(GOOGLE_3D_TILES_ION_ASSET, { accessToken: token }))
+  }
+
+  /** Loads tiles from any source; test builds give it made-up ones (testWorld.ts). */
+  async loadFrom(source: () => Promise<Resource>): Promise<void> {
     const generation = ++this.generation
     try {
-      const resource = await IonResource.fromAssetId(GOOGLE_3D_TILES_ION_ASSET, { accessToken: token })
+      const resource = await source()
       if (generation !== this.generation) return
       const tileset = await Cesium3DTileset.fromUrl(resource, {
         // Google requires its attributions to be visible on screen, not in a lightbox.

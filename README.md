@@ -205,10 +205,23 @@ A composition captured at a saved location (within 2 km of it, after flying ther
 npm run lint
 npm run typecheck   # main/preload, renderer, and tests
 npm test            # Vitest unit tests
-npm run build:test  # a build that exposes the engine and a few Cesium classes on `window`, for scripts driving the app
+npm run build:test  # a build that exposes the engine and a made-up world on `window`, for scripts driving the app
+npm run drive       # build and drive an isolated copy of the app from the command line
 ```
 
 Normal builds don't expose anything on `window`.
+
+`scripts/drive.mjs` shows a change working in the real app without API keys. `start` builds the working tree into a temp folder and launches it with an empty profile, on a virtual display on Linux (needs `xvfb`) and with a hidden window elsewhere. The 3D view then shows made-up mountains (`testWorld.ts`), both as terrain and as 3D tiles that load like Google's. Place names, paths, weather and trees (off at first, because they load slowly) still come from their free servers, for the real place. It needs Node 22.18 or later.
+
+```bash
+node scripts/drive.mjs start
+node scripts/drive.mjs go 46.5 8 --height 900 --pitch -15 --time 2027-06-21T18:00
+node scripts/drive.mjs click Layers
+node scripts/drive.mjs eval "T.appState().panels"
+node scripts/drive.mjs shot        # prints the path of the picture
+node scripts/drive.mjs stop
+node scripts/drive.mjs help        # everything else
+```
 
 The sun-position tests compare SunCalc against [astronomy-engine](https://github.com/cosinekitty/astronomy) (VSOP87-based, sub-arcminute) as an independent reference. They cover nine locations, including Tromsø, Longyearbyen and McMurdo for polar day and night, and require ±0.5°. Observed agreement is within 0.1° above 2° altitude. Tests run under `TZ=Pacific/Chatham` to prove results depend only on the viewed location's zone.
 

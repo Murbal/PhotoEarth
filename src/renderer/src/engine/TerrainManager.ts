@@ -57,6 +57,13 @@ export class TerrainManager {
     }
   }
 
+  /** Takes terrain from elsewhere; test builds give it made-up terrain (testWorld.ts). */
+  use(provider: TerrainProvider): void {
+    this.generation++
+    this.provider = provider
+    this.onReady()
+  }
+
   /** Ellipsoidal terrain heights (meters) at the most detailed level available. */
   async sample(points: Array<{ longitude: number; latitude: number }>): Promise<Array<number | null>> {
     if (!this.provider || points.length === 0) return points.map(() => null)
