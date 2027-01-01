@@ -138,6 +138,8 @@ export class CameraController {
   private headingVelocity = 0
   private headingPivot: Cartesian3 | null = null
   private animationToken = 0
+  /** Ellipsoidal ground height where the latest flight ends; null when it isn't known. */
+  flightGround: number | null = null
   private fovRaf: number | null = null
   /** A field of view that replaces the orbit / fly default (viewfinder mode), radians. */
   private fovOverride: number | null = null
@@ -1196,6 +1198,7 @@ export class CameraController {
     const heightOffset = look?.eyeHeight !== undefined && Number.isFinite(look.eyeHeight) ? Math.max(0.2, look.eyeHeight) : EYE_HEIGHT
     const controller = this.scene.screenSpaceCameraController
     controller.minimumZoomDistance = Math.min(EYE_HEIGHT, heightOffset) * 0.8
+    this.flightGround = ground
     // Keep the heading so the view looks across the point, in the direction you were facing.
     const arrived = await new Promise<boolean>((resolve) => {
       cam.flyTo({
@@ -1225,6 +1228,7 @@ export class CameraController {
     const stillThere = back && Cartesian3.distance(Cartesian3.fromRadians(here.longitude, here.latitude, 0), this.surfacePoint(back.spot)) < 200
     await new Promise<void>((resolve) => {
       if (back && stillThere) {
+        this.flightGround = null
         cam.flyTo({
           destination: back.position,
           orientation: { heading: back.heading, pitch: back.pitch, roll: back.roll },
@@ -1233,7 +1237,8 @@ export class CameraController {
           cancel: () => resolve()
         })
       } else {
-        const ground = Cartesian3.fromRadians(here.longitude, here.latitude, Math.max(0, here.height - EYE_HEIGHT))
+        this.flightGround = Math.max(0, here.height - EYE_HEIGHT)
+        const ground = Cartesian3.fromRadians(here.longitude, here.latitude, this.flightGround)
         cam.flyToBoundingSphere(new BoundingSphere(ground, 0), {
           offset: new HeadingPitchRange(cam.heading, toRad(-35), 600),
           duration: 1.4,
@@ -1257,7 +1262,9 @@ export class CameraController {
     return clamp(0.8 + Math.log10(1 + d / 500) * 0.9, 0.8, 5)
   }
 
-  flyToView(view: CameraView, duration?: number): Promise<void> {
+  /** `ground`: ellipsoidal ground height at the destination, if known. */
+  flyToView(view: CameraView, duration?: number, ground: number | null = null): Promise<void> {
+    this.flightGround = ground
     this.endFollow()
     this.setEyeLevel(false)
     const destination = Cartesian3.fromDegrees(view.longitude, view.latitude, view.height)
@@ -1303,8 +1310,9 @@ export class CameraController {
         heading: opts.heading ?? 0,
         pitch: opts.pitch ?? -20,
         roll: 0
-      })
+      }, undefined, opts.groundHeight)
     }
+    this.flightGround = opts.groundHeight ?? null
     const center = Cartesian3.fromDegrees(longitude, latitude, ground)
     const range = Math.max(opts.range ?? 6000, 50)
     const heading = opts.heading !== undefined ? toRad(opts.heading) : cam.heading
@@ -1329,6 +1337,7 @@ export class CameraController {
     const distance = Cartesian3.distance(cam.positionWC, hit)
     const range = Math.max(distance * 0.4, 40)
     const pitch = Math.min(cam.pitch, toRad(-25))
+    this.flightGround = Cartographic.fromCartesian(hit)?.height ?? null
     cam.flyToBoundingSphere(new BoundingSphere(hit, 0), {
       offset: new HeadingPitchRange(cam.heading, pitch, range),
       duration: clamp(0.6 + Math.log10(1 + distance / 1000) * 0.6, 0.6, 2.5)

@@ -254,7 +254,7 @@ export class Engine {
     })
     this.imagery = new GoogleImagery(scene, this.widget.creditDisplay, imagery.error, imagery.ready)
     this.placeTiles = new PlaceTiles(this.widget.creditDisplay, (req) => window.photoearth.places.tile(req))
-    this.labels = new PlaceLabels(scene, { onError: labels.error, onReady: labels.ready }, (tile) => this.placeTiles.load(tile))
+    this.labels = new PlaceLabels(scene, { onError: labels.error, onReady: labels.ready }, (tile) => this.placeTiles.load(tile), () => this.camera.flightGround)
     this.camera = new CameraController(scene, {
       onFlyModeChange: (flyMode) => appState().set({ flyMode }),
       onEyeLevelChange: (eyeLevel) => appState().set({ eyeLevel }),
