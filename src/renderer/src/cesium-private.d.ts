@@ -35,6 +35,18 @@ declare module 'cesium' {
     const taskCompletedEvent: Event
   }
 
+  /** Reads the geometry of a loaded model. */
+  export class ModelReader {
+    static forEachPrimitive(
+      model: unknown,
+      options: object,
+      callback: (runtimePrimitive: unknown, primitive: { attributes: Array<{ semantic: string }>; indices?: object }, instances: Array<{ transform: Matrix4 }>) => void
+    ): void
+    /** As plain numbers, whatever the compression. */
+    static readAttributeAsTypedArray(attribute: object): ArrayLike<number>
+    static readIndicesAsTypedArray(indices: object): ArrayLike<number>
+  }
+
   export const TextureWrap: {
     readonly CLAMP_TO_EDGE: number
     readonly REPEAT: number

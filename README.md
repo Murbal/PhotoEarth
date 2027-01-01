@@ -308,7 +308,7 @@ In some regions Google's 3D tiles have modeled trees; in others the forest is on
 *Layers → Footpaths and tracks* (off by default) draws the paths within 3 km of a camera less than 3 km above the ground: footpaths in orange, forest and farm tracks in pale. Trees in front make them fainter instead of hiding them; hills hide them. Roads are left out.
 
 - **The lines** are OpenStreetMap's, from the same vector tiles as the place names, at zoom 14 (some 45 tiles for one place in the Alps). `lib/paths.ts` joins the pieces across tiles and rounds the corners.
-- **Their heights** are read from the loaded tiles while the camera rests, so in a new area they appear shortly after it stops. Where trees and roofs are modeled, the surface isn't the ground: it is estimated from the low points along each path. Under dense trees or next to cliffs a line can be some meters off.
+- **Their heights** are read from the tiles on screen while the camera rests. In a new area the paths appear shortly after it stops, and shift as finer tiles come in. Where trees and roofs are modeled, the surface isn't the ground: it is estimated from the low points along each path. Under dense trees or next to cliffs a line can be some meters off.
 - Paths can also be some meters off the photo, and not every path is mapped. A line doesn't say that a path is open, passable or easy.
 
 ## Known limitations

@@ -26,16 +26,17 @@ const CORNER_M = 5
 /** Distance between the points of a course (meters). */
 export const COURSE_STEP = 4
 
-function forNear(x: number, y: number, size: number, visit: (key: string) => void): void {
-  const i = Math.floor(x / size)
-  const j = Math.floor(y / size)
-  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) visit(`${i + di},${j + dj}`)
+/** Cells in a row of the numbering below: more than there are across any frame. */
+const ROW = 2 ** 20
+function forNear(x: number, y: number, size: number, visit: (key: number) => void): void {
+  const at = cellKey(x, y, size)
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) visit(at + dj * ROW + di)
 }
-const cellKey = (x: number, y: number, size: number): string => `${Math.floor(x / size)},${Math.floor(y / size)}`
+const cellKey = (x: number, y: number, size: number): number => Math.floor(y / size) * ROW + Math.floor(x / size)
 
 /** Joins lines of one kind end to end, where exactly two ends meet. */
 export function joinLines(lines: PlanLine[]): PlanLine[] {
-  const ends = new Map<string, Array<{ line: number; last: boolean; x: number; y: number }>>()
+  const ends = new Map<number, Array<{ line: number; last: boolean; x: number; y: number }>>()
   lines.forEach(({ points: p }, line) => {
     for (const last of [false, true]) {
       const k = last ? p.length - 2 : 0
@@ -224,7 +225,7 @@ const LEAD = 12
 
 /** Brings the ends of lines to the height of the lines they meet, which were estimated on their own. */
 export function meetHeights(courses: PathCourse[], ground: Float64Array[]): void {
-  const cells = new Map<string, Array<[number, number]>>()
+  const cells = new Map<number, Array<[number, number]>>()
   courses.forEach((c, k) => {
     for (let i = 0; i < c.n; i++) {
       if (Number.isNaN(ground[k][i])) continue
