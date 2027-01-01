@@ -50,9 +50,9 @@ function u64(v: DataView, at: number): number {
 
 /**
  * The grids described at the end of a file, by name. `tail` is the file's last bytes. Returns
- * `{ need }`, the number of last bytes required, when it is too short.
+ * `{ need }`, the number of last bytes required, when it is too short to have all those `wanted`.
  */
-export function parseOmTail(tail: Uint8Array): { grids: Map<string, OmGrid>; tailStart: number } | { need: number } {
+export function parseOmTail(tail: Uint8Array, wanted: readonly string[]): { grids: Map<string, OmGrid>; tailStart: number } | { need: number } {
   if (tail.length < TRAILER_BYTES) return { need: TRAILER_BYTES }
   const v = view(tail)
   const trailer = tail.length - TRAILER_BYTES
@@ -75,9 +75,9 @@ export function parseOmTail(tail: Uint8Array): { grids: Map<string, OmGrid>; tai
     first = Math.min(first, entry.offset)
     entries.push(entry)
   }
-  if (first < tailStart) return { need: fileSize - first }
   for (const { offset, size } of entries) {
     const at = offset - tailStart
+    if (at < 0) continue
     // Times and the like, and other kinds of grids.
     if (size < 40 || tail[at] !== TYPE_FLOAT_GRID || tail[at + 1] !== COMPRESSION_INT16) continue
     const nameLength = v.getUint16(at + 2, true)
@@ -99,6 +99,7 @@ export function parseOmTail(tail: Uint8Array): { grids: Map<string, OmGrid>; tai
     if (v.getFloat32(at + 36, true) !== 0) continue
     grids.set(new TextDecoder().decode(tail.subarray(dims + 32, dims + 32 + nameLength)), grid)
   }
+  if (first < tailStart && !wanted.every((name) => grids.has(name))) return { need: fileSize - first }
   return { grids, tailStart }
 }
 
@@ -325,12 +326,12 @@ export function copyChunk(grid: OmGrid, w: OmWindow, chunk: number, bytes: Uint8
   }
 }
 
-/** Joins byte ranges that are at most `gap` bytes apart, so that they take fewer requests. */
-export function joinRanges(ranges: readonly ByteRange[], gap: number): ByteRange[] {
+/** Joins byte ranges that are at most `gap` bytes apart, up to `most` bytes, so that they take fewer requests. */
+export function joinRanges(ranges: readonly ByteRange[], gap: number, most: number): ByteRange[] {
   const out: ByteRange[] = []
   for (const r of [...ranges].filter((r) => r.end > r.start).sort((a, b) => a.start - b.start)) {
     const last = out[out.length - 1]
-    if (last && r.start - last.end <= gap) last.end = Math.max(last.end, r.end)
+    if (last && r.start - last.end <= gap && r.end - last.start <= most) last.end = Math.max(last.end, r.end)
     else out.push({ ...r })
   }
   return out

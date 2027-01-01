@@ -83,6 +83,8 @@ const CACHE_BYTES = 96 * 1024 ** 2
 /** Steps this many hours away are loaded ahead: the whole day while its slider is open. */
 const AHEAD_HOURS = 3
 const AHEAD_HOURS_SLIDER = 24
+/** Steps loaded ahead at the same time. */
+const AHEAD_AT_ONCE = 4
 /** Only for views up to this size, in cells. */
 const AHEAD_MAX_CELLS = 800_000
 const RETRY_MS = 30_000
@@ -150,6 +152,14 @@ export class WeatherLayer {
     void this.update()
   }
 
+  /** The layer is about to be switched on: asks for the latest forecast, which also opens the connections. */
+  prepare(): void {
+    if (this.settings.enabled || weatherFade(this.heightAgl) === 0) return
+    const view = this.view()
+    const model = view && weatherPlans(view)[0]?.model
+    if (model) void this.source.run(model.id).catch(() => undefined)
+  }
+
   /** The simulated time. */
   setTime(utc: number | null): void {
     if (utc === null || utc === this.utc) return
@@ -210,6 +220,9 @@ export class WeatherLayer {
       this.drawn = null
       this.apply()
     }
+    // Until the steps to load are known. Where there was no forecast, there may still be none.
+    const { status } = appState().weatherLayer
+    if (!this.drawn && status !== 'no-forecast' && status !== 'unavailable') this.report('loading')
     let failed = false
     // Near a model's edge only the margin around the view may lack values: then it goes without.
     const plans = weatherPlans(view).flatMap((p) => (p.model.global ? [p] : [p, { ...p, load: p.needs }]))
@@ -232,8 +245,19 @@ export class WeatherLayer {
       const after = at.index + 1
       const loaded = this.steps.has(this.stepKey(region, before)) && this.steps.has(this.stepKey(region, after))
       if (!loaded) this.report('loading', region)
-      const [a, b] = await Promise.all([this.step(region, before), this.step(region, after)])
+      // The nearer hour (for rain, the one that has it) is drawn as soon as it is there, without
+      // waiting for the other. Main takes the latest request first.
+      const main = at.fraction >= 0.5 || this.settings.show === 'rain' ? after : before
+      const otherJob = this.step(region, main === after ? before : after)
+      const mainStep = await this.step(region, main)
       if (!current()) return
+      if (!loaded && mainStep.status === 'ok') {
+        this.region = region
+        this.draw(region, at.index, main === after ? 1 : 0, mainStep.data, mainStep.data, utc)
+      }
+      const otherStep = await otherJob
+      if (!current()) return
+      const [a, b] = main === after ? [otherStep, mainStep] : [mainStep, otherStep]
       if (a.status === 'outside' || b.status === 'outside') {
         this.outside.add(this.regionKey(region))
         continue
@@ -263,7 +287,7 @@ export class WeatherLayer {
     return `${this.regionKey(r)}/${index}`
   }
 
-  private step(region: Region, index: number): Promise<WeatherGridResult> {
+  private step(region: Region, index: number, ahead = false): Promise<WeatherGridResult> {
     const key = this.stepKey(region, index)
     const known = this.steps.get(key)
     if (known) {
@@ -276,7 +300,7 @@ export class WeatherLayer {
     if (!job) {
       const { model, run, window } = region
       job = this.source
-        .grid({ model: model.id, run: run.run, time: run.times[index], hours: stepHours(run, index), window })
+        .grid({ model: model.id, run: run.run, time: run.times[index], hours: stepHours(run, index), window, ahead })
         .catch((): WeatherGridResult => ({ status: 'error' }))
         .then((result) => {
           this.loading.delete(key)
@@ -298,21 +322,26 @@ export class WeatherLayer {
     }
   }
 
-  /** Loads the hours around the time one by one, until the view or the time changes what is needed. */
+  /** Loads the hours around the time, nearest first, until the view or the time changes what is needed. */
   private async loadAhead(region: Region, utc: number): Promise<void> {
     const turn = ++this.ahead
     if (region.window.rows * region.window.columns > AHEAD_MAX_CELLS) return
-    for (const index of stepsNearby(region.run, utc, appState().panels.time ? AHEAD_HOURS_SLIDER : AHEAD_HOURS)) {
-      if (!this.steps.has(this.stepKey(region, index)) && (await this.step(region, index)).status !== 'ok') return
-      if (turn !== this.ahead) return
+    const hours = stepsNearby(region.run, utc, appState().panels.time ? AHEAD_HOURS_SLIDER : AHEAD_HOURS)
+    const load = async (): Promise<void> => {
+      while (turn === this.ahead && hours.length > 0) {
+        const index = hours.shift()!
+        if (!this.steps.has(this.stepKey(region, index)) && (await this.step(region, index, true)).status !== 'ok') return
+      }
     }
+    await Promise.all(Array.from({ length: AHEAD_AT_ONCE }, load))
   }
 
   private draw(region: Region, index: number, fraction: number, a: Uint8Array, b: Uint8Array, utc: number): void {
     const { model, window, run } = region
     const span = run.times[index + 1] - run.times[index]
     const part = Math.round((fraction * span) / TIME_STEP_MS) * (TIME_STEP_MS / span)
-    const key = `${this.stepKey(region, index)}/${part}`
+    // While only one of the steps is there, it stands for both.
+    const key = `${this.stepKey(region, index)}/${part}${a === b ? '/one' : ''}`
     if (this.drawn?.key === key) {
       this.drawn.utc = utc
       return this.apply()
