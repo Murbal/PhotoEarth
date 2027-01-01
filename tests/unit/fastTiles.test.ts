@@ -93,6 +93,19 @@ describe('FastTiles', () => {
     expect(Math.min(seen.visible, seen.culled, seen.crossing)).toBeGreaterThan(100)
   })
 
+  it('leaves tiles of a feature layer to Cesium, which hides them with their layer', () => {
+    const tile = makeTile(undefined, 2500)
+    const visible = (frame: CesiumFrameState, layer?: { show: boolean }) => {
+      tile._featureLayer = layer
+      TILESET._updatedVisibilityFrame++
+      tile.updateVisibility(frame)
+      return tile._visible
+    }
+    const frame = Array.from({ length: 200 }, makeFrame).find((f) => visible(f))!
+    expect(visible(frame, { show: true })).toBe(true)
+    expect(visible(frame, { show: false })).toBe(false)
+  })
+
   it('never rules out a shadow caster whose box reaches into the cascade', () => {
     let ruledOut = 0
     for (let i = 0; i < 20; i++) {

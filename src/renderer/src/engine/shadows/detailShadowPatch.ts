@@ -1,7 +1,7 @@
 import { ShadowMapShader, ShaderSource } from 'cesium'
 
 /**
- * Patches Cesium's shadow-map receive shader for 3D Tiles (Cesium 1.147; each replaced
+ * Patches Cesium's shadow-map receive shader for 3D Tiles (Cesium 1.148; each replaced
  * snippet is verified, and a mismatch leaves the shader untouched).
  *
  * 1. Shadow acne. Google's Photorealistic 3D Tiles carry no vertex normals, so Cesium skips

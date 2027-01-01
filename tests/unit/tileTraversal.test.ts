@@ -57,7 +57,7 @@ function scene() {
   const tileset = {
     _selectedTiles: [], _selectedTilesToStyle: [], _emptyTiles: [], _requestedTiles: [],
     memoryAdjustedScreenSpaceError: 6,
-    hasExtension: () => false
+    isVectorTileset: () => false
   } as unknown as Tileset
   const make = (name: string, parent: Tile | undefined, more: Partial<Tile> = {}): Tile => {
     const t = {
