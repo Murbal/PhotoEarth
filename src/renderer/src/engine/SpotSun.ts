@@ -60,11 +60,12 @@ export class SpotSun {
     this.unsubscribe.forEach((u) => u())
   }
 
-  inspect(position: Cartesian3): Promise<void> {
+  /** `wait`: how long to hold back the work (ms), while the point may still be taken back. */
+  inspect(position: Cartesian3, wait = 0): Promise<void> {
     const c = Cartographic.fromCartesian(position)
     if (!c) return Promise.resolve()
     this.spot = { longitude: c.longitude, latitude: c.latitude, height: realHeight(this.scene, c.height) }
-    return this.load()
+    return this.load(wait)
   }
 
   clear(): void {
@@ -74,7 +75,7 @@ export class SpotSun {
     if (appState().spotSun) appState().set({ spotSun: null })
   }
 
-  private async load(): Promise<void> {
+  private async load(wait = 0): Promise<void> {
     const spot = this.spot
     if (!spot) return
     const id = ++this.request
@@ -88,6 +89,10 @@ export class SpotSun {
     }
     this.status = 'loading'
     this.publish()
+    if (wait > 0) {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      if (cancelled()) return
+    }
 
     const field = HeightField.for(provider)
     const frame = new LocalFrame(spot.longitude, spot.latitude)

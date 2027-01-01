@@ -52,11 +52,13 @@ import { isCovered } from '../hooks/useSheets'
 import { appState, useAppStore, type AppState, type Destination, type ViewshedPicking } from '../store/appStore'
 import type { StandSpot } from '../lib/standFinder'
 import { AlignmentTool } from './AlignmentTool'
-import { CameraController, EYE_LEVEL_MAX_AGL } from './CameraController'
+import { CameraController, EYE_LEVEL_MAX_AGL, type FlyToLocationOptions } from './CameraController'
 import { FaceLightTool } from './FaceLightTool'
+import { hiddenTiles } from './FastTiles'
 import { GlobeMaterial } from './GlobeMaterial'
 import { GoogleImagery } from './GoogleImagery'
 import { HorizonTool } from './HorizonTool'
+import type { LandingGround } from './LandingHeight'
 import { LightPollution, type OverlayView } from './LightPollution'
 import { WeatherLayer } from './WeatherLayer'
 import { pathsHeight } from '../lib/paths'
@@ -106,6 +108,10 @@ function subscribeJson<T>(selector: (s: AppState) => T, listener: (value: T) => 
 const namesShown = (st: AppState): boolean => st.settings.placeLabels || (st.horizon.open && st.settings.horizon.peakNames)
 const pathsOrNames = (st: AppState): boolean => namesShown(st) || st.settings.paths
 
+/** A second click within this time (ms) makes it a double-click, if it is this close (pixels). */
+const DOUBLE_CLICK_MS = 260
+const DOUBLE_CLICK_PX = 8
+
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))])
 }
@@ -152,7 +158,10 @@ export class Engine {
   private readonly handler: ScreenSpaceEventHandler
   private readonly subs: Array<() => void> = []
   private treesCredit: Credit | null = null
+  /** Runs while a click may still turn into a double-click. */
   private clickTimer: number | null = null
+  /** Takes back what the click has shown, if it does. */
+  private undoClick: { at: Cartesian2; run: () => void } | null = null
   private saveTimer: number | null = null
   private refreshTimer: number | null = null
   private moving = false
@@ -273,8 +282,7 @@ export class Engine {
       // Touch never reaches Cesium's event handler: the camera controller passes taps on.
       onTap: (position) => this.onClick(position),
       onTapCancel: () => {
-        if (this.clickTimer !== null) window.clearTimeout(this.clickTimer)
-        this.clickTimer = null
+        this.takeBackClick()
       },
       onDoubleTap: (position) => this.onDoubleClick(position),
       sampleGround: (lon, lat) => this.preciseGround(lon, lat)
@@ -294,7 +302,8 @@ export class Engine {
         return tileset && appState().tilesetReady ? (position) => tileset.getHeight(position, scene) : null
       },
       () => this.tiles.tileset?.tilesLoaded ?? false,
-      () => this.tiles.tileset?.maximumScreenSpaceError ?? Infinity
+      () => this.tiles.tileset?.maximumScreenSpaceError ?? Infinity,
+      (place) => hiddenTiles.hidesPoint(place.x, place.y, place.z)
     )
     scene.primitives.add(this.trees)
     this.paths = new PathLayer(
@@ -346,7 +355,7 @@ export class Engine {
     this.preloader = new TilePreloader(scene, () => {
       const cam = appState().camera
       return cam && cam.heightAgl !== null ? cam.height - cam.heightAgl : null
-    })
+    }, () => this.camera.flightDestinationKnown)
 
     this.handler = new ScreenSpaceEventHandler(scene.canvas)
     this.wireMouse(creditContainer)
@@ -825,53 +834,67 @@ export class Engine {
       if (hit && this.faceLight.addCorner(hit, position)) void this.faceLight.finishArea()
       return
     }
-    // Wait to see whether this is the first half of a double-click.
+    // The second click of a double-click comes here too; what the first one did is enough.
+    const second = this.undoClick !== null && Cartesian2.distance(this.undoClick.at, position) <= DOUBLE_CLICK_PX
     if (this.clickTimer !== null) window.clearTimeout(this.clickTimer)
-    const p = Cartesian2.clone(position)
+    if (!second) this.undoClick = null
+    const later = second ? null : this.clickAt(Cartesian2.clone(position))
     this.clickTimer = window.setTimeout(() => {
       this.clickTimer = null
-      const stand = this.homeRange.picking || this.viewshed.picking ? null : this.standFinder.hitTest(p.x, p.y)
-      if (stand) {
-        this.useStandSpot(stand)
-        return
-      }
-      // A saved location's pin: open it (CPU hit test against the drawn pins, no GPU pick).
-      const location = this.homeRange.picking ? null : this.markers.hitTest(p.x, p.y)
-      const b = location ? appState().bookmarks.find((x) => x.id === location) : undefined
-      if (b) {
+      this.undoClick = null
+      later?.()
+    }, DOUBLE_CLICK_MS)
+  }
+
+  /**
+   * What a click on the map does. Dropping the pin happens at once, and is taken back on a
+   * double-click. Anything that can't be is returned, to be done once it stayed a single click.
+   */
+  private clickAt(p: Cartesian2): (() => void) | null {
+    const picking = this.homeRange.picking || this.viewshed.picking
+    const stand = picking ? null : this.standFinder.hitTest(p.x, p.y)
+    if (stand) return () => this.useStandSpot(stand)
+    // A saved location's pin: open it (CPU hit test against the drawn pins, no GPU pick).
+    const location = this.homeRange.picking ? null : this.markers.hitTest(p.x, p.y)
+    const b = location ? appState().bookmarks.find((x) => x.id === location) : undefined
+    if (b) {
+      return () => {
         appState().set({ activeLocation: b.id })
         appState().togglePanel('bookmarks', true)
         void this.flyToBookmark(b)
-        return
       }
-      const shot = this.homeRange.picking ? null : this.shotMarkers.hitTest(p.x, p.y)
-      if (shot) {
-        appState().set({ compositionsInspectId: shot, compositionsOpen: true })
-        return
-      }
-      const hit = pickSurface(this.scene, p.x, p.y)
-      if (!hit) return
-      if (this.homeRange.picking) {
-        this.homeRange.setHomeAt(hit)
-        return
-      }
-      // One-shot target picking for viewshed analysis.
-      if (this.viewshed.picking) {
-        void this.openViewshed(hit)
-        return
-      }
-      // With the horizon panorama open and in front, a click moves its observer.
-      if (this.horizon.isOpen && !isCovered(appState().sheetStack, 'horizon')) void this.openHorizon(hit)
-      else {
-        void this.inspector.inspect(hit)
-        void this.spotSun.inspect(hit)
-      }
-    }, 260)
+    }
+    const shot = this.homeRange.picking ? null : this.shotMarkers.hitTest(p.x, p.y)
+    if (shot) return () => appState().set({ compositionsInspectId: shot, compositionsOpen: true })
+    const hit = pickSurface(this.scene, p.x, p.y)
+    if (!hit) return null
+    if (this.homeRange.picking) return () => this.homeRange.setHomeAt(hit)
+    // One-shot target picking for viewshed analysis.
+    if (this.viewshed.picking) return () => void this.openViewshed(hit)
+    // With the horizon panorama open and in front, a click moves its observer.
+    if (this.horizon.isOpen && !isCovered(appState().sheetStack, 'horizon')) return () => void this.openHorizon(hit)
+    const before = this.inspector.point
+    this.undoClick = { at: p, run: () => (before ? this.inspect(before) : this.inspector.clear()) }
+    this.inspect(hit, DOUBLE_CLICK_MS)
+    return null
+  }
+
+  /** Drops the pin. `wait`: how long its sun times are held back (ms); they take some work. */
+  private inspect(position: Cartesian3, wait = 0): void {
+    void this.inspector.inspect(position)
+    void this.spotSun.inspect(position, wait)
+  }
+
+  /** The click was the first half of a double-click, or the start of another gesture. */
+  private takeBackClick(): void {
+    if (this.clickTimer !== null) window.clearTimeout(this.clickTimer)
+    this.clickTimer = null
+    this.undoClick?.run()
+    this.undoClick = null
   }
 
   private onDoubleClick(position: Cartesian2): void {
-    if (this.clickTimer !== null) window.clearTimeout(this.clickTimer)
-    this.clickTimer = null
+    this.takeBackClick()
     if (appState().flyMode) return
     if (this.profile.drawing) {
       this.profile.finish()
@@ -1016,7 +1039,31 @@ export class Engine {
     throw new Error('no elevation source (add a Cesium ion token or Google key)')
   }
 
-  /** Approximate ground height for flights; never blocks for long. */
+  /**
+   * Approximate ground height for flights. They take off right away, from what is loaded
+   * there; a terrain source's height corrects them on the way.
+   */
+  private landingGround(longitude: number, latitude: number): number | LandingGround {
+    // Nothing real is far below the ellipsoid, but coarse tiles are where nothing finer has loaded.
+    const estimate = Math.max(0, surfaceHeight(this.scene, longitude, latitude) ?? 0)
+    if (!this.terrain.available) return estimate
+    const sample = withTimeout(this.terrain.sample([{ longitude, latitude }]), 3000, [null])
+    return { estimate, actual: sample.then(([h]) => h ?? undefined), rough: true }
+  }
+
+  /** Pins a destination and flies there. The pin comes to stand on the ground as its height gets known. */
+  private async goTo(destination: Destination, opts: Omit<FlyToLocationOptions, 'groundHeight'>): Promise<void> {
+    const { latitude, longitude } = destination
+    const ground = this.landingGround(longitude, latitude)
+    const marker = this.showSearchPin(destination, typeof ground === 'number' ? ground : ground.estimate)
+    if (typeof ground !== 'number') {
+      void ground.actual.then((h) => h !== undefined && this.searchMarker.setHeight(marker, h)).catch(() => undefined)
+    }
+    await this.camera.flyToLocation(latitude, longitude, { ...opts, groundHeight: ground })
+    await this.searchMarker.refine(marker)
+  }
+
+  /** Approximate ground height; never blocks for long. */
   async groundHeight(longitude: number, latitude: number): Promise<number> {
     // Without terrain the globe is the bare ellipsoid, whose coarse tiles sag hundreds of meters
     // below it where nothing finer has loaded yet (e.g. a place just searched for).
@@ -1301,47 +1348,29 @@ export class Engine {
       )
       range = Math.min(4.0e6, Math.max(1200, diag * 1.1))
     }
-    const groundHeight = await this.groundHeight(longitude, latitude)
-    const marker = this.showSearchPin(
-      {
-        name: label.name || formatLatLon(latitude, longitude, appState().settings.coordFormat),
-        detail: label.detail,
-        latitude,
-        longitude
-      },
-      groundHeight
-    )
-    await this.camera.flyToLocation(latitude, longitude, { range, groundHeight })
-    await this.searchMarker.refine(marker)
+    const name = label.name || formatLatLon(latitude, longitude, appState().settings.coordFormat)
+    await this.goTo({ name, detail: label.detail, latitude, longitude }, { range })
   }
 
   async goToCoordinates(loc: ParsedLocation, detail = 'Coordinates'): Promise<void> {
-    const groundHeight = await this.groundHeight(loc.longitude, loc.latitude)
-    const marker = this.showSearchPin(
+    const { latitude, longitude } = loc
+    const name = formatLatLon(latitude, longitude, appState().settings.coordFormat)
+    await this.goTo(
+      { name, detail, latitude, longitude },
       {
-        name: formatLatLon(loc.latitude, loc.longitude, appState().settings.coordFormat),
-        detail,
-        latitude: loc.latitude,
-        longitude: loc.longitude
-      },
-      groundHeight
+        range: loc.range ?? 4000,
+        altitude: loc.altitude,
+        heading: loc.heading,
+        pitch: loc.tilt !== undefined ? loc.tilt - 90 : undefined
+      }
     )
-    await this.camera.flyToLocation(loc.latitude, loc.longitude, {
-      range: loc.range ?? 4000,
-      altitude: loc.altitude,
-      heading: loc.heading,
-      pitch: loc.tilt !== undefined ? loc.tilt - 90 : undefined,
-      groundHeight
-    })
-    await this.searchMarker.refine(marker)
   }
 
   /** Flies back to the current search destination pin without replacing it. */
   async flyToDestination(): Promise<void> {
     const d = appState().destination
     if (!d) return
-    const groundHeight = await this.groundHeight(d.longitude, d.latitude)
-    await this.camera.flyToLocation(d.latitude, d.longitude, { range: 4000, groundHeight })
+    await this.camera.flyToLocation(d.latitude, d.longitude, { range: 4000, groundHeight: this.landingGround(d.longitude, d.latitude) })
   }
 
   /** Opens Home Range and waits for a map click that sets home. */
@@ -1371,11 +1400,8 @@ export class Engine {
       return null
     }
     const { latitude, longitude, accuracy } = res.location
-    const groundHeight = await this.groundHeight(longitude, latitude)
     const detail = `within ${formatDistance(accuracy, appState().settings.units)}`
-    const marker = this.showSearchPin({ name: 'Your location', detail, latitude, longitude }, groundHeight)
-    await this.camera.flyToLocation(latitude, longitude, { range: locationRange(res.location), groundHeight })
-    await this.searchMarker.refine(marker)
+    await this.goTo({ name: 'Your location', detail, latitude, longitude }, { range: locationRange(res.location) })
     return res.location
   }
 

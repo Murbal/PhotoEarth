@@ -186,6 +186,8 @@ interface TilesetHooks {
   restingScreenSpaceError?: number
   /** Whether a tile is replaced by its children only once those outside the view are loaded too. */
   waitForOffScreenTiles?: boolean
+  /** Load and draw nothing finer where a ridge hides the ground (FastTiles). */
+  coarseWhereHidden?: boolean
 }
 
 /** Cesium ion asset ID for Google Photorealistic 3D Tiles. */
@@ -270,6 +272,7 @@ export class TilesetManager {
       tileset.customShader = this.shader
       const hooks = tileset as unknown as TilesetHooks
       hooks.contentGate = this.gate.acquire
+      hooks.coarseWhereHidden = true
       // At rest: undefined, which leaves Cesium's own value.
       hooks.distanceLodDensity = (camera) =>
         this.moving

@@ -1,14 +1,16 @@
 import { Cesium3DTile, SceneMode, type Camera, type CesiumFrameState, type CullingVolume, type Matrix4, type OrientedBoundingBox } from 'cesium'
+import { HiddenTiles } from './HiddenTiles'
 
 /**
  * Cheaper versions of the two things Cesium does for each 3D tile on every frame. Moving over
  * Google's tiles, Cesium looks at several thousand tiles to draw a few hundred, and that was
- * most of the main thread's frame time. Both give the same results as Cesium's own code
- * (tests/unit/fastTiles.test.ts compares them) and hand over to it in any case they don't cover.
+ * most of the main thread's frame time. Except for hidden tiles, both give the same results as
+ * Cesium's own code (tests/unit/fastTiles.test.ts compares them), and they hand over to it in any
+ * case they don't cover.
  *
  * - updateVisibility: the tile's distance, screen-space error, culling and load priority. Its box
  *   axes, half sizes and transform don't change, so they are kept per tile, and the camera's
- *   values are read once per pass.
+ *   values are read once per pass. Tiles that a ridge hides are told apart here (HiddenTiles).
  * - update: a loaded tile whose settings are unchanged re-submits the draw commands of its last
  *   frame, instead of re-checking some thirty model properties.
  */
@@ -33,6 +35,9 @@ interface TilesetInternals extends Internals {
   _root: TileInternals
   customShader?: { update(frameState: CesiumFrameState): void }
   style?: unknown
+  _pass?: number
+  /** Ours (TilesetManager): load and draw nothing finer where a ridge hides the ground. */
+  coarseWhereHidden?: boolean
 }
 
 interface ModelInternals {
@@ -48,6 +53,7 @@ interface ModelInternals {
 export interface TileInternals extends Internals {
   _tileset: TilesetInternals
   parent?: TileInternals
+  children: TileInternals[]
   computedTransform: Matrix4
   geometricError: number
   refine: number
@@ -77,6 +83,11 @@ export interface TileInternals extends Internals {
   /** Ours: the box above (null: not an oriented box), and the transform epoch it was made in. */
   peBox?: Box | null
   peEpoch?: number
+  /** Ours: whether a ridge hides the tile in the current pass. It counts as fine enough then (HiddenTiles). */
+  peHidden?: boolean
+  /** Ours: the look around that the tile was last checked against, and what came out. */
+  peLook?: number
+  peBehind?: boolean
   /** Ours: the draw commands of the last full update, and the model and settings it was made with. */
   peCommands?: unknown[]
   peModel?: ModelInternals
@@ -155,6 +166,11 @@ const pass = {
   maximumError: 0
 }
 
+/** Shared like the methods below: there is one tileset in the view. */
+export const hiddenTiles = new HiddenTiles()
+/** Moves on when a tile got a new box. */
+let boxes = 0
+
 /** Moves on when the transforms of all tiles have to be looked at again. */
 const transforms = { epoch: 0, tileset: null as TilesetInternals | null, matrix: new Float64Array(16), exaggeration: NaN, relativeHeight: NaN }
 
@@ -210,6 +226,8 @@ function beginPass(ts: TilesetInternals, fs: FrameState): void {
   pass.heightFraction = ts.progressiveResolutionHeightFraction
   pass.progressive = pass.heightFraction > 0 && pass.heightFraction <= 0.5
   pass.maximumError = ts.memoryAdjustedScreenSpaceError
+  if (ts.coarseWhereHidden && ts._pass !== undefined) hiddenTiles.beginPass(ts._pass, ts._root, pass, transforms.epoch, boxes)
+  else hiddenTiles.clear()
 }
 
 let cesiumUpdateVisibility: TileInternals['updateVisibility']
@@ -220,6 +238,7 @@ function updateVisibility(this: TileInternals, frameState: CesiumFrameState): vo
   if (this._updatedVisibilityFrame === frame) return
   const fs = frameState as FrameState
   if (pass.frame !== frame || pass.tileset !== ts) beginPass(ts, fs)
+  this.peHidden = false
   if (!pass.supported || this._viewerRequestVolume !== undefined || this._featureLayer !== undefined || this.refine !== REPLACE) {
     return cesiumUpdateVisibility.call(this, frameState)
   }
@@ -228,6 +247,7 @@ function updateVisibility(this: TileInternals, frameState: CesiumFrameState): vo
     this.updateTransform(parent ? parent.computedTransform : ts.modelMatrix, frameState)
     this.peBox = makeBox(this)
     this.peEpoch = transforms.epoch
+    boxes++
   }
   const b = this.peBox
   if (!b) return cesiumUpdateVisibility.call(this, frameState)
@@ -261,8 +281,6 @@ function updateVisibility(this: TileInternals, frameState: CesiumFrameState): vo
     error = (full - reduction) / pass.pixelRatio
     progressiveError = (full * pass.heightFraction - reduction) / pass.pixelRatio
   }
-  this._screenSpaceError = error
-  this._screenSpaceErrorProgressiveResolution = progressiveError
 
   // Culling, only against the planes the parent wasn't entirely inside of.
   let mask = parent ? parent._visibilityPlaneMask : MASK_INDETERMINATE
@@ -287,6 +305,22 @@ function updateVisibility(this: TileInternals, frameState: CesiumFrameState): vo
   this._visibilityPlaneMask = mask
   this._visible = mask !== MASK_OUTSIDE
   this._inRequestVolume = true
+
+  const { look } = hiddenTiles
+  if (look !== 0 && this._visible) {
+    if (this.peLook !== look) {
+      this.peBehind = hiddenTiles.hides(b)
+      this.peLook = look
+    }
+    this.peHidden = this.peBehind
+    // Fine enough: the traversal stops here.
+    if (this.peHidden) {
+      error = Math.min(error, pass.maximumError)
+      progressiveError = Math.min(progressiveError, pass.maximumError)
+    }
+  }
+  this._screenSpaceError = error
+  this._screenSpaceErrorProgressiveResolution = progressiveError
 
   // Load priorities.
   this._priorityReverseScreenSpaceError = ts._root._screenSpaceError - (parent ? parent._screenSpaceError : error)

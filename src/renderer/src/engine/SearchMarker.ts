@@ -64,14 +64,20 @@ export class SearchMarker {
     return id
   }
 
+  /** Moves the pin to a better ground height. */
+  setHeight(id: number, height: number): void {
+    const dest = appState().destination
+    if (id !== this.request || !dest || !this.entity) return
+    this.entity.position = Cartesian3.fromDegrees(dest.longitude, dest.latitude, height) as never
+    this.widget.scene.requestRender()
+  }
+
   /** Re-samples the ground once the camera has arrived and detail has loaded. */
   async refine(id: number): Promise<void> {
     const dest = appState().destination
     if (id !== this.request || !dest || !this.entity) return
     const height = await this.sampleGround(dest.longitude, dest.latitude).catch(() => undefined)
-    if (id !== this.request || height === undefined || !this.entity) return
-    this.entity.position = Cartesian3.fromDegrees(dest.longitude, dest.latitude, height) as never
-    this.widget.scene.requestRender()
+    if (height !== undefined) this.setHeight(id, height)
   }
 
   clear(): void {

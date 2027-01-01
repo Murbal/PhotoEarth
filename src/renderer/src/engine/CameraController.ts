@@ -20,6 +20,7 @@ import type { CameraView, NavigationSettings } from '@shared/types'
 import { dragLooks } from '../lib/dragLook'
 import { isTypingTarget, usesArrows } from '../lib/focusKeys'
 import { LockedMouse } from '../lib/lockedMouse'
+import { LandingHeight, type LandingGround } from './LandingHeight'
 import { MovementSpeed } from './MovementSpeed'
 import { cameraTarget, clamp, pickSurface, pickSurfaceCpu, raycastSurface, surfaceHeight, toDeg, toRad } from './util'
 import { TouchGestures, type GestureEvent, type GestureInertia, type GestureMode } from './TouchGestures'
@@ -99,8 +100,8 @@ export interface FlyToLocationOptions {
   heading?: number
   /** Pitch in degrees (negative looks down). */
   pitch?: number
-  /** Ground height above the ellipsoid if known. */
-  groundHeight?: number
+  /** Ground height above the ellipsoid if known, or being looked up. */
+  groundHeight?: number | LandingGround
 }
 
 const scratchMatrix = new Matrix3()
@@ -140,6 +141,8 @@ export class CameraController {
   private animationToken = 0
   /** Ellipsoidal ground height where the latest flight ends; null when it isn't known. */
   flightGround: number | null = null
+  /** Corrects the height of a flight that took off before the ground at its end was known. */
+  private landing: LandingHeight | null = null
   private fovRaf: number | null = null
   /** A field of view that replaces the orbit / fly default (viewfinder mode), radians. */
   private fovOverride: number | null = null
@@ -192,11 +195,17 @@ export class CameraController {
     // After Cesium's camera controller has moved the camera, before the frame renders.
     this.disposers.push(
       scene.preUpdate.addEventListener(() => this.followTerrain()),
+      scene.preUpdate.addEventListener(() => this.landing?.update()),
       scene.camera.moveEnd.addEventListener(() => {
         // Drag or zoom inertia and keyboard movement have come to rest.
         if (this.followPointer === null && this.keys.size === 0) this.endFollow()
       })
     )
+  }
+
+  /** False while a flight's destination may still turn out to be much higher or lower. */
+  get flightDestinationKnown(): boolean {
+    return this.landing?.destinationKnown ?? true
   }
 
   get isFlyMode(): boolean {
@@ -275,6 +284,8 @@ export class CameraController {
     this.scene.camera.cancelFlight()
     this.animationToken++
     if (!keepFollow) this.endFollow()
+    // Looking around at eye level doesn't keep the camera from coming to stand at the right height.
+    if (exitEyeLevel || !this.eyeLevel) this.dropLanding()
     if (exitEyeLevel) this.setEyeLevel(false)
     this.callbacks.onUserInput()
   }
@@ -1032,6 +1043,7 @@ export class CameraController {
   /** Runs `frame(progress)` with easing over `ms`; cancelled by any user input. */
   private animate(ms: number, frame: (eased: number, prevEased: number) => void): Promise<void> {
     this.endFollow()
+    this.dropLanding()
     const token = ++this.animationToken
     const start = performance.now()
     let prev = 0
@@ -1175,13 +1187,9 @@ export class CameraController {
       hit = pickSurface(this.scene, at.x, at.y) ?? this.pivot()
     }
     const c = Cartographic.fromCartesian(hit)
-    let ground = c.height
-    try {
-      const precise = await this.callbacks.sampleGround(toDeg(c.longitude), toDeg(c.latitude))
-      if (precise !== undefined && Number.isFinite(precise)) ground = precise
-    } catch {
-      /* keep the picked height */
-    }
+    // Off at once from the height that was clicked; the exact one takes a moment to load.
+    const ground = c.height
+    const actual = this.callbacks.sampleGround(toDeg(c.longitude), toDeg(c.latitude))
     const cam = this.scene.camera
     if (this.eyeLevel && this.eyeLevelReturn) {
       // Moving between pins at eye level: leaving returns to the view from before the first.
@@ -1198,19 +1206,17 @@ export class CameraController {
     const heightOffset = look?.eyeHeight !== undefined && Number.isFinite(look.eyeHeight) ? Math.max(0.2, look.eyeHeight) : EYE_HEIGHT
     const controller = this.scene.screenSpaceCameraController
     controller.minimumZoomDistance = Math.min(EYE_HEIGHT, heightOffset) * 0.8
-    this.flightGround = ground
     // Keep the heading so the view looks across the point, in the direction you were facing.
-    const arrived = await new Promise<boolean>((resolve) => {
+    const { arrived, settled } = this.fly(1.6, { estimate: ground, actual }, (flight) =>
       cam.flyTo({
         destination: Cartesian3.fromRadians(c.longitude, c.latitude, ground + heightOffset),
         orientation: look ? { heading: toRad(look.heading), pitch: toRad(look.pitch), roll: 0 } : { heading: cam.heading, pitch: 0, roll: 0 },
-        duration: 1.6,
-        complete: () => resolve(true),
-        cancel: () => resolve(false)
+        ...flight
       })
-    })
-    if (arrived && heightOffset <= EYE_LEVEL_MAX_AGL) this.setEyeLevel(true)
+    )
+    if ((await arrived) && heightOffset <= EYE_LEVEL_MAX_AGL) this.setEyeLevel(true)
     else controller.minimumZoomDistance = this.settings.minClearance
+    await settled
   }
 
   /**
@@ -1226,6 +1232,7 @@ export class CameraController {
     this.setEyeLevel(false)
     const here = Cartographic.fromCartesian(cam.positionWC)
     const stillThere = back && Cartesian3.distance(Cartesian3.fromRadians(here.longitude, here.latitude, 0), this.surfacePoint(back.spot)) < 200
+    this.dropLanding()
     await new Promise<void>((resolve) => {
       if (back && stillThere) {
         this.flightGround = null
@@ -1262,26 +1269,64 @@ export class CameraController {
     return clamp(0.8 + Math.log10(1 + d / 500) * 0.9, 0.8, 5)
   }
 
+  /**
+   * Starts a flight. `ground` at its end may still be being looked up: the flight takes off at
+   * its estimate and is corrected on the way. `arrived`: whether it got there; `settled`: once
+   * it also stands at the right height.
+   */
+  private fly(
+    duration: number,
+    ground: number | LandingGround | null,
+    takeOff: (flight: { duration: number; complete: () => void; cancel: () => void }) => void
+  ): { arrived: Promise<boolean>; settled: Promise<void> } {
+    this.dropLanding()
+    this.flightGround = typeof ground === 'object' ? (ground?.estimate ?? null) : ground
+    const landing =
+      typeof ground === 'object' && ground
+        ? new LandingHeight(this.scene, ground, performance.now() + duration * 1000, (height) => (this.flightGround = height))
+        : null
+    const arrived = new Promise<boolean>((resolve) => {
+      takeOff({
+        duration,
+        complete: () => {
+          landing?.land()
+          resolve(true)
+        },
+        cancel: () => {
+          landing?.stop()
+          resolve(false)
+        }
+      })
+    })
+    // Taking off has cancelled the flight before, if there was one.
+    this.landing = landing
+    return { arrived, settled: landing?.settled ?? arrived.then(() => undefined) }
+  }
+
+  private dropLanding(): void {
+    this.landing?.stop()
+    this.landing = null
+  }
+
   /** `ground`: ellipsoidal ground height at the destination, if known. */
-  flyToView(view: CameraView, duration?: number, ground: number | null = null): Promise<void> {
-    this.flightGround = ground
+  async flyToView(view: CameraView, duration?: number, ground: number | LandingGround | null = null): Promise<void> {
     this.endFollow()
     this.setEyeLevel(false)
     const destination = Cartesian3.fromDegrees(view.longitude, view.latitude, view.height)
-    return new Promise((resolve) => {
+    const { settled } = this.fly(duration ?? this.flightDuration(destination), ground, (flight) =>
       this.scene.camera.flyTo({
         destination,
         orientation: { heading: toRad(view.heading), pitch: toRad(view.pitch), roll: toRad(view.roll) },
-        duration: duration ?? this.flightDuration(destination),
-        complete: () => resolve(),
-        cancel: () => resolve()
+        ...flight
       })
-    })
+    )
+    await settled
   }
 
   setView(view: CameraView): void {
     // A flight or eased move still running would carry on from where it was and undo this.
     this.scene.camera.cancelFlight()
+    this.dropLanding()
     this.animationToken++
     this.endFollow()
     this.scene.camera.setView({
@@ -1297,10 +1342,11 @@ export class CameraController {
   }
 
   /** Flies to a geographic location with an eased arc. */
-  flyToLocation(latitude: number, longitude: number, opts: FlyToLocationOptions = {}): Promise<void> {
+  async flyToLocation(latitude: number, longitude: number, opts: FlyToLocationOptions = {}): Promise<void> {
     this.endFollow()
     this.setEyeLevel(false)
-    const ground = opts.groundHeight ?? 0
+    const { groundHeight } = opts
+    const ground = (typeof groundHeight === 'object' ? groundHeight.estimate : groundHeight) ?? 0
     const cam = this.scene.camera
     if (opts.altitude !== undefined) {
       return this.flyToView({
@@ -1310,21 +1356,16 @@ export class CameraController {
         heading: opts.heading ?? 0,
         pitch: opts.pitch ?? -20,
         roll: 0
-      }, undefined, opts.groundHeight)
+      }, undefined, groundHeight)
     }
-    this.flightGround = opts.groundHeight ?? null
     const center = Cartesian3.fromDegrees(longitude, latitude, ground)
     const range = Math.max(opts.range ?? 6000, 50)
     const heading = opts.heading !== undefined ? toRad(opts.heading) : cam.heading
     const pitch = toRad(opts.pitch ?? -38)
-    return new Promise((resolve) => {
-      cam.flyToBoundingSphere(new BoundingSphere(center, 0), {
-        offset: new HeadingPitchRange(heading, pitch, range),
-        duration: this.flightDuration(center),
-        complete: () => resolve(),
-        cancel: () => resolve()
-      })
-    })
+    const { settled } = this.fly(this.flightDuration(center), groundHeight ?? null, (flight) =>
+      cam.flyToBoundingSphere(new BoundingSphere(center, 0), { offset: new HeadingPitchRange(heading, pitch, range), ...flight })
+    )
+    await settled
   }
 
   /** Double-click: fly closer to the clicked point, keeping the heading. */
@@ -1337,6 +1378,7 @@ export class CameraController {
     const distance = Cartesian3.distance(cam.positionWC, hit)
     const range = Math.max(distance * 0.4, 40)
     const pitch = Math.min(cam.pitch, toRad(-25))
+    this.dropLanding()
     this.flightGround = Cartographic.fromCartesian(hit)?.height ?? null
     cam.flyToBoundingSphere(new BoundingSphere(hit, 0), {
       offset: new HeadingPitchRange(cam.heading, pitch, range),

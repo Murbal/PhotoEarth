@@ -151,7 +151,9 @@ export class TreeLayer {
     /** Whether the tiles in view have loaded in full detail. */
     private readonly tilesLoaded: () => boolean,
     /** How many pixels the tiles may be off by on screen (their maximum screen-space error). */
-    private readonly tileError: () => number
+    private readonly tileError: () => number,
+    /** Whether a ridge hides a place from the camera: the tiles stay coarse there. */
+    private readonly hidden: (position: Cartesian3) => boolean
   ) {
     this.removePreRender = scene.preRender.addEventListener(() => this.follow())
   }
@@ -356,9 +358,9 @@ export class TreeLayer {
           }
           const h = read(0)
           if (h === undefined) continue
-          // Beside the view the tiles are coarse, and smooth even where they have trees.
+          // Beside the view and behind a ridge the tiles are coarse, and smooth even where they have trees.
           const seen = Cartesian3.fromRadians(place.longitude, place.latitude, h)
-          if (volume.computeVisibility(new BoundingSphere(seen, 2 * BUMP_REACH)) !== Intersect.INSIDE) {
+          if (volume.computeVisibility(new BoundingSphere(seen, 2 * BUMP_REACH)) !== Intersect.INSIDE || this.hidden(seen)) {
             partial = true
             continue
           }

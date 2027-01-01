@@ -1,6 +1,6 @@
 import { Cartesian3, Cesium3DTile, Cesium3DTileset, Math as CesiumMath, Matrix4, PerspectiveFrustum, Resource, SceneMode, type CesiumFrameState } from 'cesium'
-import { describe, expect, it } from 'vitest'
-import { casterVisible, cesiumTileMethods, type TileInternals } from '@renderer/engine/FastTiles'
+import { describe, expect, it, vi } from 'vitest'
+import { casterVisible, cesiumTileMethods, hiddenTiles, type TileInternals } from '@renderer/engine/FastTiles'
 
 /** A repeatable random number in [0, 1). */
 function random(seed: number): () => number {
@@ -91,6 +91,32 @@ describe('FastTiles', () => {
     }
     // The random views cover all three outcomes.
     expect(Math.min(seen.visible, seen.culled, seen.crossing)).toBeGreaterThan(100)
+  })
+
+  it('takes tiles behind a ridge for fine enough, but not for invisible', () => {
+    const frame = makeFrame()
+    const look = (coarseWhereHidden: boolean) => {
+      Object.assign(TILESET, { _pass: 0, coarseWhereHidden })
+      TILESET._updatedVisibilityFrame++
+      for (const tile of tiles) tile.updateVisibility(frame)
+      return tiles.map((t) => ({ hidden: t.peHidden, visible: t._visible, error: t._screenSpaceError }))
+    }
+    const without = look(false)
+    const begin = vi.spyOn(hiddenTiles, 'beginPass').mockImplementation(() => {})
+    const id = vi.spyOn(hiddenTiles, 'look', 'get').mockReturnValue(1)
+    const hides = vi.spyOn(hiddenTiles, 'hides').mockReturnValue(true)
+    const behind = look(true)
+    expect(behind.map((t) => t.visible)).toEqual(without.map((t) => t.visible))
+    expect(behind.map((t) => t.hidden)).toEqual(without.map((t) => t.visible))
+    expect(Math.max(...behind.filter((t) => t.visible).map((t) => t.error))).toBeLessThanOrEqual(TILESET.memoryAdjustedScreenSpaceError)
+    // One look is asked about each tile only once.
+    hides.mockClear()
+    look(true)
+    expect(hides).not.toHaveBeenCalled()
+    id.mockReturnValue(0)
+    expect(look(true)).toEqual(without)
+    for (const spy of [begin, id, hides]) spy.mockRestore()
+    Object.assign(TILESET, { _pass: undefined, coarseWhereHidden: undefined })
   })
 
   it('leaves tiles of a feature layer to Cesium, which hides them with their layer', () => {
