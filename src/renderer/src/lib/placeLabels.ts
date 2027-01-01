@@ -30,7 +30,7 @@ export function tileSize(z: number, latitude: number): number {
 }
 
 /** Fractional tile coordinates of a point. */
-function tilePosition(z: number, { latitude, longitude }: LatLng): { x: number; y: number } {
+export function tilePosition(z: number, { latitude, longitude }: LatLng): { x: number; y: number } {
   const n = 2 ** z
   const lat = (Math.max(-MAX_LATITUDE, Math.min(MAX_LATITUDE, latitude)) * Math.PI) / 180
   return { x: ((longitude + 180) / 360) * n, y: ((1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2) * n }

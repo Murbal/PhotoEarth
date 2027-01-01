@@ -309,9 +309,9 @@ In some regions Google's 3D tiles have modeled trees; in others the forest is on
 
 ## Footpaths and tracks
 
-*Layers → Footpaths and tracks* (off by default) draws the paths within 3 km of a camera less than 3 km above the ground: footpaths in orange, forest and farm tracks in pale. Trees in front make them fainter instead of hiding them; hills hide them. Roads are left out.
+*Layers → Footpaths and tracks* (off by default) draws the paths around what the camera looks at, from up to 10 km above the ground. They reach 3 km out from a low camera and up to 9 km from a high one; where a city has too many, only the nearest are drawn. Footpaths are orange, forest and farm tracks pale. Trees in front make them fainter instead of hiding them; hills hide them. Roads are left out.
 
-- **The lines** are OpenStreetMap's, from the same vector tiles as the place names, at zoom 14 (some 45 tiles for one place in the Alps). `lib/paths.ts` joins the pieces across tiles and rounds the corners.
+- **The lines** are OpenStreetMap's, from the same vector tiles as the place names, at zoom 14 (some 45 tiles for one place in the Alps, up to 200 from high up). `lib/paths.ts` joins the pieces across tiles and rounds the corners. From high up the points along them are farther apart.
 - **Their heights** are read from the tiles on screen while the camera rests. In a new area the paths appear shortly after it stops, and shift as finer tiles come in. Where trees and roofs are modeled, the surface isn't the ground: it is estimated from the low points along each path. Under dense trees or next to cliffs a line can be some meters off.
 - Paths can also be some meters off the photo, and not every path is mapped. A line doesn't say that a path is open, passable or easy.
 
@@ -320,7 +320,7 @@ In some regions Google's 3D tiles have modeled trees; in others the forest is on
 - It's developed and tested mainly on Windows (RTX 3060). The automated suite is unit tests only and runs without keys, so rendering with live Google and Cesium data is checked by hand.
 - The first time a new shader variant is needed (a new kind of tile, a setting change) Cesium compiles it synchronously, a 60–120 ms hitch with a cold GPU shader cache. Chromium's on-disk shader cache makes later sessions much faster.
 - Terrain shadows cover ±80 km around the view. Wider views (camera above ~100 km) get no cast shadows outside that area, where they'd be sub-pixel anyway. They follow Cesium World Terrain, so they're only as accurate as its heights (bare earth in most places, so forest canopy doesn't cast).
-- OpenFreeMap runs on donations and promises no uptime. Its terms don't allow collecting data in bulk, so the app only loads the tiles a view needs, at most 120 a minute for names and as many for paths (a guard against runaway requests). Coverage follows OpenStreetMap: dense in the Alps, thinner in remote regions.
+- OpenFreeMap runs on donations and promises no uptime. Its terms don't allow collecting data in bulk, so the app only loads the tiles a view needs, at most 120 a minute for names and 400 for paths (a guard against runaway requests). Coverage follows OpenStreetMap: dense in the Alps, thinner in remote regions.
 - The forecast is Open-Meteo's "best match" blend of weather models: higher-resolution ones for the first days, coarser global ones further out, so the later days are rough and local effects (valley fog, a lake's own cloud) are missed. The sunrise/sunset rating is a heuristic from cloud cover, not a model of sky colour.
 - Google Maps short links (`maps.app.goo.gl`) can't be resolved offline; paste the full URL.
 - *Go to my location* asks the operating system, so it's only as accurate as its answer (Wi-Fi or a rough network position on most PCs), and location access must be allowed there. On Linux, Chromium uses Google's geolocation service instead, which needs a key with the Geolocation API in the `GOOGLE_API_KEY` environment variable; without one the button reports that there's no location.

@@ -1,10 +1,74 @@
 import { PbfWriter } from 'pbf'
 import { describe, expect, it } from 'vitest'
-import { courseOf, COURSE_STEP, groundAlong, joinLines, meetHeights, ribbon, RIBBON_STRIDE, type PathCourse, type PlanLine } from '@renderer/lib/paths'
+import {
+  courseOf,
+  COURSE_STEP,
+  groundAlong,
+  joinLines,
+  meetHeights,
+  nearestLines,
+  pathFocus,
+  pathLevelAt,
+  PATH_LEVELS,
+  pathsHeight,
+  ribbon,
+  RIBBON_STRIDE,
+  type PathCourse,
+  type PlanLine
+} from '@renderer/lib/paths'
 import { clipLine, parsePathTile } from '../../src/host/pathTiles'
 
 const plan = (points: number[], kind: PlanLine['kind'] = 'path'): PlanLine => ({ kind, points, bridge: points.filter((_, i) => i % 2 === 0).map(() => false) })
 const none = (n: number) => new Uint8Array(n)
+
+describe('pathLevelAt', () => {
+  it('reaches farther from higher up', () => {
+    expect([2, 2400, 4000, 8200, 20_000].map((agl) => pathLevelAt(agl, null))).toEqual([0, 0, 1, 2, 2])
+    for (let k = 1; k < PATH_LEVELS.length; k++) expect(PATH_LEVELS[k].reach).toBeGreaterThan(PATH_LEVELS[k - 1].reach)
+  })
+  it('changes up at once, but down only well below the border', () => {
+    expect(pathLevelAt(2600, 0)).toBe(1)
+    expect(pathLevelAt(2400, 1)).toBe(1)
+    expect(pathLevelAt(2000, 1)).toBe(0)
+    expect(pathLevelAt(4900, 2)).toBe(2)
+    expect(pathLevelAt(300, 2)).toBe(0)
+  })
+})
+
+describe('pathsHeight', () => {
+  it('falls back to the height over the view center, then over the sea', () => {
+    expect(pathsHeight({ heightAgl: 0, height: 950, heightMsl: 900 }, { height: 100 })).toBe(0)
+    expect(pathsHeight({ heightAgl: null, height: 2500, heightMsl: 2466 }, { height: 600 })).toBe(1900)
+    expect(pathsHeight({ heightAgl: null, height: 2500, heightMsl: 2466 }, { height: 2900 })).toBe(0)
+    expect(pathsHeight({ heightAgl: null, height: 2e7, heightMsl: 2e7 }, null)).toBe(2e7)
+    expect(pathsHeight(null, null)).toBeNull()
+  })
+})
+
+describe('pathFocus', () => {
+  const rad = Math.PI / 180
+  it('is where the camera looks from high up, and the camera itself near the ground', () => {
+    expect(pathFocus(8200, -70.5 * rad, 9000)).toBeCloseTo(8200 / Math.tan(70.5 * rad), 6)
+    expect(pathFocus(8200, -90 * rad, 9000)).toBeCloseTo(0, 6)
+    expect(pathFocus(400, -20 * rad, 3000)).toBe(0)
+  })
+  it('stays near enough for the paths below the camera, toward the horizon and above it too', () => {
+    for (const pitch of [-5, 0, 30]) expect(pathFocus(4000, pitch * rad, 6000)).toBe(3600)
+  })
+})
+
+describe('nearestLines', () => {
+  it('measures to the line, not just to its points, and leaves out what is too far', () => {
+    const passing = plan([-5000, 100, 5000, 100])
+    expect(nearestLines([plan([0, 900, 0, 950]), passing], 0, 0, 500, 4, 1e6)).toEqual({ lines: [passing], reach: 500 })
+  })
+  it('takes the nearest when there are too many, and tells how far they go', () => {
+    const lines = [300, 100, 200].map((y) => plan([0, y, 40, y]))
+    expect(nearestLines(lines, 0, 0, 1000, 4, 25)).toEqual({ lines: [lines[1], lines[2]], reach: 300 })
+    // Coarser points: all of them fit.
+    expect(nearestLines(lines, 0, 0, 1000, 20, 25).lines).toHaveLength(3)
+  })
+})
 
 describe('joinLines', () => {
   it('joins pieces whichever way they run', () => {
@@ -57,6 +121,14 @@ describe('groundAlong', () => {
   it('limits how steeply a line climbs onto a cliff read by mistake', () => {
     const g = groundAlong(slope.map((h, i) => (i > 40 ? h + 60 : h)), none(80))
     for (let i = 1; i < 80; i++) expect(g[i] - g[i - 1]).toBeLessThanOrEqual(0.8 * COURSE_STEP + 1e-9)
+  })
+  it('does the same with points farther apart', () => {
+    const coarse = Float64Array.from({ length: 40 }, (_, i) => 300 + i * 6)
+    groundAlong(coarse, none(40), 20).forEach((g, i) => expect(g).toBeCloseTo(coarse[i], 6))
+    const roof = groundAlong(coarse.map((h, i) => (i === 20 ? h + 15 : h)), none(40), 20)
+    expect(Math.abs(roof[20] - coarse[20])).toBeLessThan(4)
+    const cliff = groundAlong(coarse.map((h, i) => (i > 20 ? h + 200 : h)), none(40), 20)
+    for (let i = 1; i < 40; i++) expect(cliff[i] - cliff[i - 1]).toBeLessThanOrEqual(0.8 * 20 + 1e-9)
   })
   it('keeps bridges up', () => {
     const river = Float64Array.from({ length: 40 }, () => 100)

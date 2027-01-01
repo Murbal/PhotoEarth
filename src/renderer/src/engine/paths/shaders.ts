@@ -8,10 +8,10 @@ in vec3 a_position;
 in vec3 a_direction;
 // (side, how much wider at a bend, kind)
 in vec3 a_side;
-// (pixels per radian, device pixels per CSS pixel, brightness, reach in meters)
-uniform vec4 u_path;
-// The camera in the frame.
-uniform vec2 u_pathCamera;
+// (pixels per radian, device pixels per CSS pixel, brightness)
+uniform vec3 u_path;
+// What the lines are centred on in the frame, and how far around it they reach (meters).
+uniform vec3 u_pathArea;
 out vec3 v_positionEC;
 out float v_side;
 // Half widths of the line and its casing as shares of the strip, and of the line in CSS pixels.
@@ -24,9 +24,10 @@ void main() {
   v_positionEC = p.xyz;
   v_side = a_side.x;
   v_kind = a_side.z;
-  v_fade = 1.0 - smoothstep(0.85, 1.0, distance(a_position.xy, u_pathCamera) / u_path.w);
-  // A little toward the camera, so the ground it lies on doesn't cover it.
-  p.xyz *= 1.0 - min(0.05, 3.0 / max(length(p.xyz), 1.0));
+  v_fade = 1.0 - smoothstep(0.85, 1.0, distance(a_position.xy, u_pathArea.xy) / u_pathArea.z);
+  // A little toward the camera, so the ground it lies on doesn't cover it: more from afar, where
+  // the points are farther apart and the ground rises above the line between them.
+  p.xyz *= 1.0 - clamp(3.0 / max(length(p.xyz), 1.0), 0.001, 0.05);
 
   float realHalf = mix(0.55, 1.1, a_side.z);
   float leastPx = mix(1.15, 1.35, a_side.z) * u_path.y;
@@ -62,7 +63,7 @@ void main() {
 `
 
 export const PATH_FS = /* glsl */ `
-uniform vec4 u_path;
+uniform vec3 u_path;
 in vec3 v_positionEC;
 in float v_side;
 in vec3 v_widths;

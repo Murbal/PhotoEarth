@@ -463,7 +463,8 @@ export interface AppState {
   keys: ApiKeys
   secrets: SecretsStatus | null
   camera: CameraInfo | null
-  target: { longitude: number; latitude: number } | null
+  /** The point in the middle of the view; the last one while it shows the sky. Ellipsoidal height. */
+  target: { longitude: number; latitude: number; height: number } | null
   cursor: CursorInfo | null
   scale: { pixels: number; label: string } | null
   sim: SimState
