@@ -151,6 +151,13 @@ export function getCommands(): Command[] {
       })
     },
     {
+      id: 'toggle-weather-layer',
+      title: 'Weather forecast on the map on / off',
+      group: 'View',
+      keywords: 'clouds rain precipitation forecast open-meteo overlay layer',
+      run: toggleSetting((d) => void (d.weatherLayer.enabled = !d.weatherLayer.enabled))
+    },
+    {
       id: 'toggle-viewfinder',
       title: 'Viewfinder: see the view through your lens',
       group: 'View',

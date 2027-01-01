@@ -1,6 +1,7 @@
 // Types shared by the main, preload and renderer processes.
 
 import type { CanopyBlockRequest, CanopyBlockResult } from './canopy'
+import type { WeatherGridRequest, WeatherGridResult, WeatherModelId, WeatherRunResult } from './weatherGrid'
 import type { ParsedLocation } from './coords'
 
 export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra'
@@ -95,6 +96,13 @@ export interface LightPollutionSettings {
   source: LightPollutionSourceId
 }
 
+/** The weather layer: forecast clouds or rain draped on the ground. */
+export interface WeatherLayerSettings {
+  enabled: boolean
+  show: 'clouds' | 'rain'
+  opacity: number
+}
+
 /** Horizon panorama: what the strip chart draws over the skyline. */
 export interface HorizonSettings {
   /** The moon's path for the same date. */
@@ -182,6 +190,8 @@ export interface Settings {
   placeNamesUrl: string
   /** Artificial night sky brightness overlay. */
   lightPollution: LightPollutionSettings
+  /** Forecast clouds or rain on the map (loads the area in view from Open-Meteo's AWS bucket). */
+  weatherLayer: WeatherLayerSettings
   verticalExaggeration: number
   lighting: LightingMode
   shadows: boolean
@@ -674,6 +684,10 @@ export interface PhotoEarthApi {
   weather: {
     /** Hourly forecast for the next 16 days at each point (Open-Meteo, no key). */
     forecast(request: WeatherRequest): Promise<Result<WeatherSeries[]>>
+    /** A forecast model's latest run, for the weather layer. */
+    run(model: WeatherModelId): Promise<WeatherRunResult>
+    /** Clouds and rain in part of a model's grid at one instant. */
+    grid(request: WeatherGridRequest): Promise<WeatherGridResult>
   }
   maps: {
     /** Follows a maps.app.goo.gl / goo.gl/maps link to its google.com/maps URL (online, no key). */

@@ -3,15 +3,17 @@ import { RECEIVER_GLSL } from './shadows/shaders'
 import { RECEIVER_UNIFORMS, type TerrainShadows } from './TerrainShadows'
 import { VIEWSHED_RECEIVER_GLSL } from './viewshed/shaders'
 import { VIEWSHED_RECEIVER_UNIFORMS, type ViewshedTool } from './ViewshedTool'
+import { WEATHER_RECEIVER_GLSL, WEATHER_UNIFORMS, type WeatherBinding } from './WeatherLayer'
 
 /**
  * The terrain globe's overlays, for when it stands in for the 3D Tiles (none loaded, or
- * unavailable): heightmap terrain shadows and the viewshed, the same layers the 3D Tiles get
+ * unavailable): heightmap terrain shadows, the weather and the viewshed, the same layers the 3D Tiles get
  * from their custom shader. The result alpha-blends over the draped imagery.
  */
 export const GLOBE_SHADER = /* glsl */ `
 ${RECEIVER_GLSL}
 ${VIEWSHED_RECEIVER_GLSL}
+${WEATHER_RECEIVER_GLSL}
 void pe_over(inout vec3 color, inout float alpha, vec3 src, float srcAlpha) {
   float outAlpha = srcAlpha + alpha * (1.0 - srcAlpha);
   if (outAlpha > 0.0) {
@@ -32,6 +34,11 @@ czm_material czm_getMaterial(czm_materialInput materialInput) {
     pe_over(color, alpha, vec3(0.02, 0.03, 0.08), (1.0 - vis) * facing * shadowOpacity);
   }
 
+  vec4 wx = pe_weather((czm_inverseView * vec4(-materialInput.positionToEyeEC, 1.0)).xyz);
+  if (wx.a > 0.0) {
+    pe_over(color, alpha, wx.rgb, wx.a);
+  }
+
   vec4 vs = pe_viewshedOverlay(-materialInput.positionToEyeEC);
   if (vs.a > 0.0) {
     pe_over(color, alpha, vs.rgb, vs.a);
@@ -39,6 +46,21 @@ czm_material czm_getMaterial(czm_materialInput materialInput) {
 
   material.diffuse = color;
   material.alpha = alpha;
+  return material;
+}
+`
+
+/**
+ * The weather alone, for a globe without real terrain (no Cesium ion token). Cesium leaves out a
+ * material whose source names surface normals where the terrain has none.
+ */
+export const GLOBE_WEATHER_SHADER = /* glsl */ `
+${WEATHER_RECEIVER_GLSL}
+czm_material czm_getMaterial(czm_materialInput materialInput) {
+  czm_material material = czm_getDefaultMaterial(materialInput);
+  vec4 wx = pe_weather((czm_inverseView * vec4(-materialInput.positionToEyeEC, 1.0)).xyz);
+  material.diffuse = wx.rgb;
+  material.alpha = wx.a;
   return material;
 }
 `
@@ -80,13 +102,27 @@ function viewshedReceiverUniforms(viewshed: ViewshedTool): Record<string, unknow
   return out
 }
 
+/** Initial values for the weather uniforms; `syncWeather` puts in the live ones. */
+function weatherUniforms(weather: WeatherBinding): Record<string, unknown> {
+  const placeholder = document.createElement('canvas')
+  placeholder.width = 1
+  placeholder.height = 1
+  return {
+    [WEATHER_UNIFORMS.texture]: placeholder,
+    [WEATHER_UNIFORMS.rect]: weather.rect,
+    [WEATHER_UNIFORMS.params]: weather.params
+  }
+}
+
 export class GlobeMaterial {
   private material: Material | null = null
+  private weatherMaterial: Material | null = null
 
   constructor(
     private readonly scene: Scene,
     private readonly shadows: TerrainShadows,
-    private readonly viewshed: ViewshedTool
+    private readonly viewshed: ViewshedTool,
+    private readonly weather: WeatherBinding
   ) {}
 
   private ensureMaterial(): Material {
@@ -99,7 +135,8 @@ export class GlobeMaterial {
           shadowOpacity: 0,
           clay: 0,
           ...receiverUniforms(this.shadows),
-          ...viewshedReceiverUniforms(this.viewshed)
+          ...viewshedReceiverUniforms(this.viewshed),
+          ...weatherUniforms(this.weather)
         },
         source: GLOBE_SHADER
       }
@@ -116,15 +153,32 @@ export class GlobeMaterial {
    */
   apply(globeShown: boolean, terrainShadows: boolean, viewshedActive: boolean, clay: boolean): void {
     const globe = this.scene.globe
-    if (!globeShown || (!terrainShadows && !viewshedActive && !clay)) {
+    if (!globeShown || (!terrainShadows && !viewshedActive && !clay && this.weather.params.x <= 0)) {
       if (globe.material) globe.material = undefined as unknown as Material
       this.scene.requestRender()
       return
     }
-    const m = this.ensureMaterial()
-    ;(m.uniforms as Record<string, unknown>).shadowOpacity = terrainShadows ? SHADOW_OPACITY : 0
-    ;(m.uniforms as Record<string, unknown>).clay = clay ? 1 : 0
+    let m: Material
+    if (this.scene.terrainProvider.hasVertexNormals) {
+      m = this.ensureMaterial()
+      ;(m.uniforms as Record<string, unknown>).shadowOpacity = terrainShadows ? SHADOW_OPACITY : 0
+      ;(m.uniforms as Record<string, unknown>).clay = clay ? 1 : 0
+    } else {
+      m = this.weatherMaterial ??= new Material({
+        translucent: false,
+        fabric: { type: 'PhotoEarthGlobeWeather', uniforms: weatherUniforms(this.weather), source: GLOBE_WEATHER_SHADER }
+      })
+    }
+    this.syncWeather(m)
     if (globe.material !== m) globe.material = m
     this.scene.requestRender()
+  }
+
+  /** A material starts with copies of its values; this hands it the live ones. */
+  private syncWeather(m: Material): void {
+    const u = m.uniforms as Record<string, unknown>
+    if (this.weather.texture) u[WEATHER_UNIFORMS.texture] = this.weather.texture
+    u[WEATHER_UNIFORMS.rect] = this.weather.rect
+    u[WEATHER_UNIFORMS.params] = this.weather.params
   }
 }

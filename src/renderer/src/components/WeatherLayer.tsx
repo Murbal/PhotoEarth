@@ -1,0 +1,82 @@
+import { weatherModel } from '@shared/weatherGrid'
+import { WEATHER_MIN_AGL } from '../lib/weatherLayer'
+import { formatClock, formatShortDate, utcToZoned } from '../lib/time'
+import { formatDistance } from '../lib/units'
+import { useAppStore } from '../store/appStore'
+
+const SHOW = [
+  ['clouds', 'Clouds'],
+  ['rain', 'Rain and snow']
+] as const
+
+/** What the weather layer shows, its legend and where the forecast is from, under its switch in the Layers panel. */
+export function WeatherLayerOptions() {
+  const settings = useAppStore((s) => s.settings.weatherLayer)
+  const units = useAppStore((s) => s.settings.units)
+  const timeZone = useAppStore((s) => s.sim.timeZone)
+  const { status, model: id, run } = useAppStore((s) => s.weatherLayer)
+  const patch = useAppStore((s) => s.patchSettings)
+  const model = weatherModel(id)
+  const started = run === null ? null : utcToZoned(run, timeZone)
+  const clouds = settings.show === 'clouds'
+  return (
+    <>
+      <div className="pill-row" role="group" aria-label="Weather shown">
+        {SHOW.map(([show, label]) => (
+          <button
+            key={show}
+            className={`pill ${settings.show === show ? 'active' : ''}`}
+            aria-pressed={settings.show === show}
+            onClick={() => patch((d) => void (d.weatherLayer.show = show))}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <label className="slider-row">
+        <span>Opacity</span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={settings.opacity}
+          aria-label="Weather opacity"
+          onChange={(e) => patch((d) => void (d.weatherLayer.opacity = Number(e.target.value)))}
+        />
+        <span className="value">{Math.round(settings.opacity * 100)}%</span>
+      </label>
+      <div>
+        <div
+          className="legend-bar"
+          style={{
+            background: clouds
+              ? 'linear-gradient(90deg, #8796b3 0 33%, #b0bdd1 33% 67%, #d6e0f0 67%)'
+              : 'linear-gradient(90deg, #7ac7fa, #216bed 33%, #8533db 67%, #ed338c)'
+          }}
+        />
+        <div className="legend-labels">
+          {(clouds ? ['Low cloud', 'Mid', 'High'] : units === 'imperial' ? ['0.01 in/h', '0.06', '0.2', '0.6'] : ['0.1 mm/h', '1.5', '5', '15']).map((label) => (
+            <span key={label}>{label}</span>
+          ))}
+        </div>
+      </div>
+      <div className="hint" role="status">
+        {status === 'low'
+          ? `Shows once the camera is more than ${formatDistance(WEATHER_MIN_AGL, units)} above the ground.`
+          : status === 'loading'
+            ? 'Loading the forecast…'
+            : status === 'unavailable'
+              ? 'The forecast couldn’t be loaded. Trying again shortly.'
+              : status === 'no-forecast'
+                ? 'No forecast for this time. It starts a few hours ago and reaches about two weeks ahead.'
+                : model && started
+                  ? `${model.source} ${model.label}, from ${formatShortDate(started.date)}, ${formatClock(started.minutes)}. Shows how much ${clouds ? 'cloud' : 'rain or snow'} to expect, not its exact shape.`
+                  : null}{' '}
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+          Weather data by Open-Meteo.com
+        </a>
+      </div>
+    </>
+  )
+}

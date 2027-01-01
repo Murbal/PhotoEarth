@@ -8,6 +8,7 @@ import { resolveQuality } from '../engine/quality'
 import { useAppStore } from '../store/appStore'
 import { Icon } from './Icon'
 import { LightPollutionOptions } from './LightPollution'
+import { WeatherLayerOptions } from './WeatherLayer'
 import { useSheet } from '../hooks/useSheets'
 
 /** A layer's name with its switch; `children` (its options) show while it is on. */
@@ -134,6 +135,14 @@ export function LayersPanel() {
           </Toggle>
           <Toggle label="Light pollution" keys="K" checked={s.lightPollution.enabled} onChange={(d, on) => void (d.lightPollution.enabled = on)}>
             <LightPollutionOptions />
+          </Toggle>
+          <Toggle
+            label="Weather forecast"
+            title="Forecast clouds or rain at the time of the slider. Loads the area in view from Open-Meteo’s public files."
+            checked={s.weatherLayer.enabled}
+            onChange={(d, on) => void (d.weatherLayer.enabled = on)}
+          >
+            <WeatherLayerOptions />
           </Toggle>
         </div>
 

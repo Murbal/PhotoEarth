@@ -7,6 +7,7 @@ import type { ApiKeys, ExportShotResult, Settings } from '@shared/types'
 import type { BookmarkStore } from './bookmarks'
 import { SurfaceReader } from '../host/canopy'
 import { createHandlers, type HandledChannel } from '../host/handlers'
+import { WeatherGridReader } from '../host/weatherGrids'
 import type { JsonFile } from './jsonStore'
 import { nodeFs } from './nodeFs'
 import { PhotoPicker } from './photoPicker'
@@ -64,6 +65,7 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
     network,
     // Classified laser-scan blocks are kept on disk (CC BY 4.0 data).
     surface: new SurfaceReader(electronHttp, nodeFs, join(app.getPath('userData'), 'surface-cache')),
+    weatherGrids: new WeatherGridReader(electronHttp),
     openExternal: openExternalSafely,
     pickPhotos: (title) => picker.pick(title),
     readPickedPhoto: (token) => picker.read(token),

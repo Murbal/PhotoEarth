@@ -58,6 +58,8 @@ import { GlobeMaterial } from './GlobeMaterial'
 import { GoogleImagery } from './GoogleImagery'
 import { HorizonTool } from './HorizonTool'
 import { LightPollution, type OverlayView } from './LightPollution'
+import { WeatherLayer } from './WeatherLayer'
+import { pathsHeight } from '../lib/paths'
 import { locationPin, MapPins, shotPin } from './MapPins'
 import { PathLayer } from './paths/PathLayer'
 import { PlaceLabels } from './PlaceLabels'
@@ -120,6 +122,7 @@ export class Engine {
   readonly terrain: TerrainManager
   readonly imagery: GoogleImagery
   readonly lightPollution: LightPollution
+  readonly weather: WeatherLayer
   readonly labels: PlaceLabels
   private readonly placeTiles: PlaceTiles
   readonly camera: CameraController
@@ -237,6 +240,13 @@ export class Engine {
       () => this.overlayView(),
       () => this.applyGlobeOverlays()
     )
+    this.weather = new WeatherLayer(
+      scene,
+      this.widget.creditDisplay,
+      window.photoearth.weather,
+      () => this.overlayView(),
+      () => this.applyGlobeOverlays()
+    )
     this.tiles = new TilesetManager(scene, {
       onError: tiles.error,
       onReady: () => {
@@ -247,7 +257,7 @@ export class Engine {
         appState().set({ pendingTiles: pending })
         if (pending === 0) this.scheduleRefresh()
       }
-    }, this.terrainShadows.binding, this.viewshed.binding, this.lightPollution.binding)
+    }, this.terrainShadows.binding, this.viewshed.binding, this.lightPollution.binding, this.weather.binding)
     this.terrain = new TerrainManager(terrain.error, () => {
       terrain.ready()
       appState().set({ terrainReady: true })
@@ -295,7 +305,7 @@ export class Engine {
       (attribution) => this.placeTiles.setAttribution(attribution)
     )
     scene.primitives.add(this.paths)
-    this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed)
+    this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed, this.weather.binding)
     this.profile = new ProfileTool(
       this.widget,
       (points) => this.sampleProfile(points),
@@ -394,6 +404,7 @@ export class Engine {
     this.readouts.destroy()
     this.imagery.destroy()
     this.lightPollution.destroy()
+    this.weather.destroy()
     this.labels.destroy()
     this.terrainShadows.destroy()
     this.viewshed.destroy()
@@ -589,6 +600,10 @@ export class Engine {
         () => this.applyTerrainShadows()
       )
     )
+    s.push(useAppStore.subscribe((st) => st.sun?.utc ?? null, (utc) => this.weather.setTime(utc)))
+    s.push(useAppStore.subscribe((st) => pathsHeight(st.camera, st.target), (agl) => this.weather.setHeight(agl)))
+    s.push(useAppStore.subscribe((st) => st.panels.time, (open) => open && this.weather.refresh()))
+    s.push(subscribeJson((st) => st.settings.weatherLayer, (wx) => this.weather.configure(wx)))
     s.push(useAppStore.subscribe((st) => st.sun, () => {
       this.updateTerrainSun()
       this.updateNightSky()
@@ -925,6 +940,7 @@ export class Engine {
     this.imagery.updateAttribution()
     this.labels.onMoveEnd()
     this.lightPollution.onViewSettled()
+    this.weather.refresh()
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer)
     this.saveTimer = window.setTimeout(() => {
       const view = currentView(this.scene)
@@ -934,7 +950,7 @@ export class Engine {
     }, 1200)
   }
 
-  /** Where the light pollution overlay on the 3D Tiles centers: the view center, else the camera. */
+  /** Where the light pollution overlay on the 3D Tiles and the weather layer center: the view center, else the camera. */
   private overlayView(): OverlayView | null {
     const { target, camera } = appState()
     if (camera) {
@@ -1172,6 +1188,7 @@ export class Engine {
     if (Number.isFinite(utc)) this.sun.setInstant(utc, shot.time.timeZone)
     this.labels.onMoveEnd()
     this.lightPollution.onViewSettled()
+    this.weather.refresh()
     this.requestRender()
   }
 
