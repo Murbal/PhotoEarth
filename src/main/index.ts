@@ -1,7 +1,8 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { sanitizeSettings } from '@shared/settings'
 import { BookmarkStore } from './bookmarks'
+import { offerReloadAfterCrash } from './crashRecovery'
 import { DEV_ENV_KEYS, loadDevEnvFlags, loadDevEnvKeys } from './devEnv'
 import { registerIpc } from './ipc'
 import { JsonFile } from './jsonStore'
@@ -79,6 +80,8 @@ function createWindow(): BrowserWindow {
     }
   })
   hardenWebContents(win.webContents, devServer)
+  // Scripted runs have nobody to answer a dialog.
+  if (!background) offerReloadAfterCrash(win, { ask: (w, options) => dialog.showMessageBox(w, options), quit: () => app.quit() })
   if (!background) win.once('ready-to-show', () => win.show())
   if (devServer) {
     void win.loadURL(devServer)
