@@ -17,16 +17,19 @@ applyWslGpuEnv()
 // platform if needed and hands electron-vite its path.
 process.env.ELECTRON_EXEC_PATH ||= createRequire(__filename)('electron') as string
 
+// PHOTOEARTH_OUT_DIR: build somewhere else, so scripts/drive.mjs leaves out/ alone.
+const outDir = resolve(__dirname, process.env.PHOTOEARTH_OUT_DIR || 'out')
+
 const sharedAlias = { '@shared': resolve(__dirname, 'src/shared') }
 
 export default defineConfig({
   main: {
     resolve: { alias: sharedAlias },
-    build: { outDir: 'out/main' }
+    build: { outDir: resolve(outDir, 'main'), emptyOutDir: true }
   },
   preload: {
     resolve: { alias: sharedAlias },
-    build: { outDir: 'out/preload' }
+    build: { outDir: resolve(outDir, 'preload'), emptyOutDir: true }
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
@@ -44,7 +47,8 @@ export default defineConfig({
     // The dev server pre-bundles Cesium; give it the same changes as the production build.
     optimizeDeps: { rolldownOptions: { plugins: [cesiumOptimizations()] } },
     build: {
-      outDir: resolve(__dirname, 'out/renderer'),
+      outDir: resolve(outDir, 'renderer'),
+      emptyOutDir: true,
       chunkSizeWarningLimit: 8000,
       // PHOTOEARTH_PROFILE=1: unminified, so CPU profiles name Cesium's and the app's functions.
       minify: process.env.PHOTOEARTH_PROFILE !== '1',
