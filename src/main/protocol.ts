@@ -31,7 +31,8 @@ export function registerAppScheme(): void {
   protocol.registerSchemesAsPrivileged([
     {
       scheme: APP_SCHEME,
-      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+      // codeCache: keep the compiled bundle on disk, or every start compiles its ~5 MB again.
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true }
     },
     // Reference photos of saved locations; images only (no fetch, no scripts).
     { scheme: PHOTO_SCHEME, privileges: { standard: true, secure: true } }

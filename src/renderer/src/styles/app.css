@@ -3077,17 +3077,20 @@ input[type='checkbox']:disabled {
   position: absolute;
   top: 0;
   bottom: 0;
+  left: 0;
   width: 30%;
   background: linear-gradient(90deg, transparent, var(--accent), transparent);
   animation: loading 1.4s ease-in-out infinite;
 }
 
+/* transform, not left: it runs while tiles stream in, and left costs a layout every frame. */
 @keyframes loading {
   from {
-    left: -30%;
+    transform: translateX(-100%);
   }
   to {
-    left: 100%;
+    /* The full width of the bar, in units of the 30% wide highlight. */
+    transform: translateX(calc(100% / 0.3));
   }
 }
 
