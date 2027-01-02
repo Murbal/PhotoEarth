@@ -102,7 +102,6 @@ export function defaultScene(): SceneSettings {
     slopeSurface: 'photo',
     placeLabels: true,
     paths: false,
-    trees: true,
     lighting: 'sun',
     shadows: true,
     nightSky: defaultNightSky(),
@@ -257,7 +256,6 @@ export function sanitizeScene(raw: Json): SceneSettings {
     slopeSurface: oneOf(r.slopeSurface ?? r.lightPreview, SLOPE_SURFACES, d.slopeSurface),
     placeLabels: bool(r.placeLabels, d.placeLabels),
     paths: bool(r.paths, d.paths),
-    trees: bool(r.trees, d.trees),
     lighting: oneOf(r.lighting, ['sun', 'flat'], d.lighting),
     shadows: bool(r.shadows, d.shadows),
     nightSky: {

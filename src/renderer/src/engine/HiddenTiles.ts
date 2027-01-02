@@ -120,11 +120,6 @@ export class HiddenTiles {
     return true
   }
 
-  /** Whether the ground hides a point (world coordinates) from the camera, as of the last frame. */
-  hidesPoint(x: number, y: number, z: number): boolean {
-    return this.view.id > 0 && this.view.slack >= 0 && this.view.terrain.hidesPoint(x, y, z)
-  }
-
   /** Forgets what was found. */
   clear(): void {
     this.current = null

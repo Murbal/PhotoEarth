@@ -82,9 +82,6 @@ const api: PhotoEarthApi = {
   maps: {
     resolveShortLink: (url) => ipcRenderer.invoke(IPC.mapsResolveShortLink, url)
   },
-  canopy: {
-    block: (request) => ipcRenderer.invoke(IPC.canopyBlock, request)
-  },
   deviceLocation,
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
   onMenuCommand: (listener) => {

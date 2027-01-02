@@ -72,8 +72,6 @@ export interface LineLook {
  *
  * Waiting for all tiles in view to load would take ten seconds and more. So the lines first lie
  * on whatever tiles are on screen, and follow them as finer ones come in.
- *
- * Has to come after the trees in the scene's primitives, to be drawn over them.
  */
 export abstract class GroundLines<A extends LineArea = LineArea> {
   show = true

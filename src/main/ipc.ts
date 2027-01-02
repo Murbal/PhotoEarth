@@ -5,7 +5,6 @@ import { IPC } from '@shared/ipc'
 import { embedPngText, PHOTOEARTH_PNG_KEYWORD } from '@shared/pngMetadata'
 import type { ApiKeys, ExportShotResult, Settings } from '@shared/types'
 import type { BookmarkStore } from './bookmarks'
-import { SurfaceReader } from '../host/canopy'
 import { createHandlers, type HandledChannel } from '../host/handlers'
 import { RouteStore } from '../host/routes'
 import { WeatherGridReader } from '../host/weatherGrids'
@@ -65,8 +64,6 @@ export function registerIpc({ settings, secrets, bookmarks, disable3dTiles, isTr
     bookmarks,
     routes: new RouteStore(nodeFs, join(app.getPath('userData'), 'routes')),
     network,
-    // Classified laser-scan blocks are kept on disk (CC BY 4.0 data).
-    surface: new SurfaceReader(electronHttp, nodeFs, join(app.getPath('userData'), 'surface-cache')),
     weatherGrids: new WeatherGridReader(electronHttp),
     openExternal: openExternalSafely,
     pickPhotos: (title) => picker.pick(title),

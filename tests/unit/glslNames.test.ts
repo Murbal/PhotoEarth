@@ -12,7 +12,6 @@ import {
   STARS_VS
 } from '@renderer/engine/nightSkyShaders'
 import { COMPUTE_FS, COMPUTE_VS, RECEIVER_GLSL } from '@renderer/engine/shadows/shaders'
-import { TREE_FS, TREE_VS } from '@renderer/engine/trees/shaders'
 import { WEATHER_RECEIVER_GLSL } from '@renderer/engine/WeatherLayer'
 import { VIEWSHED_COMPUTE_FS, VIEWSHED_RECEIVER_GLSL } from '@renderer/engine/viewshed/shaders'
 
@@ -56,9 +55,7 @@ describe('GLSL sources', () => {
     LINES_VS,
     LINES_FS,
     LABELS_VS,
-    LABELS_FS,
-    TREE_VS,
-    TREE_FS
+    LABELS_FS
   }
   it.each(Object.entries(sources))('%s names nothing with a reserved word', (_, source) => {
     const names = declaredNames(source)

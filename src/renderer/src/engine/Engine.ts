@@ -6,7 +6,6 @@ import {
   CesiumWidget,
   Color,
   ContextLimits,
-  Credit,
   EllipsoidTerrainProvider,
   KeyboardEventModifier,
   PerspectiveFrustum,
@@ -14,12 +13,10 @@ import {
   ScreenSpaceEventType,
   type Scene
 } from 'cesium'
-import { CANOPY_CREDIT } from '@shared/canopy'
 import { locationRange } from '@shared/deviceLocation'
 import { estimateTarget, matchesFilter } from '@shared/locations'
 import { DEFAULT_VIEW } from '@shared/settings'
 import { shotSceneFromSettings } from '@shared/shots'
-import { TIROL_CREDIT } from '@shared/surface'
 import type {
   ApiCheck,
   ApiKeys,
@@ -55,7 +52,6 @@ import type { StandSpot } from '../lib/standFinder'
 import { AlignmentTool } from './AlignmentTool'
 import { CameraController, EYE_LEVEL_MAX_AGL, type FlyToLocationOptions } from './CameraController'
 import { FaceLightTool } from './FaceLightTool'
-import { hiddenTiles } from './FastTiles'
 import { GlobeMaterial } from './GlobeMaterial'
 import { GoogleImagery } from './GoogleImagery'
 import { HorizonTool } from './HorizonTool'
@@ -87,7 +83,6 @@ import { TilePreloader } from './TilePreloader'
 import { TilesetManager } from './TilesetManager'
 import { enableEarlyDepth, type EarlyDepthContext } from './EarlyDepth'
 import { trackTextureUnits, type TrackedContext } from './textureUnits'
-import { TreeLayer } from './trees/TreeLayer'
 import { setUploadBudgets } from './uploadBudget'
 import { Viewfinder } from './Viewfinder'
 import { HomeRangeTool } from './HomeRangeTool'
@@ -139,7 +134,6 @@ export class Engine {
   readonly moon: MoonController
   readonly milkyWay: MilkyWayController
   readonly nightSky: NightSky
-  readonly trees: TreeLayer
   readonly paths: PathLayer
   /** Imported routes. */
   readonly routes: RouteLayer
@@ -162,7 +156,6 @@ export class Engine {
   readonly shotMarkers: MapPins
   private readonly handler: ScreenSpaceEventHandler
   private readonly subs: Array<() => void> = []
-  private treesCredit: Credit | null = null
   /** Runs while a click may still turn into a double-click. */
   private clickTimer: number | null = null
   /** Takes back what the click has shown, if it does. */
@@ -297,20 +290,6 @@ export class Engine {
     this.moon = new MoonController(this.widget)
     this.milkyWay = new MilkyWayController(this.widget)
     this.nightSky = new NightSky(scene)
-    this.trees = new TreeLayer(
-      scene,
-      () => this.terrain?.provider ?? null,
-      this.terrainShadows.binding,
-      () => this.sun.daylight,
-      () => {
-        const { tileset } = this.tiles
-        return tileset && appState().tilesetReady ? (position) => tileset.getHeight(position, scene) : null
-      },
-      () => this.tiles.tileset?.tilesLoaded ?? false,
-      () => this.tiles.tileset?.maximumScreenSpaceError ?? Infinity,
-      (place) => hiddenTiles.hidesPoint(place.x, place.y, place.z)
-    )
-    scene.primitives.add(this.trees)
     this.paths = new PathLayer(
       scene,
       (req) => window.photoearth.places.paths(req),
@@ -390,7 +369,6 @@ export class Engine {
     this.applyQuality()
     this.camera.configure(s.settings.navigation)
     this.viewshed.configure(s.settings.viewshed, s.settings.units)
-    this.applyTrees(s.settings.trees)
     this.applyMode()
     this.configurePlaceNames()
     this.applyPaths()
@@ -537,12 +515,6 @@ export class Engine {
 
   // ───────────────────────────── store → scene ─────────────────────────────
 
-  /** The trees near a low camera, and the credit of their data while they show. */
-  private applyTrees(on: boolean): void {
-    this.trees.setEnabled(on)
-    this.creditTrees()
-  }
-
   private applyPaths(): void {
     const { paths, placeNamesUrl } = appState().settings
     this.paths.configure(placeNamesUrl, paths)
@@ -553,20 +525,6 @@ export class Engine {
     this.weather.configure(shownWeather(overlay), weatherLayer.opacity)
   }
 
-  private creditTrees(): void {
-    const { trees } = appState()
-    const shown = trees === 'loading' || trees === 'ready' || trees === 'unavailable'
-    if (shown === (this.treesCredit !== null)) return
-    const { creditDisplay } = this.widget
-    if (this.treesCredit) {
-      creditDisplay.removeStaticCredit(this.treesCredit)
-      this.treesCredit = null
-    } else {
-      this.treesCredit = new Credit(`${CANOPY_CREDIT} · ${TIROL_CREDIT}`, false)
-      creditDisplay.addStaticCredit(this.treesCredit)
-    }
-  }
-
   private subscribe(): void {
     const s = this.subs
     s.push(
@@ -574,7 +532,6 @@ export class Engine {
         (st) => st.tilesetReady,
         () => {
           this.applyMode()
-          this.trees.surfaceChanged()
           this.paths.surfaceChanged()
           this.routes.surfaceChanged()
         }
@@ -585,10 +542,8 @@ export class Engine {
     s.push(subscribeJson((st) => st.settings.navigation, (n) => this.camera.configure(n)))
     s.push(subscribeJson((st) => [st.settings.lighting, st.settings.shadows, st.settings.overlay, st.settings.slopeSurface], () => this.applyLighting()))
     s.push(subscribeJson((st) => st.settings.nightSky, (ns) => this.nightSky.configure(ns)))
-    s.push(useAppStore.subscribe((st) => st.settings.trees, (on) => this.applyTrees(on)))
     s.push(subscribeJson((st) => [st.settings.paths, st.settings.placeNamesUrl], () => this.applyPaths()))
     s.push(useAppStore.subscribe((st) => st.routes, (routes) => this.routes.setRoutes(routes)))
-    s.push(useAppStore.subscribe((st) => st.trees, () => this.creditTrees()))
     s.push(subscribeJson((st) => st.settings.showSunIndicator, () => this.sun.update()))
     s.push(subscribeJson((st) => st.settings.showMoonIndicator, () => this.moon.updateIndicator()))
     s.push(subscribeJson((st) => st.settings.showMilkyWayIndicator, () => this.milkyWay.updateIndicator()))
@@ -957,7 +912,6 @@ export class Engine {
   /** The camera started moving: trade a little detail for steady frames until it stops. */
   private onMoveStart(): void {
     this.moving = true
-    this.trees.setMoving(true)
     this.paths.setMoving(true)
     this.routes.setMoving(true)
     this.tiles.setMoving(true)
@@ -967,7 +921,6 @@ export class Engine {
 
   private onMoveEnd(): void {
     this.moving = false
-    this.trees.setMoving(false)
     this.paths.setMoving(false)
     this.routes.setMoving(false)
     this.tiles.setMoving(false)
@@ -1008,7 +961,6 @@ export class Engine {
       if (this.moving) return this.scheduleRefresh()
       this.readouts.refresh()
       this.labels.refresh()
-      this.trees.settled()
       this.paths.settled()
       this.routes.settled()
       this.homeRange.stopLabels.refresh()

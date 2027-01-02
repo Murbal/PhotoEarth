@@ -1,6 +1,5 @@
 import type { OverlayId, Settings } from '@shared/types'
 import { getEngine } from '../engine/instance'
-import { TREES_MAX_AGL } from '../engine/trees/TreeLayer'
 import { useSheet } from '../hooks/useSheets'
 import { LAYERS, OVERLAY_LIST, setLighting, toggleOverlay, type Layer } from '../lib/layers'
 import { PATHS_MAX_AGL, pathsHeight } from '../lib/paths'
@@ -15,10 +14,6 @@ function problem(layer: Layer, s: AppState): string | null {
   switch (layer.command) {
     case 'toggle-paths':
       return agl > PATHS_MAX_AGL ? below(PATHS_MAX_AGL) : null
-    case 'toggle-trees':
-      if (s.trees === 'far' || agl > TREES_MAX_AGL) return below(TREES_MAX_AGL)
-      if (s.trees === 'no-terrain') return 'Needs a Cesium ion token (Settings)'
-      return s.trees === 'unavailable' ? 'Some couldn’t be loaded. Trying again shortly' : null
     case 'toggle-shadows':
       if (s.terrainShadows === 'off') return 'Distant ridges need a Cesium ion token (Settings)'
       return s.terrainShadows === 'unavailable' ? 'Shadows of distant ridges may be missing' : null

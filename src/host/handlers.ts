@@ -1,4 +1,3 @@
-import { CANOPY_OVERVIEWS, canopyBlocksPerTile, isCanopyQuadkey, type CanopyBlockRequest } from '@shared/canopy'
 import { IPC } from '@shared/ipc'
 import { PATH_TILE_ZOOM } from '@shared/paths'
 import { PLACE_TILE_MAX_ZOOM, placeNamesUrl } from '@shared/placeNames'
@@ -19,7 +18,6 @@ import type {
 import { MAX_FORECAST_POINTS } from '@shared/weather'
 import { MAX_WINDOW_CELLS, weatherModel, type WeatherGridRequest } from '@shared/weatherGrid'
 import type { BookmarkStore } from './bookmarks'
-import type { SurfaceReader } from './canopy'
 import type { JsonFile } from './jsonStore'
 import type { Network } from './network'
 import type { PhotoInput } from './photos'
@@ -40,8 +38,6 @@ export interface HostContext {
   bookmarks: BookmarkStore
   routes: RouteStore
   network: Network
-  /** Tree and building heights (host/canopy.ts). */
-  surface: Pick<SurfaceReader, 'block'>
   /** Forecast grids for the weather layer. */
   weatherGrids: Pick<WeatherGridReader, 'run' | 'grid'>
   openExternal: (url: string) => void | Promise<void>
@@ -215,13 +211,6 @@ export function createHandlers(ctx: HostContext): Handlers {
         return { status: 'error' }
       }
       return ctx.weatherGrids.grid({ model: model.id, run, time, hours, window: { row: w.row, column: w.column!, rows: w.rows, columns: w.columns }, ahead: ahead === true })
-    },
-    [IPC.canopyBlock]: (req) => {
-      const { quadkey, overview, bx, by } = (req ?? {}) as Partial<CanopyBlockRequest>
-      if (!isCanopyQuadkey(quadkey) || !inRange(overview, CANOPY_OVERVIEWS)) return { status: 'error' }
-      const per = canopyBlocksPerTile(overview)
-      if (!inRange(bx, per) || !inRange(by, per)) return { status: 'error' }
-      return ctx.surface.block({ quadkey, overview, bx, by })
     },
     // Validated again in shortLinks.ts: only exact short-link hosts are requested.
     [IPC.mapsResolveShortLink]: (url) => network.mapsShortLink(str(url, 500))

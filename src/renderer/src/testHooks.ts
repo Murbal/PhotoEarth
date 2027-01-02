@@ -54,13 +54,12 @@ async function loadWorld(world: TestWorld, latencyMs?: number): Promise<void> {
 /** What the view still waits for; empty once it is finished. */
 function busyWith(engine: Engine): string[] {
   const { moving, renderLoop } = engine as unknown as { moving: boolean; renderLoop: { isBusy(): boolean } }
-  const { pendingTiles, terrainShadows, trees, weatherLayer } = appState()
+  const { pendingTiles, terrainShadows, weatherLayer } = appState()
   const { tileset } = engine.tiles
   const reasons = {
     'the camera to stop': moving,
     'map tiles': pendingTiles > 0 || (!!tileset && !tileset.tilesLoaded),
     'terrain shadows': terrainShadows === 'loading',
-    trees: trees === 'loading',
     weather: weatherLayer.status === 'loading',
     'the scene to come to rest': renderLoop.isBusy()
   }

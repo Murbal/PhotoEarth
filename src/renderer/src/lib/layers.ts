@@ -156,16 +156,6 @@ export const LAYERS: readonly Layer[] = [
     set: (d, on) => void (d.paths = on)
   },
   {
-    command: 'toggle-trees',
-    section: 'map',
-    label: 'Extra trees',
-    title:
-      'Rough trees where the 3D view is flat. Heights are estimates and single trees can be missing: a clear view here may not be clear on site. From Meta and WRI’s tree heights and, in Tyrol, the state’s laser scan; sends the area around the camera to their servers.',
-    keywords: 'forest canopy flat',
-    on: (s) => s.trees,
-    set: (d, on) => void (d.trees = on)
-  },
-  {
     command: 'toggle-shadows',
     section: 'sky',
     label: 'Shadows',
