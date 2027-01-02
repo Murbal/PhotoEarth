@@ -235,6 +235,16 @@ const OPENING_M = 28
 const BUMP = [1.2, 3.5]
 /** Paths climb at most this steeply; what is higher above its surroundings is a crown or a cliff's top. */
 const MAX_SLOPE = 0.8
+/** What is this much higher than a path could climb (meters) was read off a cliff beside it. */
+const MISREAD_M = 3.5
+/** Steeper than this between two points is the wall of a cliff, not a path's own climb. */
+const WALL_SLOPE = 2
+/**
+ * Heights are only corrected by others read from tiles at most this many times and meters coarser.
+ * Out of view they can come from tiles so coarse that they are off by more than any mountain.
+ */
+const COARSER = [4, 8]
+const coarser = (error: number, than: number): boolean => error > COARSER[0] * than + COARSER[1]
 /** Heights are averaged this far to both sides (meters). */
 const SMOOTH_M = 16
 /** A distance along a course as a number of its points. */
@@ -276,18 +286,19 @@ function opened(h: Float64Array, opening: number): Float64Array {
 /**
  * The ground along a course from the surface heights read at its points (NaN: none read there).
  * The surface has trees and roofs on it where they are modeled, and a line that climbs over each
- * looks torn. So bumps are taken off, the steepness is limited and the rest is smoothed.
- * `step`: meters between the points.
+ * looks torn. So these bumps are taken off. `levelGround` does the rest, with all courses known.
+ * `step`: meters between the points. `errors`: as for `levelGround`.
  */
-export function groundAlong(surface: Float64Array, bridge: Uint8Array, step = COURSE_STEP): Float64Array {
+export function groundAlong(surface: Float64Array, bridge: Uint8Array, step = COURSE_STEP, errors: Float64Array = new Float64Array(surface.length)): Float64Array {
   const opening = inPoints(OPENING_M, step)
-  const smooth = inPoints(SMOOTH_M, step)
   const out = new Float64Array(surface.length).fill(NaN)
   const known: number[] = []
   surface.forEach((h, i) => !Number.isNaN(h) && known.push(i))
+  /** Heights from a much coarser tile say nothing about what stands out next to them. */
+  const alike = (a: number, b: number): boolean => !coarser(errors[a], errors[b]) && !coarser(errors[b], errors[a])
   for (let from = 0; from < known.length; ) {
     let to = from
-    while (to + 1 < known.length && known[to + 1] - known[to] <= MAX_GAP) to++
+    while (to + 1 < known.length && known[to + 1] - known[to] <= MAX_GAP && alike(known[to], known[to + 1])) to++
     const start = known[from]
     const h = new Float64Array(known[to] - start + 1)
     h[0] = surface[start]
@@ -298,23 +309,11 @@ export function groundAlong(surface: Float64Array, bridge: Uint8Array, step = CO
     const g = opened(h, opening)
     for (let i = 0; i < h.length; i++) {
       const t = Math.max(0, Math.min(1, (h[i] - g[i] - BUMP[0]) / (BUMP[1] - BUMP[0])))
-      g[i] = bridge[start + i] ? h[i] : g[i] + (h[i] - g[i]) * (1 - t * t * (3 - 2 * t))
+      out[start + i] = bridge[start + i] ? h[i] : g[i] + (h[i] - g[i]) * (1 - t * t * (3 - 2 * t))
     }
-    const rise = MAX_SLOPE * step
-    for (let i = 1; i < g.length; i++) g[i] = Math.min(g[i], g[i - 1] + rise)
-    for (let i = g.length - 2; i >= 0; i--) g[i] = Math.min(g[i], g[i + 1] + rise)
-    for (let i = 0; i < g.length; i++) {
-      let sum = 0
-      let weights = 0
-      // As far to both sides, so the ends of a slope stay where they are.
-      const r = Math.min(smooth, i, g.length - 1 - i)
-      for (let k = -r; k <= r; k++) {
-        const w = r + 1 - Math.abs(k)
-        sum += w * g[i + k]
-        weights += w
-      }
-      out[start + i] = sum / weights
-    }
+    // A short gap to the stretch before, of other coarseness, is filled from the finer side.
+    const last = known[from - 1]
+    if (start - last <= MAX_GAP) out.fill(errors[last] < errors[start] ? out[last] : out[start], last + 1, start)
     from = to + 1
   }
   return out
@@ -324,43 +323,255 @@ export function groundAlong(surface: Float64Array, bridge: Uint8Array, step = CO
 const MEET_M = 3
 const LEAD_M = 48
 
-/** Brings the ends of lines to the height of the lines they meet, which were estimated on their own. */
-export function meetHeights(courses: PathCourse[], ground: Float64Array[], step = COURSE_STEP): void {
+/** The end of a course, and the point of another (or its own other end) that is at the same place. */
+export interface Meeting {
+  course: number
+  /** Its first point or its last. */
+  end: number
+  other: number
+  at: number
+  /** The other line goes on there. */
+  passing: boolean
+  /** It does so on a bridge, maybe far above. */
+  below: boolean
+}
+
+/** Where lines meet: at their ends. Takes a while for many lines, and is the same as long as they are. */
+export function meetings(courses: readonly PathCourse[], step = COURSE_STEP): Meeting[] {
   // A line passing through has a point at most half a step away.
   const meet = Math.max(MEET_M, 0.6 * step)
-  const lead = inPoints(LEAD_M, step)
   const cells = new Map<number, Array<[number, number]>>()
   courses.forEach((c, k) => {
     for (let i = 0; i < c.n; i++) {
-      if (Number.isNaN(ground[k][i])) continue
       const key = cellKey(c.x[i], c.y[i], meet)
       const list = cells.get(key)
       if (list) list.push([k, i])
       else cells.set(key, [[k, i]])
     }
   })
-  const before = ground.map((g) => [g[0], g[g.length - 1]])
-  const heightAt = (k: number, i: number): number => (i === 0 ? before[k][0] : i === courses[k].n - 1 ? before[k][1] : ground[k][i])
-  courses.forEach((c, k) => {
+  const out: Meeting[] = []
+  courses.forEach((c, course) => {
     for (const end of [0, c.n - 1]) {
-      const own = heightAt(k, end)
-      if (Number.isNaN(own)) continue
-      let lowest = Infinity
-      let passing = Infinity
       forNear(c.x[end], c.y[end], meet, (key) => {
-        for (const [other, i] of cells.get(key) ?? []) {
+        for (const [other, at] of cells.get(key) ?? []) {
           const o = courses[other]
-          if (other === k || Math.hypot(o.x[i] - c.x[end], o.y[i] - c.y[end]) > meet) continue
-          if (i === 0 || i === o.n - 1) lowest = Math.min(lowest, heightAt(other, i))
-          else passing = Math.min(passing, heightAt(other, i))
+          if (Math.hypot(o.x[at] - c.x[end], o.y[at] - c.y[end]) > meet) continue
+          const passing = at !== 0 && at !== o.n - 1
+          // A ring meets itself; a line shorter than `meet` doesn't.
+          if (other === course && (passing || at === end || (c.n - 1) * step <= 2 * meet)) continue
+          out.push({ course, end, other, at, passing, below: passing && o.bridge[at] === 1 && c.bridge[end] === 0 })
         }
       })
-      // A line passing through keeps its height; where only ends meet, all go to the lowest.
-      const target = passing < Infinity ? passing : Math.min(own, lowest)
-      const reach = Math.min(lead, Math.max(1, Math.floor((c.n - 1) / 2)))
-      for (let i = 0; i < reach; i++) ground[k][end === 0 ? i : end - i] += (target - own) * (1 - i / reach)
     }
   })
+  return out
+}
+
+/** A stretch of a course whose heights were read off a cliff. */
+interface Misread {
+  course: number
+  from: number
+  to: number
+}
+
+/** A point of a course, and that of another at the same place. */
+interface Link {
+  at: number
+  other: number
+  otherAt: number
+}
+
+/**
+ * Limits how steeply the lines climb, along each and from one to the next: beside a cliff the
+ * surface at a line's points can be the top of the cliff. A short line may have no other heights,
+ * and only those it meets tell. Such stretches are brought down to the ground next to them; then
+ * all is smoothed. `errors`: how coarse the tile was that each height was read from (meters).
+ */
+export function levelGround(
+  courses: readonly PathCourse[],
+  ground: Float64Array[],
+  step = COURSE_STEP,
+  met = meetings(courses, step),
+  errors: readonly Float64Array[] = courses.map((c) => new Float64Array(c.n))
+): void {
+  const links: Link[][] = courses.map(() => [])
+  for (const { course, end, other, at, below } of met) {
+    // The height of a bridge says nothing about that of a path below it.
+    if (below) continue
+    links[course].push({ at: end, other, otherAt: at })
+    links[other].push({ at, other: course, otherAt: end })
+  }
+  const rise = MAX_SLOPE * step
+  const errorAt = errors.map(filled)
+  const most = limited(ground, links, rise, errorAt)
+  const misread = misreadStretches(ground, most)
+  // What was read stands: a stretch brought down too far must not take its neighbors along. And
+  // what was read from a coarse tile is brought up to what was read from finer ones.
+  const known = most.map((m) => m.map((h) => -h))
+  for (const { course, from, to } of misread) known[course].fill(Infinity, from, to + 1)
+  const least = limited(known, links, rise, errorAt).map((m) => m.map((h) => -h))
+  layStretches(ground, most, links, misread, step)
+  most.forEach((m, k) => m.forEach((h, i) => (m[i] = Math.max(h, least[k][i]))))
+  const level = limited(most, links, rise, errorAt)
+  const reach = inPoints(SMOOTH_M, step)
+  ground.forEach((g, k) => {
+    g.set(level[k])
+    for (let i = 0; i < g.length; i++) {
+      if (Number.isNaN(g[i])) continue
+      const start = i
+      while (i + 1 < g.length && !Number.isNaN(g[i + 1])) i++
+      g.set(smoothed(g.slice(start, i + 1), reach), start)
+    }
+  })
+}
+
+/** Errors with those of points between readings (Infinity) taken from the reading before, or the first. */
+function filled(errors: Float64Array): Float64Array {
+  let last = errors.find(Number.isFinite) ?? 0
+  return errors.map((e) => (last = Number.isFinite(e) ? e : last))
+}
+
+/** The heights, lowered where they are more than `rise` per point above others, along the lines and across their links. */
+function limited(heights: Float64Array[], links: Link[][], rise: number, errors: Float64Array[]): Float64Array[] {
+  // Comparisons with NaN are false: no limit passes through unread parts.
+  const out = heights.map((h) => h.slice())
+  const waiting = new Set(out.keys())
+  for (const k of waiting) {
+    waiting.delete(k)
+    const m = out[k]
+    const e = errors[k]
+    for (let i = 1; i < m.length; i++) if (m[i] > m[i - 1] + rise && !coarser(e[i - 1], e[i])) m[i] = m[i - 1] + rise
+    for (let i = m.length - 2; i >= 0; i--) if (m[i] > m[i + 1] + rise && !coarser(e[i + 1], e[i])) m[i] = m[i + 1] + rise
+    for (const { at, other, otherAt } of links[k]) {
+      if (!(out[other][otherAt] > m[at] + rise) || coarser(e[at], errors[other][otherAt])) continue
+      out[other][otherAt] = m[at] + rise
+      waiting.add(other)
+    }
+  }
+  return out
+}
+
+/** The stretches that are above their limit, and far so somewhere. */
+function misreadStretches(ground: Float64Array[], most: Float64Array[]): Misread[] {
+  const out: Misread[] = []
+  ground.forEach((g, course) => {
+    const m = most[course]
+    for (let i = 0; i < g.length; i++) {
+      if (!(g[i] > m[i])) continue
+      const from = i
+      let off = g[i] - m[i]
+      while (i + 1 < g.length && g[i + 1] > m[i + 1]) {
+        i++
+        off = Math.max(off, g[i] - m[i])
+      }
+      if (off > MISREAD_M) out.push({ course, from, to: i })
+    }
+  })
+  return out
+}
+
+/**
+ * Brings stretches in `most` down to the heights known next to them. They keep the ups and downs
+ * `read` there, but for the walls: on a slope steeper than thought they still climb.
+ */
+function layStretches(read: Float64Array[], most: Float64Array[], links: Link[][], misread: Misread[], step: number): void {
+  const rise = MAX_SLOPE * step
+  const unknown = most.map((m) => new Uint8Array(m.length))
+  for (const { course, from, to } of misread) unknown[course].fill(1, from, to + 1)
+  /** False if fewer than `enough` heights are known. */
+  const lay = ({ course, from, to }: Misread, enough: number): boolean => {
+    const g = most[course]
+    const known: Array<[at: number, height: number]> = []
+    const add = (at: number, other: number, otherAt: number): void => {
+      const height = most[other][otherAt]
+      if (!unknown[other][otherAt] && !Number.isNaN(height)) known.push([at, height])
+    }
+    if (from > 0) add(from - 1, course, from - 1)
+    if (to + 1 < g.length) add(to + 1, course, to + 1)
+    for (const { at, other, otherAt } of links[course]) if (at >= from && at <= to) add(at, other, otherAt)
+    if (known.length < enough) return false
+    known.sort((a, b) => a[0] - b[0])
+    // From the point before the stretch to the one after it.
+    const h = read[course]
+    const shape = new Float64Array(to - from + 3)
+    for (let i = from; i <= to + 1; i++) {
+      const climb = h[i] - h[i - 1]
+      shape[i - from + 1] = shape[i - from] + (Math.abs(climb) < WALL_SLOPE * step ? Math.max(-rise, Math.min(rise, climb)) : 0)
+    }
+    const offsets = known.map(([at, height]) => height - shape[at - from + 1])
+    for (let i = from, k = 0; i <= to; i++) {
+      while (k < known.length && known[k][0] < i) k++
+      const [a, b] = [Math.max(0, k - 1), Math.min(k, known.length - 1)]
+      const t = known[a][0] === known[b][0] ? 0 : Math.max(0, i - known[a][0]) / (known[b][0] - known[a][0])
+      g[i] = Math.min(g[i], shape[i - from + 1] + offsets[a] + t * (offsets[b] - offsets[a]))
+    }
+    unknown[course].fill(0, from, to + 1)
+    return true
+  }
+  // Those with ground on both sides first: a line leading on from one may have no other.
+  for (let left = misread, enough = 2; left.length > 0 && enough > 0; ) {
+    const rest = left.filter((m) => !lay(m, enough))
+    enough = rest.length < left.length ? 2 : enough - 1
+    left = rest
+  }
+}
+
+/** Averages of up to `most` points to both sides, the nearer the heavier. */
+function smoothed(g: Float64Array, most: number): Float64Array {
+  return g.map((_, i) => {
+    let sum = 0
+    let weights = 0
+    // As far to both sides, so the ends of a slope stay where they are.
+    const r = Math.min(most, i, g.length - 1 - i)
+    for (let k = -r; k <= r; k++) {
+      const w = r + 1 - Math.abs(k)
+      sum += w * g[i + k]
+      weights += w
+    }
+    return sum / weights
+  })
+}
+
+/** Lines that end at lines that end at others: each round brings the next ones to their height. */
+const MEET_ROUNDS = 4
+
+/** Brings the ends of lines to the height of the lines they meet, which were estimated on their own. */
+export function meetHeights(courses: readonly PathCourse[], ground: Float64Array[], step = COURSE_STEP, met = meetings(courses, step)): void {
+  const lead = inPoints(LEAD_M, step)
+  const meetingsAt = new Map<string, Meeting[]>()
+  for (const m of met) {
+    const key = `${m.course} ${m.end}`
+    const list = meetingsAt.get(key)
+    if (list) list.push(m)
+    else meetingsAt.set(key, [m])
+  }
+  const ends = [...meetingsAt.values()]
+  for (let round = 0; round < MEET_ROUNDS; round++) {
+    const shifts = ends.map((here) => {
+      const { course, end } = here[0]
+      const own = ground[course][end]
+      let lowest = own
+      let passing = Infinity
+      for (const { other, at, passing: through } of here) {
+        const height = ground[other][at]
+        if (Number.isNaN(height)) continue
+        if (through) passing = Math.min(passing, height)
+        else lowest = Math.min(lowest, height)
+      }
+      // A line passing through keeps its height; where only ends meet, all go to the lowest.
+      return (passing < Infinity ? passing : lowest) - own
+    })
+    if (!shifts.some((shift) => Math.abs(shift) > 0.01)) return
+    ends.forEach((here, e) => {
+      const { course, end } = here[0]
+      const g = ground[course]
+      const last = g.length - 1
+      if (!(Math.abs(shifts[e]) > 0)) return
+      // An end that meets nothing moves along, one that does is brought to its own height.
+      const reach = meetingsAt.has(`${course} ${last - end}`) ? Math.min(lead, last) : lead
+      for (let i = 0; i < Math.min(reach, g.length); i++) g[end === 0 ? i : end - i] += shifts[e] * (1 - i / reach)
+    })
+  }
 }
 
 /** Floats per vertex: position (3), direction (3), side (±1), how much wider at a bend, mark (see `ribbon`). */
