@@ -1,8 +1,10 @@
 import {
   CARE_BELOW,
-  DIST_STEP,
+  CLEARANCE_MAX,
+  DIST_MAX,
   LEVEL_BLEND_TEXELS,
   MAX_STEPS,
+  MESH_ERROR_PER_PIXEL,
   PENUMBRA_MIN,
   PENUMBRA_MIN_PER_CELL,
   RECEIVER_BIAS,
@@ -27,7 +29,7 @@ void main() {
 /**
  * Computes the shadow top of every cell of one level (`u_target`), marching through the
  * height grids of all levels. Mirrors `shadowTop()` in lib/terrainShadow.ts exactly.
- * Output: RGBA8 = (top hi, top lo, distance hi, distance lo).
+ * Output: RGBA8 = (top hi, top lo, occluder distance, height of the ground above the top).
  */
 export const COMPUTE_FS = /* glsl */ `
 uniform highp sampler2D u_h0;
@@ -112,10 +114,11 @@ void main() {
     }
   }
   float t = clamp(floor((best - u_params.w) / ${f(TOP_STEP)} + 0.5), 0.0, 65535.0);
-  float dd = clamp(floor(bestD / ${f(DIST_STEP)} + 0.5), 0.0, 65535.0);
   float th = floor(t / 256.0);
-  float dh = floor(dd / 256.0);
-  out_FragColor = vec4(th, t - th * 256.0, dh, dd - dh * 256.0) / 255.0;
+  float dd = floor(sqrt(min(1.0, bestD / ${f(DIST_MAX)})) * 255.0 + 0.5);
+  float clearance = h0 - best;
+  float c = sign(clearance) * sqrt(min(1.0, abs(clearance) / ${f(CLEARANCE_MAX)}));
+  out_FragColor = vec4(th, t - th * 256.0, dd, floor(c * 127.0 + 127.5)) / 255.0;
 }
 `
 
@@ -126,13 +129,17 @@ void main() {
  * u_peEyeToLocal (mat4), u_peParams (vec4: base height, enabled, sun up, 1 / radius).
  */
 export const RECEIVER_GLSL = /* glsl */ `
-vec2 pe_decodeShadow(sampler2D t, ivec2 p) {
+// (shadow top, distance to the occluder, height of the ground above the shadow top)
+vec3 pe_decodeShadow(sampler2D t, ivec2 p) {
   vec4 c = floor(texelFetch(t, p, 0) * 255.0 + 0.5);
-  return vec2(u_peParams.x + (c.r * 256.0 + c.g) * ${f(TOP_STEP)}, (c.b * 256.0 + c.a) * ${f(DIST_STEP)});
+  float d = c.b / 255.0;
+  float g = (c.a - 127.0) / 127.0;
+  return vec3(u_peParams.x + (c.r * 256.0 + c.g) * ${f(TOP_STEP)}, d * d * ${f(DIST_MAX)}, g * abs(g) * ${f(CLEARANCE_MAX)});
 }
 
-// Visibility from one level; edge = distance to its border in texels (< 0: outside).
-float pe_levelVisibility(sampler2D t, vec4 r, vec2 xy, float h, out float edge) {
+// Visibility from one level; error = how far off the ground the drawn surface may lie;
+// edge = distance to the level's border in texels (< 0: outside).
+float pe_levelVisibility(sampler2D t, vec4 r, vec2 xy, float h, float error, out float edge) {
   vec2 g = (xy - r.xy) / r.z - 0.5;
   edge = min(min(g.x, g.y), min(r.w - 1.0 - g.x, r.w - 1.0 - g.y));
   if (r.w < 0.5 || edge < 0.0) {
@@ -143,14 +150,17 @@ float pe_levelVisibility(sampler2D t, vec4 r, vec2 xy, float h, out float edge) 
   vec2 w = g - i0;
   ivec2 a = ivec2(i0);
   ivec2 hi = ivec2(int(r.w) - 1);
-  vec2 s00 = pe_decodeShadow(t, a);
-  vec2 s10 = pe_decodeShadow(t, min(a + ivec2(1, 0), hi));
-  vec2 s01 = pe_decodeShadow(t, min(a + ivec2(0, 1), hi));
-  vec2 s11 = pe_decodeShadow(t, min(a + ivec2(1, 1), hi));
-  vec2 s = mix(mix(s00, s10, w.x), mix(s01, s11, w.x), w.y);
+  vec3 s00 = pe_decodeShadow(t, a);
+  vec3 s10 = pe_decodeShadow(t, min(a + ivec2(1, 0), hi));
+  vec3 s01 = pe_decodeShadow(t, min(a + ivec2(0, 1), hi));
+  vec3 s11 = pe_decodeShadow(t, min(a + ivec2(1, 1), hi));
+  vec3 s = mix(mix(s00, s10, w.x), mix(s01, s11, w.x), w.y);
   float penumbra = max(${f(PENUMBRA_MIN)} + ${f(PENUMBRA_MIN_PER_CELL)} * r.z, s.y * ${f(SUN_ANGULAR_RADIUS)});
   float bias = ${f(RECEIVER_BIAS)} + ${f(RECEIVER_BIAS_PER_CELL)} * r.z;
-  return smoothstep(s.x - penumbra, s.x + penumbra, h + bias);
+  float above = h - s.x;
+  // Toward the height of the ground itself, by at most the error.
+  float margin = above + clamp(s.z - above, -error, error);
+  return smoothstep(-penumbra, penumbra, margin + bias);
 }
 
 // 1 = in sunlight, 0 = in terrain shadow (soft in between).
@@ -162,17 +172,20 @@ float pe_terrainVisibility(vec3 positionEC) {
   // Tangent plane → height above the ellipsoid, and back to the nadir point the grids use.
   float h = local.z + 0.5 * dot(local.xy, local.xy) * invR;
   vec2 xy = local.xy / (1.0 + h * invR);
+  // Tiles are as coarse as they may be for the size of a pixel where they are.
+  float metersPerPixel = 2.0 * max(-positionEC.z, 0.0) * czm_pixelRatio / (czm_projection[1][1] * czm_viewport.w);
+  float error = ${f(MESH_ERROR_PER_PIXEL)} * metersPerPixel;
   float e0;
-  float v0 = pe_levelVisibility(u_peMask0, u_peRect0, xy, h, e0);
+  float v0 = pe_levelVisibility(u_peMask0, u_peRect0, xy, h, error, e0);
   float w0 = clamp(e0 / ${f(LEVEL_BLEND_TEXELS)}, 0.0, 1.0);
   if (w0 >= 1.0) return v0;
   float e1;
-  float v1 = pe_levelVisibility(u_peMask1, u_peRect1, xy, h, e1);
+  float v1 = pe_levelVisibility(u_peMask1, u_peRect1, xy, h, error, e1);
   float w1 = clamp(e1 / ${f(LEVEL_BLEND_TEXELS)}, 0.0, 1.0);
   float rest = v1;
   if (w1 < 1.0) {
     float e2;
-    float v2 = pe_levelVisibility(u_peMask2, u_peRect2, xy, h, e2);
+    float v2 = pe_levelVisibility(u_peMask2, u_peRect2, xy, h, error, e2);
     float w2 = clamp(e2 / ${f(LEVEL_BLEND_TEXELS)}, 0.0, 1.0);
     rest = mix(mix(1.0, v2, w2), v1, w1);
   }
