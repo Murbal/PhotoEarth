@@ -60,7 +60,7 @@ The bar on the left holds the main tools:
 - **Time**: the clock, date and day slider, with the details in tabs: *Sun & moon*, *Milky Way*, *Weather* and *Season*.
 - **Viewfinder**: the view through a real lens.
 - **Tools**: *Horizon*, *Shot alignment*, *Visible area*, *Face light*, *Home Range*, *Elevation profile* and *Fly mode*.
-- **Layers**: what the map shows. One overlay at a time colors the ground (clouds, rain and snow, light pollution or light on slopes), with its legend at the top of the map. Place names, saved places, footpaths, extra trees, shadows, the stars and their names switch on and off by themselves.
+- **Layers**: what the map shows. One overlay at a time colors the ground (clouds, rain and snow, light pollution or light on slopes), with its legend at the top of the map. Place names, saved places, footpaths, shadows, the stars and their names switch on and off by themselves.
 - **Saved**: your scouting locations, and routes from GPX files. *Import GPX* there, or drop the files on the window: tours exported from komoot, recordings from a watch or any other GPX track or route. They are kept in the app and drawn on the ground, fainter where trees hide them. Waypoints in the files are left out.
 
 Side panels open one at a time beside the bar, and tool panels one at a time at the bottom, with tabs when several are open. The camera controls are at the bottom right.
@@ -211,7 +211,7 @@ npm run drive       # build and drive an isolated copy of the app from the comma
 
 Normal builds don't expose anything on `window`.
 
-`scripts/drive.mjs` shows a change working in the real app without API keys. `start` builds the working tree into a temp folder and launches it with an empty profile, on a virtual display on Linux (needs `xvfb`) and with a hidden window elsewhere. The 3D view then shows made-up mountains (`testWorld.ts`), both as terrain and as 3D tiles that load like Google's. Place names, paths, weather and trees (off at first, because they load slowly) still come from their free servers, for the real place. It needs Node 22.18 or later.
+`scripts/drive.mjs` shows a change working in the real app without API keys. `start` builds the working tree into a temp folder and launches it with an empty profile, on a virtual display on Linux (needs `xvfb`) and with a hidden window elsewhere. The 3D view then shows made-up mountains (`testWorld.ts`), both as terrain and as 3D tiles that load like Google's. Place names, paths and weather still come from their free servers, for the real place. It needs Node 22.18 or later.
 
 ```bash
 node scripts/drive.mjs start
@@ -318,20 +318,11 @@ To profile: `PHOTOEARTH_PROFILE=1 npm run build` keeps the renderer bundle unmin
 Cesium's shadow maps on Google's 3D tiles miss off-screen and distant ridges, lose detail with range, and (because the tiles have no normals) show acne stripes at low sun. So terrain shadows come from a heightmap instead, and shadow maps only add near detail:
 
 - **Terrain shadows** (needs the ion token): three nested grids of Cesium World Terrain heights follow the view. With the High preset they are ±5 km at ~20 m, ±20 km at ~80 m and ±80 km at ~400 m. Tiles are fetched directly from the provider, independent of what the globe has loaded, and rasterized into a local tangent-plane frame (`engine/shadows/HeightField.ts`).
-- **GPU ray-march** (`engine/shadows/ShadowCompute.ts`, `shaders.ts`): a pass inside Cesium's compute stage marches each cell toward the sun through all three grids. It accounts for earth curvature, terrestrial refraction and the sun setting behind the horizon beyond the data. Each cell stores a *shadow top*, the height above which its vertical is sunlit, plus the occluder distance. Receivers compare their own height with it, so roofs, tree tops and cliff faces inside a coarse cell still shade correctly. The penumbra widens with occluder distance from the sun's 0.53° disc. The pass reruns only when the sun or the data changes, one level per frame, so playback stays smooth and a still sun costs nothing.
+- **GPU ray-march** (`engine/shadows/ShadowCompute.ts`, `shaders.ts`): a pass inside Cesium's compute stage marches each cell toward the sun through all three grids. It accounts for earth curvature, terrestrial refraction and the sun setting behind the horizon beyond the data. Each cell stores a *shadow top*, the height above which its vertical is sunlit, plus the occluder distance. Receivers compare their own height with it, so roofs, tree tops and cliff faces inside a coarse cell still shade correctly. Each cell also stores how far its ground is from the shadow top: seen from far away, the 3D tiles are coarse and lie off the real ground, and height differences that small are ignored (otherwise dark patches appear). The penumbra widens with occluder distance from the sun's 0.53° disc. The pass reruns only when the sun or the data changes, one level per frame, so playback stays smooth and a still sun costs nothing.
 - **Receivers**: the 3D tiles' custom shader and the stand-in globe's material share one GLSL receiver (`RECEIVER_GLSL`). It cross-fades between levels.
 - **Detail shadows** of buildings and trees (Photorealistic mode; *Detail shadow range* in Settings changes or turns them off): a short-range Cesium shadow map near a low camera (600 m–2.5 km by preset; off on Low). A patch to Cesium's receive shader (`detailShadowPatch.ts`) derives normals for the normal-less tiles to remove acne, and folds the result into the terrain shadow instead of darkening twice.
 - Without an ion token, shadow maps do everything (previous behavior, with the acne fix).
 - The CPU reference in `lib/terrainShadow.ts` mirrors the GPU pass. Unit tests cover its geometry.
-
-## Trees
-
-In some regions Google's 3D tiles have modeled trees; in others the forest is only a photo on flat ground, and a spot seems to have a free view that it doesn't have. *Layers → Extra trees* (on by default) draws them there, within 3 km of a camera less than 2 km above the ground. At eye level a note says when they may block the view.
-
-- **Heights** come from Meta and WRI's [Canopy Height Map v2](https://registry.opendata.aws/dataforgood-fb-forests/) (worldwide, about 1 m pixels). In Tyrol they come from Land Tirol's 50 cm airborne laser scan, which also gives buildings. `host/canopy.ts` reads only the blocks a view needs, by HTTP range. This sends the area around the camera, not a precise position, to Meta's AWS bucket and Land Tirol's map server. Laser-scan blocks are cached on disk (up to 300 MB).
-- **Where they're drawn**: while the camera rests, rays cast onto the loaded tiles compare them with the terrain model at some of the trees (`lib/treeCoverage.ts`). Blocks whose trees the tiles already have are left alone; the others are drawn on the tiles' own ground.
-- **The shapes are rough** and the heights are estimates. Thin rows and single trees can be too low or missing, and the images behind the worldwide map are several years old. No trees in the app doesn't prove a free view.
-- They're for looking only: the horizon, visible area, sun times and place name tools don't take them into account.
 
 ## Footpaths and tracks
 
@@ -355,8 +346,6 @@ In some regions Google's 3D tiles have modeled trees; in others the forest is on
 ## Attribution & terms
 
 Google imagery and 3D geometry can't be exported, cached beyond the standard HTTP cache, or bulk-downloaded. The Google Maps and Cesium ion logos are always shown in the status bar, with the data providers beside them or, where they don't fit, under *Data sources*.
-
-Tree heights are from the [Meta and WRI Canopy Height Map v2](https://registry.opendata.aws/dataforgood-fb-forests/) and Land Tirol – tiris (both CC BY 4.0), credited under *Data sources* while they show.
 
 Weather data is by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), credited in the time panel next to the forecast, and with the weather layer, whose forecasts come from Météo-France and NOAA. Its free API is for non-commercial use (up to 10,000 requests a day); commercial use needs one of its API plans.
 

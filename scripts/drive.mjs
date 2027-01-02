@@ -5,7 +5,7 @@
 // profile and no API keys: neither out/, nor your settings, nor the Cesium ion quota is touched.
 // The 3D view shows a made-up mountain world (src/renderer/src/testWorld.ts). On Linux the window
 // opens on a virtual display (xvfb-run); elsewhere it stays hidden.
-// Place names, paths, weather and trees (off at first) still come from their free servers, for the real place.
+// Place names, paths and weather still come from their free servers, for the real place.
 // The app keeps running between commands, until `stop` or the next `start`.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -21,8 +21,7 @@ const HELP = `node scripts/drive.mjs <command>
       Build the working tree and launch it, replacing the copy that runs. Takes about 10 s.
       --world     made-up 3D tiles (default), only the terrain globe, or no data, as on a first launch
       --latency   how long the made-up tile server takes to answer (default 20; Google's: about 75)
-      --settings  merged into the default settings, e.g. '{"theme":"light"}'. Trees start turned off: their
-                  heights come from a slow server (10 to 20 s per place); '{"trees":true}' turns them on
+      --settings  merged into the default settings, e.g. '{"theme":"light"}'
       --no-build  launch the last build again
   go LAT LON [--height M] [--heading DEG] [--pitch DEG] [--time YYYY-MM-DDTHH:MM]
       Jump there (height above the ground, default 1500; pitch -20; local time), wait until it has loaded.
@@ -168,7 +167,7 @@ async function start({ world, latency, settings, build: shouldBuild }) {
 
   rmSync(profile, { recursive: true, force: true })
   mkdirSync(profile)
-  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ onboardingComplete: world !== 'none', trees: false, ...extra }))
+  writeFileSync(join(profile, 'settings.json'), JSON.stringify({ onboardingComplete: world !== 'none', ...extra }))
 
   const env = { ...process.env, PHOTOEARTH_USER_DATA: profile }
   for (const name of ['GOOGLE_CLOUD_API_TOKEN', 'CESIUM_ION_API_TOKEN', 'ELECTRON_RENDERER_URL', 'ELECTRON_RUN_AS_NODE']) delete env[name]

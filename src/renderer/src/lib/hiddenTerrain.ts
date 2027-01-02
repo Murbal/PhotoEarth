@@ -159,11 +159,6 @@ export class HiddenTerrain {
     return true
   }
 
-  /** Whether the ground hides a point. True for every point of a box that `hides` is true for. */
-  hidesPoint(x: number, y: number, z: number): boolean {
-    return this.hides([x, y, z, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
-  }
-
   /** Writes the box as seen from above, grown by the slack, into `plan`. */
   private outline(box: BoxLike): void {
     const { eye, east, north, up, slack } = this

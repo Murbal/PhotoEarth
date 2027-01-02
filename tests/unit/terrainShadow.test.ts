@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CLEARANCE_MAX,
   decodeShadow,
+  DIST_MAX,
   encodeShadow,
   fillGaps,
   heightRange,
@@ -10,6 +12,7 @@ import {
   receiverVisibility,
   sampleLevel,
   shadowTop,
+  SUN_ANGULAR_RADIUS,
   terrainLevelFor,
   type ShadowLevel,
   type SunVector
@@ -106,15 +109,33 @@ describe('terrain shadow geometry', () => {
     expect(receiverVisibility(low, 1000, 100)).toBe(1)
   })
 
-  it('round-trips the 16-bit encoding', () => {
+  it('gives coarse far-away tiles the light of the ground they stand for', () => {
+    const cell = 20
+    // Sunlit meadow: the shadow top lies 3 m below the ground. Shaded valley: 200 m above it.
+    const meadow = { top: 997, distance: 10, clearance: 3 }
+    const valley = { top: 1200, distance: 800, clearance: -200 }
+    // Up close, a surface 20 m below the meadow is a real pit, and a tower can rise out of the shadow.
+    expect(receiverVisibility(meadow, 980, cell, 0.5)).toBe(0)
+    expect(receiverVisibility(valley, 1210, cell, 0.5)).toBe(1)
+    // From 50 km up, the same offset is the tile's coarseness, whichever way it goes.
+    expect(receiverVisibility(meadow, 980, cell, 50)).toBe(1)
+    expect(receiverVisibility(valley, 1020, cell, 50)).toBe(0)
+    // What coarseness can't explain still counts: a summit the height grid is too coarse for.
+    expect(receiverVisibility(valley, 1600, cell, 50)).toBe(1)
+  })
+
+  it('round-trips the encoding', () => {
     const base = -500
-    const [r, g, b, a] = encodeShadow(2345.37, 18234, base)
-    const d = decodeShadow(r, g, b, a, base)
-    expect(d.top).toBeCloseTo(2345.37, 0)
+    const roundTrip = (top: number, distance: number, clearance: number) =>
+      decodeShadow(...encodeShadow({ top, distance, clearance }, base), base)
+    const d = roundTrip(2345.37, 18234, -3.2)
     expect(Math.abs(d.top - 2345.37)).toBeLessThanOrEqual(0.125)
-    expect(Math.abs(d.distance - 18234)).toBeLessThanOrEqual(1)
-    expect(decodeShadow(...encodeShadow(Number.NEGATIVE_INFINITY, 0, base), base).top).toBe(base)
-    expect(decodeShadow(...encodeShadow(1e9, 1e9, base), base).top).toBe(base + 65535 * 0.25)
+    // Either may be off by far less than the penumbra they are compared with.
+    expect(Math.abs(d.distance - 18234) * SUN_ANGULAR_RADIUS).toBeLessThan(2)
+    expect(Math.abs(d.clearance + 3.2)).toBeLessThan(0.3)
+    expect(roundTrip(0, 0, 0)).toEqual({ top: 0, distance: 0, clearance: 0 })
+    expect(roundTrip(Number.NEGATIVE_INFINITY, 0, Number.POSITIVE_INFINITY)).toEqual({ top: base, distance: 0, clearance: CLEARANCE_MAX })
+    expect(roundTrip(1e9, 1e9, -1e9)).toEqual({ top: base + 65535 * 0.25, distance: DIST_MAX, clearance: -CLEARANCE_MAX })
   })
 
   it('rasterizes triangles with interpolated heights', () => {

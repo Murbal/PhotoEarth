@@ -40,6 +40,5 @@ export const IPC = {
   weatherForecast: 'weather:forecast',
   weatherRun: 'weather:run',
   weatherGrid: 'weather:grid',
-  mapsResolveShortLink: 'maps:resolve-short-link',
-  canopyBlock: 'canopy:block'
+  mapsResolveShortLink: 'maps:resolve-short-link'
 } as const

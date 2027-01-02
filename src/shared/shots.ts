@@ -51,9 +51,8 @@ export function shotSceneFromSettings(settings: Settings): ShotSceneState {
 }
 
 export function sanitizeShotScene(raw: Json): ShotSceneState {
-  const { trees, paths, ...scene } = sanitizeScene(raw)
-  const known = (key: string) => isObject(raw) && typeof raw[key] === 'boolean'
-  return { ...scene, ...(known('trees') && { trees }), ...(known('paths') && { paths }) }
+  const { paths, ...scene } = sanitizeScene(raw)
+  return { ...scene, ...(isObject(raw) && typeof raw.paths === 'boolean' && { paths }) }
 }
 
 function sanitizeDirection(raw: Json): { azimuth: number; altitude: number } | null {

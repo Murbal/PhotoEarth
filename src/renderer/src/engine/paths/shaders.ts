@@ -95,8 +95,8 @@ void main() {
   outline *= 1.0 - close;
   float alpha = max(line, outline) * v_fade;
 #ifdef PATH_HIDDEN
-  // The globe depth texture holds the 3D tiles (or the terrain) alone, without our trees. What
-  // lies a little behind them is under a modeled tree; farther behind, it is behind a hill.
+  // The globe depth texture holds the 3D tiles (or the terrain) alone. What lies a little behind
+  // them is under a modeled tree; farther behind, it is behind a hill.
   float depth = czm_unpackDepth(texture(czm_globeDepthTexture, gl_FragCoord.xy / czm_viewport.zw));
   if (depth > 0.0 && depth < 1.0) {
     vec4 surface = czm_windowToEyeCoordinates(gl_FragCoord.xy, depth);

@@ -7,6 +7,11 @@
 // height above which a point on that vertical is in sunlight. Any receiver (terrain, a roof, a
 // cliff face inside the cell) is then shaded by comparing its own height with the shadow top,
 // which keeps shadow edges sharp even where the grid is coarser than the geometry.
+//
+// From far away the drawn 3D tiles are coarse, and their surface lies meters to tens of meters
+// off the real ground. Compared with the shadow top as it is, ground that dips below it that way
+// would get dark patches. So each cell also stores its ground's height above the shadow top, and
+// a receiver is only taken off that ground by what the tiles' coarseness can't explain.
 
 /** Mean earth radius, meters. */
 export const EARTH_RADIUS = 6371000
@@ -19,9 +24,14 @@ export const STEP_GROWTH = 0.008
 export const MAX_STEPS = 768
 /** Shadow tops more than this far below the receiver's ground can't shade anything. */
 export const CARE_BELOW = 300
-/** Encoding of the shadow top (16 bits, relative to a base height) and occluder distance. */
+/** Encoding of the shadow top: 16 bits, relative to a base height. */
 export const TOP_STEP = 0.25
-export const DIST_STEP = 2
+/** Farthest encoded occluder; 8 bits, finer steps close by. It only sets the penumbra width. */
+export const DIST_MAX = 262144
+/** Largest encoded height of the ground above or below the shadow top; 8 bits, finest around 0. */
+export const CLEARANCE_MAX = 256
+/** How far off the ground the drawn surface may lie, in meters per meter that a pixel covers there. */
+export const MESH_ERROR_PER_PIXEL = 3
 /** Receiver-side tolerances; both scale with the cell size of the level being read. */
 export const RECEIVER_BIAS = 1.5
 export const RECEIVER_BIAS_PER_CELL = 0.08
@@ -125,6 +135,8 @@ export interface ShadowTop {
   top: number
   /** Distance to the occluder that sets it, meters (0 when nothing occludes). */
   distance: number
+  /** Height of the cell's ground above the shadow top, meters (negative: the ground is shaded). */
+  clearance: number
 }
 
 /**
@@ -149,7 +161,7 @@ export function shadowTop(
 ): ShadowTop {
   const radius = opts.radius ?? EARTH_RADIUS
   const horizontal = Math.hypot(sun.x, sun.y)
-  if (horizontal < 1e-5) return { top: Number.NEGATIVE_INFINITY, distance: 0 }
+  if (horizontal < 1e-5) return { top: Number.NEGATIVE_INFINITY, distance: 0, clearance: Number.POSITIVE_INFINITY }
   const ux = sun.x / horizontal
   const uy = sun.y / horizontal
   const tanAlt = sun.z / horizontal
@@ -186,18 +198,20 @@ export function shadowTop(
       bestD = dc
     }
   }
-  return { top: best, distance: bestD }
+  return { top: best, distance: bestD, clearance: groundHeight - best }
 }
 
-/** 16-bit fixed-point encodings (two RGBA8 channels each) of the shadow top and distance. */
-export function encodeShadow(top: number, distance: number, base: number): [number, number, number, number] {
+/** RGBA8 encoding: the shadow top in two channels, then the occluder distance and the clearance. */
+export function encodeShadow({ top, distance, clearance }: ShadowTop, base: number): [number, number, number, number] {
   const t = Number.isFinite(top) ? Math.min(65535, Math.max(0, Math.floor((top - base) / TOP_STEP + 0.5))) : 0
-  const dd = Math.min(65535, Math.max(0, Math.floor(distance / DIST_STEP + 0.5)))
-  return [t >> 8, t & 255, dd >> 8, dd & 255]
+  const d = Math.floor(Math.sqrt(Math.min(1, distance / DIST_MAX)) * 255 + 0.5)
+  const c = Math.sign(clearance) * Math.sqrt(Math.min(1, Math.abs(clearance) / CLEARANCE_MAX))
+  return [t >> 8, t & 255, d, Math.floor(c * 127 + 127.5)]
 }
 
 export function decodeShadow(r: number, g: number, b: number, a: number, base: number): ShadowTop {
-  return { top: base + (r * 256 + g) * TOP_STEP, distance: (b * 256 + a) * DIST_STEP }
+  const c = (a - 127) / 127
+  return { top: base + (r * 256 + g) * TOP_STEP, distance: (b / 255) ** 2 * DIST_MAX, clearance: c * Math.abs(c) * CLEARANCE_MAX }
 }
 
 export function smoothstep(edge0: number, edge1: number, x: number): number {
@@ -208,11 +222,16 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
 /**
  * Fraction of the sun's disc visible from a receiver at `height` (ellipsoidal) below a cell
  * with the given shadow top. The penumbra widens with occluder distance, as real shadows do.
+ * `metersPerPixel`: what a pixel covers at the receiver, which bounds how exact its height is.
  */
-export function receiverVisibility(s: ShadowTop, height: number, cell: number): number {
+export function receiverVisibility(s: ShadowTop, height: number, cell: number, metersPerPixel = 0): number {
   const penumbra = Math.max(PENUMBRA_MIN + PENUMBRA_MIN_PER_CELL * cell, s.distance * SUN_ANGULAR_RADIUS)
   const bias = RECEIVER_BIAS + RECEIVER_BIAS_PER_CELL * cell
-  return smoothstep(s.top - penumbra, s.top + penumbra, height + bias)
+  const above = height - s.top
+  const error = MESH_ERROR_PER_PIXEL * metersPerPixel
+  // Toward the height of the ground itself, by at most the error.
+  const margin = above + Math.min(error, Math.max(-error, s.clearance - above))
+  return smoothstep(-penumbra, penumbra, margin + bias)
 }
 
 /** Lowest and highest finite height of a grid (NaN cells are unloaded). */

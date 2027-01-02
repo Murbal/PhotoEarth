@@ -119,16 +119,16 @@ describe('settings saved before there was one overlay', () => {
 
 describe('the scene of a composition', () => {
   it('has every layer, as a copy', () => {
-    const s = { ...defaultSettings(), overlay: 'rain' as const, trees: false, paths: true }
+    const s = { ...defaultSettings(), overlay: 'rain' as const, paths: true }
     const scene = shotSceneFromSettings(s)
-    expect(scene).toMatchObject({ overlay: 'rain', trees: false, paths: true })
+    expect(scene).toMatchObject({ overlay: 'rain', paths: true })
     expect(sanitizeShotScene(JSON.parse(JSON.stringify(scene)))).toEqual(scene)
     scene.nightSky.labels = false
     expect(s.nightSky.labels).toBe(true)
   })
 
-  it('leaves out trees and paths where an older one does not say', () => {
-    const scene = sanitizeShotScene({ lighting: 'sun', lightPollution: { enabled: true } })
+  it('leaves out paths where an older one does not say, and the trees there used to be', () => {
+    const scene = sanitizeShotScene({ lighting: 'sun', trees: true, lightPollution: { enabled: true } })
     expect(scene.overlay).toBe('light-pollution')
     expect('trees' in scene || 'paths' in scene).toBe(false)
   })

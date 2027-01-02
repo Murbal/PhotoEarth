@@ -80,7 +80,7 @@ describe('terrain skyline', () => {
       const sun = { x: Math.sin(az * DEG) * Math.cos(alt * DEG), y: Math.cos(az * DEG) * Math.cos(alt * DEG), z: Math.sin(alt * DEG) }
       const top = shadowTop(levels, 0, 0, ground, cell, sun, opts)
       // Half the disc visible ⇔ receiver + bias above the shadow top (no penumbra needed here).
-      const litByShadow = receiverVisibility({ top: top.top, distance: 0 }, ground, cell) > 0.5
+      const litByShadow = receiverVisibility({ ...top, distance: 0 }, ground, cell) > 0.5
       expect(alt > skyline, `az ${az.toFixed(1)}° alt ${alt.toFixed(2)}°`).toBe(litByShadow)
       checked++
     }

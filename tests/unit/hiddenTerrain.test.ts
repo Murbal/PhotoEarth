@@ -82,6 +82,8 @@ function sees(ground: Ground, eye: Vec, to: Vec): boolean {
 const root = tree(mountains, -16_000, -12_000, 32_000, 500)
 const tiles = leaves(root)
 const up: Vec = [0, 0, 1]
+/** A point, as the smallest box there is. */
+const hidesPoint = (t: HiddenTerrain, x: number, y: number, z: number): boolean => t.hides([x, y, z, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
 const table = (ground: Ground, all: Place[], eye: Vec, slack: number): HiddenTerrain => {
   const t = new HiddenTerrain()
   t.begin(eye, up, slack)
@@ -116,9 +118,9 @@ describe('hidden terrain', () => {
     const t = table(mountains, tiles, eye, 0.5)
     // The valley between the two ranges, and a place right in front.
     const valley = world(200, 8500, mountains(200, 8500))
-    expect(t.hidesPoint(...valley)).toBe(true)
-    expect(t.hidesPoint(...world(0, 300, mountains(0, 300) + 50))).toBe(false)
-    expect(t.hidesPoint(...world(200, 8500, 6000))).toBe(false)
+    expect(hidesPoint(t, ...valley)).toBe(true)
+    expect(hidesPoint(t, ...world(0, 300, mountains(0, 300) + 50))).toBe(false)
+    expect(hidesPoint(t, ...world(200, 8500, 6000))).toBe(false)
   })
 
   it('isn’t misled by an enormous neighbor whose box reaches below everything', () => {
@@ -150,7 +152,6 @@ describe('hidden tiles by pass', () => {
   const FLIGHT = 4
   const MOST_DETAILED = 6
   // Behind the first range.
-  const valley = world(200, 8500, mountains(200, 8500))
   const at = (x: number, above: number): PassView => {
     const [px, py, pz] = world(x, 0, mountains(x, 0) + above)
     return { px, py, pz, sseScale: 1200, maximumError: 2 }
@@ -165,7 +166,6 @@ describe('hidden tiles by pass', () => {
     const h = new HiddenTiles()
     expect(pass(h, RENDER, at(0, 2))).not.toBe(0)
     expect(hidden(h)).toBeGreaterThan(0)
-    expect(h.hidesPoint(...valley)).toBe(true)
     for (const kind of [PICK, MOST_DETAILED]) {
       expect(pass(h, kind, at(0, 2))).toBe(0)
       expect(hidden(h)).toBe(0)
@@ -214,6 +214,6 @@ describe('hidden tiles by pass', () => {
     pass(h, RENDER, at(0, 2))
     h.clear()
     expect(h.look).toBe(0)
-    expect(h.hidesPoint(...valley)).toBe(false)
+    expect(hidden(h)).toBe(0)
   })
 })

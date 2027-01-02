@@ -1,6 +1,5 @@
 // Types shared by the main, preload and renderer processes.
 
-import type { CanopyBlockRequest, CanopyBlockResult } from './canopy'
 import type { WeatherGridRequest, WeatherGridResult, WeatherModelId, WeatherRunResult } from './weatherGrid'
 import type { ParsedLocation } from './coords'
 
@@ -181,12 +180,6 @@ export interface SceneSettings {
   placeLabels: boolean
   /** Footpaths and tracks near the camera, on the ground and, more faintly, behind trees. */
   paths: boolean
-  /**
-   * Trees drawn near a low camera where the 3D tiles are flat, from Meta / WRI tree heights; in
-   * Tyrol, trees and buildings from Land Tirol's laser scan. Sends the area around the camera
-   * to Meta's AWS bucket (and Land Tirol's map server).
-   */
-  trees: boolean
   lighting: LightingMode
   shadows: boolean
   /** 3D night sky simulation (Milky Way, stars, constellations & labels). */
@@ -358,8 +351,8 @@ export interface ProfilePatch {
   locationId?: string | null
 }
 
-/** The scene captured with a viewfinder composition. Older ones don't say whether trees and paths showed. */
-export type ShotSceneState = Omit<SceneSettings, 'trees' | 'paths'> & Partial<Pick<SceneSettings, 'trees' | 'paths'>>
+/** The scene captured with a viewfinder composition. Older ones don't say whether paths showed. */
+export type ShotSceneState = Omit<SceneSettings, 'paths'> & Partial<Pick<SceneSettings, 'paths'>>
 
 /** Instantaneous sky & vantage readings at capture time, for comparing compositions. */
 export interface ShotMeta {
@@ -703,10 +696,6 @@ export interface PhotoEarthApi {
   maps: {
     /** Follows a maps.app.goo.gl / goo.gl/maps link to its google.com/maps URL (online, no key). */
     resolveShortLink(url: string): Promise<Result<ResolvedMapsLink>>
-  }
-  canopy: {
-    /** One 512 × 512 block of tree (and building) heights. */
-    block(request: CanopyBlockRequest): Promise<CanopyBlockResult>
   }
   /** Asks the operating system where this device is (it may ask the user for permission first). */
   deviceLocation(): Promise<DeviceLocationResult>
