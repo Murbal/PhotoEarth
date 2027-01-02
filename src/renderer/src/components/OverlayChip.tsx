@@ -1,4 +1,5 @@
 import { weatherModel } from '@shared/weatherGrid'
+import { ELEVATION_GRADIENT, elevationLabels } from '../lib/elevation'
 import { OVERLAY_LIST } from '../lib/layers'
 import { estimateFromZone, rgbCss, ZONES } from '../lib/skyBrightness'
 import { formatClock, formatShortDate, utcToZoned } from '../lib/time'
@@ -18,11 +19,15 @@ function zoneTitle(i: number): string {
 
 function Legend() {
   const overlay = useAppStore((s) => s.settings.overlay)
-  const imperial = useAppStore((s) => s.settings.units === 'imperial')
+  const units = useAppStore((s) => s.settings.units)
   const zones = useAppStore((s) => s.settings.lightPollution.source === 'atlas-2025')
   if (overlay === 'none' || overlay === 'slopes') return null
-  const labels =
-    overlay === 'clouds' ? ['Low', 'Mid', 'High'] : overlay === 'light-pollution' ? ['Dark', 'Bright'] : imperial ? ['0.01', '0.06', '0.2', '0.6 in/h'] : ['0.1', '1.5', '5', '15 mm/h']
+  const labels = {
+    clouds: ['Low', 'Mid', 'High'],
+    rain: units === 'imperial' ? ['0.01', '0.06', '0.2', '0.6 in/h'] : ['0.1', '1.5', '5', '15 mm/h'],
+    'light-pollution': ['Dark', 'Bright'],
+    elevation: elevationLabels(units)
+  }[overlay]
   return (
     <span className="overlay-legend">
       {overlay === 'light-pollution' && zones ? (
@@ -32,7 +37,7 @@ function Legend() {
           ))}
         </span>
       ) : (
-        <span className={`legend-bar ${overlay}`} />
+        <span className={`legend-bar ${overlay}`} style={overlay === 'elevation' ? { background: ELEVATION_GRADIENT } : undefined} />
       )}
       <span className="legend-labels">
         {labels.map((label) => (
@@ -67,10 +72,16 @@ function useWeatherNote(): { text: string | null; title?: string; warn?: boolean
 export function OverlayChip() {
   const overlay = useAppStore((s) => OVERLAY_LIST.find((o) => o.id === s.settings.overlay))
   const loading = useAppStore((s) => s.weatherLayer.status === 'loading')
+  const noHeights = useAppStore((s) => !s.tilesetReady && !s.terrainReady)
   const patch = useAppStore((s) => s.patchSettings)
   const weather = useWeatherNote()
   if (!overlay) return null
-  const note = overlay.id === 'clouds' || overlay.id === 'rain' ? weather : { text: null, title: overlay.title }
+  const note =
+    overlay.id === 'clouds' || overlay.id === 'rain'
+      ? weather
+      : overlay.id === 'elevation' && noHeights
+        ? { text: 'no terrain loaded', title: 'Heights come from the 3D tiles or the terrain, which need a Cesium ion token (Settings)', warn: true }
+        : { text: null, title: overlay.title }
   const busy = loading && note === weather
   return (
     <span className={`panel chip ${note.warn ? 'warn' : ''}`} role="status" title={note.title}>

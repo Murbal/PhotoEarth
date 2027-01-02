@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { GLOBE_SHADER, GLOBE_WEATHER_SHADER } from '@renderer/engine/GlobeMaterial'
+import { GLOBE_SHADER, GLOBE_BARE_SHADER } from '@renderer/engine/GlobeMaterial'
+import { ELEVATION_RECEIVER_GLSL } from '@renderer/engine/ElevationLayer'
 import { LIGHT_POLLUTION_RECEIVER_GLSL } from '@renderer/engine/LightPollution'
 import {
   LABELS_FS,
@@ -40,7 +41,7 @@ function declaredNames(source: string): string[] {
 describe('GLSL sources', () => {
   const sources = {
     GLOBE_SHADER,
-    GLOBE_WEATHER_SHADER,
+    GLOBE_BARE_SHADER,
     COMPUTE_VS,
     COMPUTE_FS,
     RECEIVER_GLSL,
@@ -48,6 +49,7 @@ describe('GLSL sources', () => {
     VIEWSHED_RECEIVER_GLSL,
     LIGHT_POLLUTION_RECEIVER_GLSL,
     WEATHER_RECEIVER_GLSL,
+    ELEVATION_RECEIVER_GLSL,
     MILKY_WAY_VS,
     MILKY_WAY_FS,
     STARS_VS,
@@ -64,7 +66,7 @@ describe('GLSL sources', () => {
   })
 
   it('names no normals in the material for terrain without them, or Cesium leaves it out', () => {
-    expect(GLOBE_WEATHER_SHADER).not.toMatch(/normalEC|slope/)
+    expect(GLOBE_BARE_SHADER).not.toMatch(/normalEC|slope/)
   })
 
   it('catches a reserved name', () => {

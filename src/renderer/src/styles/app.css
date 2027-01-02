@@ -900,8 +900,8 @@ input[type='checkbox']:disabled {
 
 .overlay-tiles {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px 8px;
   align-items: start;
   padding-top: 4px;
 }
@@ -948,6 +948,11 @@ input[type='checkbox']:disabled {
 
 .overlay-swatch.light-pollution {
   background: linear-gradient(135deg, #111, #1f45c9 20%, #1f9a30 40%, #b9a92c 58%, #ff8a3c 72%, #ff6a5c 86%, #eee);
+}
+
+/* ELEVATION_STOPS. */
+.overlay-swatch.elevation {
+  background: linear-gradient(135deg, #2a7f8e, #3f9e57, #a6c94a, #f2d34f, #e8833a, #a3396b, #f4ecf7);
 }
 
 .overlay-swatch.slopes {

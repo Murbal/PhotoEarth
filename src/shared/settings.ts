@@ -36,7 +36,7 @@ export const SCROLL_GESTURES: readonly ScrollGesture[] = ['auto', 'pan', 'zoom']
 export const LIGHT_POLLUTION_SOURCES: readonly LightPollutionSourceId[] = ['atlas-2025', 'black-marble']
 /** Hosts of the light pollution tiles, allowed by the CSP (src/main/security.ts). */
 export const LIGHT_POLLUTION_ORIGINS: readonly string[] = ['https://djlorenz.github.io', 'https://gibs.earthdata.nasa.gov']
-export const OVERLAYS: readonly OverlayId[] = ['none', 'clouds', 'rain', 'light-pollution', 'slopes']
+export const OVERLAYS: readonly OverlayId[] = ['none', 'clouds', 'rain', 'light-pollution', 'elevation', 'slopes']
 export const SLOPE_SURFACES: readonly SlopeSurface[] = ['photo', 'clay']
 export const IMAGERY_TYPES: readonly ImageryType[] = ['roadmap', 'terrain']
 export const SENSOR_IDS: readonly SensorId[] = ['ff', 'apsc', 'apsc-canon', 'm43', '1in', 'mf44', 'phone', 'custom']
@@ -99,6 +99,7 @@ export function defaultScene(): SceneSettings {
     overlay: 'none',
     lightPollution: { opacity: 0.5, source: 'atlas-2025' },
     weatherLayer: { opacity: 0.5 },
+    elevationLayer: { opacity: 0.5 },
     slopeSurface: 'photo',
     placeLabels: true,
     paths: false,
@@ -245,6 +246,7 @@ export function sanitizeScene(raw: Json): SceneSettings {
   const r = isObject(raw) ? raw : {}
   const lp = isObject(r.lightPollution) ? r.lightPollution : {}
   const wx = isObject(r.weatherLayer) ? r.weatherLayer : {}
+  const el = isObject(r.elevationLayer) ? r.elevationLayer : {}
   const ns = isObject(r.nightSky) ? r.nightSky : {}
   return {
     overlay: oneOf(r.overlay, OVERLAYS, overlayBefore(r)),
@@ -253,6 +255,7 @@ export function sanitizeScene(raw: Json): SceneSettings {
       source: oneOf(lp.source, LIGHT_POLLUTION_SOURCES, d.lightPollution.source)
     },
     weatherLayer: { opacity: num(wx.opacity, d.weatherLayer.opacity, 0, 1) },
+    elevationLayer: { opacity: num(el.opacity, d.elevationLayer.opacity, 0, 1) },
     slopeSurface: oneOf(r.slopeSurface ?? r.lightPreview, SLOPE_SURFACES, d.slopeSurface),
     placeLabels: bool(r.placeLabels, d.placeLabels),
     paths: bool(r.paths, d.paths),
