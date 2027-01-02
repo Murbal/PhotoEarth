@@ -5,7 +5,9 @@ import {
   COURSE_STEP,
   groundAlong,
   joinLines,
+  levelGround,
   meetHeights,
+  meetings,
   nearestLines,
   pathFocus,
   pathLevelAt,
@@ -108,6 +110,21 @@ describe('courseOf', () => {
   it('has nothing for a line without length', () => expect(courseOf(plan([3, 3, 3, 3]))).toBeNull())
 })
 
+const flatCourse = (x0: number, y0: number, dx: number, dy: number, n: number): PathCourse => ({
+  kind: 'path',
+  n,
+  x: Float64Array.from({ length: n }, (_, i) => x0 + i * dx),
+  y: Float64Array.from({ length: n }, (_, i) => y0 + i * dy),
+  bridge: none(n)
+})
+
+/** The ground below a single line, all steps taken. */
+const groundBelow = (surface: Float64Array, step = COURSE_STEP): Float64Array => {
+  const ground = [groundAlong(surface, none(surface.length), step)]
+  levelGround([flatCourse(0, 0, step, 0, surface.length)], ground, step)
+  return ground[0]
+}
+
 describe('groundAlong', () => {
   const slope = Float64Array.from({ length: 80 }, (_, i) => 300 + i * 1.2)
 
@@ -116,19 +133,13 @@ describe('groundAlong', () => {
   })
   it('takes modeled trees off a slope', () => {
     const wooded = slope.map((h, i) => h + (i % 9 > 2 ? 8 + (i % 4) * 3 : 0))
-    groundAlong(wooded, none(80)).forEach((g, i) => i > 8 && i < 71 && expect(Math.abs(g - slope[i])).toBeLessThan(3))
-  })
-  it('limits how steeply a line climbs onto a cliff read by mistake', () => {
-    const g = groundAlong(slope.map((h, i) => (i > 40 ? h + 60 : h)), none(80))
-    for (let i = 1; i < 80; i++) expect(g[i] - g[i - 1]).toBeLessThanOrEqual(0.8 * COURSE_STEP + 1e-9)
+    groundBelow(wooded).forEach((g, i) => i > 8 && i < 71 && expect(Math.abs(g - slope[i])).toBeLessThan(3))
   })
   it('does the same with points farther apart', () => {
     const coarse = Float64Array.from({ length: 40 }, (_, i) => 300 + i * 6)
-    groundAlong(coarse, none(40), 20).forEach((g, i) => expect(g).toBeCloseTo(coarse[i], 6))
-    const roof = groundAlong(coarse.map((h, i) => (i === 20 ? h + 15 : h)), none(40), 20)
+    groundBelow(coarse, 20).forEach((g, i) => expect(g).toBeCloseTo(coarse[i], 6))
+    const roof = groundBelow(coarse.map((h, i) => (i === 20 ? h + 15 : h)), 20)
     expect(Math.abs(roof[20] - coarse[20])).toBeLessThan(4)
-    const cliff = groundAlong(coarse.map((h, i) => (i > 20 ? h + 200 : h)), none(40), 20)
-    for (let i = 1; i < 40; i++) expect(cliff[i] - cliff[i - 1]).toBeLessThanOrEqual(0.8 * 20 + 1e-9)
   })
   it('keeps bridges up', () => {
     const river = Float64Array.from({ length: 40 }, () => 100)
@@ -144,12 +155,86 @@ describe('groundAlong', () => {
   })
 })
 
-const flatCourse = (x0: number, y0: number, dx: number, dy: number, n: number): PathCourse => ({
-  kind: 'path',
-  n,
-  x: Float64Array.from({ length: n }, (_, i) => x0 + i * dx),
-  y: Float64Array.from({ length: n }, (_, i) => y0 + i * dy),
-  bridge: none(n)
+const steepest = (ground: Float64Array[], step = COURSE_STEP): number =>
+  Math.max(...ground.flatMap((g) => [...g].slice(1).map((h, i) => Math.abs(h - g[i]) / step)))
+
+describe('levelGround', () => {
+  it('keeps slopes as they are', () => {
+    const slope = Float64Array.from({ length: 80 }, (_, i) => 300 + i * 1.2)
+    const ground = [slope.slice()]
+    levelGround([flatCourse(0, 0, 4, 0, 80)], ground)
+    ground[0].forEach((g, i) => expect(g).toBeCloseTo(slope[i], 6))
+  })
+  it('keeps a line on its slope where the top of a cliff was read beside it', () => {
+    for (const step of [4, 20]) {
+      const slope = Float64Array.from({ length: 80 }, (_, i) => 300 + i * 0.3 * step)
+      // Across the middle, and up to the end.
+      for (const to of [60, 80]) {
+        const ground = [slope.map((h, i) => (i > 40 && i < to ? h + 50 * step : h))]
+        levelGround([flatCourse(0, 0, step, 0, 80)], ground, step)
+        ground[0].forEach((g, i) => expect(Math.abs(g - slope[i])).toBeLessThan(0.6 * step))
+      }
+    }
+  })
+  it('brings a short line read off a cliff down to the one it leaves, and those leading on from it', () => {
+    const courses = [flatCourse(0, 0, 4, 0, 60), flatCourse(100, 0, 0, 4, 10), flatCourse(100, 36, 4, 0, 8)]
+    const ground = [300, 460, 455].map((h, k) => new Float64Array(courses[k].n).fill(h))
+    levelGround(courses, ground)
+    meetHeights(courses, ground)
+    for (const g of ground) for (const h of g) expect(h).toBeCloseTo(300, 6)
+  })
+  it('follows a slope too steep for a path, but for a limit on it', () => {
+    const steep = Float64Array.from({ length: 100 }, (_, i) => 300 + i * 3.8)
+    const ground = [steep.slice()]
+    levelGround([flatCourse(0, 0, 4, 0, 100)], ground)
+    expect(ground[0][99]).toBeGreaterThan(300 + 99 * 3.1)
+  })
+  it('leaves a bridge up above a path that ends below it', () => {
+    const bridge = flatCourse(0, 0, 4, 0, 60)
+    bridge.bridge.fill(1)
+    const courses = [bridge, flatCourse(120, 0, 0, 4, 30)]
+    const ground = [new Float64Array(60).fill(400), new Float64Array(30).fill(300)]
+    levelGround(courses, ground)
+    expect(ground[0].every((h) => h === 400)).toBe(true)
+  })
+  it('keeps heights from coarse tiles out of view away from the others', () => {
+    // One line leads out of view, where only a tile of the whole earth is loaded; another meets it there.
+    const courses = [flatCourse(0, 0, 4, 0, 60), flatCourse(160, 0, 0, 4, 30), flatCourse(80, 0, 0, 4, 30)]
+    const errors = [new Float64Array(60).fill(5).fill(3e5, 30), new Float64Array(30).fill(5), new Float64Array(30).fill(10)]
+    for (const junk of [-5.8e6, 5000]) {
+      const surface = courses.map((c, k) => Float64Array.from({ length: c.n }, (_, i) => (errors[k][i] > 1000 ? junk : 300)))
+      const ground = surface.map((h, k) => groundAlong(h, courses[k].bridge, COURSE_STEP, errors[k]))
+      const met = meetings(courses)
+      levelGround(courses, ground, COURSE_STEP, met, errors)
+      meetHeights(courses, ground, COURSE_STEP, met)
+      expect(steepest(ground)).toBeLessThan(0.9)
+      // Next to them a few points are smoothed with them.
+      for (const h of ground[0].slice(0, 25)) expect(h).toBeCloseTo(300, 6)
+      for (const h of ground[2]) expect(h).toBeCloseTo(300, 6)
+      // It is led to the other one, which is at most a step's climb off there, and smoothed.
+      for (const h of ground[1]) expect(Math.abs(h - 300)).toBeLessThan(12)
+    }
+  })
+  it('leaves unread parts unread', () => {
+    const ground = [new Float64Array(40).fill(300).fill(NaN, 10, 20).fill(420, 30)]
+    levelGround([flatCourse(0, 0, 4, 0, 40)], ground)
+    expect([...ground[0]].map(Number.isNaN)).toEqual(Array.from({ length: 40 }, (_, i) => i >= 10 && i < 20))
+    expect(ground[0][39]).toBeCloseTo(300, 6)
+  })
+})
+
+describe('meetings', () => {
+  it('finds ends at other lines and the ends of a ring, not the neighbors of an end', () => {
+    const through = flatCourse(0, 0, 4, 0, 40)
+    const ring = courseOf(plan([0, 200, 80, 200, 80, 280, 0, 280, 0, 200]))!
+    const met = meetings([through, flatCourse(80, 0, 0, 4, 30), ring])
+    expect(met).toEqual([
+      { course: 1, end: 0, other: 0, at: 20, passing: true, below: false },
+      { course: 2, end: 0, other: 2, at: ring.n - 1, passing: false, below: false },
+      { course: 2, end: ring.n - 1, other: 2, at: 0, passing: false, below: false }
+    ])
+    expect(meetings([flatCourse(0, 0, 1, 0, 2)])).toEqual([])
+  })
 })
 
 describe('meetHeights', () => {
@@ -167,6 +252,19 @@ describe('meetHeights', () => {
     const ground = [101, 104, 99].map((h) => new Float64Array(30).fill(h))
     meetHeights(courses, ground)
     expect([ground[0][29], ground[1][0], ground[2][0]]).toEqual([99, 99, 99])
+  })
+  it('spreads the difference over a short line instead of bending its end', () => {
+    const courses = [flatCourse(0, 0, 4, 0, 40), flatCourse(80, 0, 0, 4, 4)]
+    const ground = [new Float64Array(40).fill(100), new Float64Array(4).fill(106)]
+    meetHeights(courses, ground)
+    expect(ground[1][0]).toBe(100)
+    expect(steepest(ground)).toBeLessThan(0.2)
+  })
+  it('follows a line that is itself led to another', () => {
+    const courses = [flatCourse(0, 0, 4, 0, 40), flatCourse(80, 0, 0, 4, 30), flatCourse(80, 20, 4, 0, 30)]
+    const ground = [100, 106, 106].map((h, k) => new Float64Array(courses[k].n).fill(h))
+    meetHeights(courses, ground)
+    expect(ground[2][0]).toBeCloseTo(ground[1][5], 1)
   })
 })
 

@@ -12,8 +12,8 @@ export class PathHeights {
   readonly surface: Float64Array[]
   /** Courses whose heights changed since this was last cleared. */
   readonly changed = new Set<number>()
-  /** How coarse the source of each height was: finer ones replace it. */
-  private readonly errors: Float64Array[]
+  /** How coarse the source of each height was (Infinity: there is none): finer ones replace it. */
+  readonly errors: Float64Array[]
   private readonly minX: number = Infinity
   private readonly minY: number = Infinity
   private readonly bin: number = MIN_BIN

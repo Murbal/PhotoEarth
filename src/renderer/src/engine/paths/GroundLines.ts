@@ -24,7 +24,7 @@ import {
   type Scene
 } from 'cesium'
 import { PathHeights } from '../../lib/pathHeights'
-import { groundAlong, MAX_GAP, meetHeights, ribbon, RIBBON_STRIDE, type PathCourse } from '../../lib/paths'
+import { groundAlong, levelGround, MAX_GAP, meetHeights, meetings, ribbon, RIBBON_STRIDE, type Meeting, type PathCourse } from '../../lib/paths'
 import { appState } from '../../store/appStore'
 import { LocalFrame, yieldToMain } from '../shadows/HeightField'
 import { PATH_FS, PATH_VS } from './shaders'
@@ -82,8 +82,10 @@ export abstract class GroundLines<A extends LineArea = LineArea> {
   protected courses: PathCourse[] = []
   /** The surface heights read so far at the points of the courses. */
   private heights = new PathHeights([])
-  /** The ground along each course, before they meet: estimated again where heights changed. */
+  /** The ground along each course by its own heights alone: estimated again where they changed. */
   private grounds: Float64Array[] = []
+  /** Where the courses meet; null until it is needed. */
+  private met: Meeting[] | null = null
   /** Tiles whose heights have been read. */
   private readTiles = new WeakSet<MeshTile>()
   private reading = false
@@ -152,6 +154,7 @@ export abstract class GroundLines<A extends LineArea = LineArea> {
     this.courses = courses
     this.heights = new PathHeights(courses)
     this.grounds = courses.map((c) => new Float64Array(c.n).fill(NaN))
+    this.met = null
     this.readTiles = new WeakSet()
     this.stale = true
     this.readAt = -Infinity
@@ -276,7 +279,7 @@ export abstract class GroundLines<A extends LineArea = LineArea> {
     const { step } = area
     let sliceStart = performance.now()
     for (const k of heights.changed) {
-      grounds[k] = groundAlong(heights.surface[k], courses[k].bridge, step)
+      grounds[k] = groundAlong(heights.surface[k], courses[k].bridge, step, heights.errors[k])
       heights.changed.delete(k)
       // What is done here stays; the rest follows when the camera rests again.
       this.stale = true
@@ -284,9 +287,15 @@ export abstract class GroundLines<A extends LineArea = LineArea> {
       if (!(await this.pause(run))) return
       sliceStart = performance.now()
     }
+    if (!this.met) {
+      this.met = meetings(courses, step)
+      if (!(await this.pause(run))) return
+    }
     const ground = grounds.map((g) => g.slice())
+    levelGround(courses, ground, step, this.met, heights.errors)
+    if (!(await this.pause(run))) return
     this.complete(ground, step)
-    meetHeights(courses, ground, step)
+    meetHeights(courses, ground, step, this.met)
     if (!(await this.pause(run))) return
     const { x, y } = this.cameraAt
     const near = (px: number, py: number): boolean => area.fine && Math.hypot(px - x, py - y) < FINE_WITHIN
