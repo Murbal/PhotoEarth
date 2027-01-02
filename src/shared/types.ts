@@ -79,7 +79,7 @@ export interface ViewfinderSettings {
  * What colors the ground. One at a time: two would blend into colors neither legend has.
  * `slopes` shades slopes by their angle to the sun.
  */
-export type OverlayId = 'none' | 'clouds' | 'rain' | 'light-pollution' | 'slopes'
+export type OverlayId = 'none' | 'clouds' | 'rain' | 'light-pollution' | 'elevation' | 'slopes'
 
 /**
  * Where the light pollution overlay comes from. `atlas-2025`: David Lorenz's Light Pollution
@@ -95,6 +95,11 @@ export interface LightPollutionSettings {
 
 /** The forecast clouds and rain draped on the ground. */
 export interface WeatherLayerSettings {
+  opacity: number
+}
+
+/** The ground colored by its height above sea level. */
+export interface ElevationLayerSettings {
   opacity: number
 }
 
@@ -175,6 +180,7 @@ export interface SceneSettings {
   lightPollution: LightPollutionSettings
   /** Loads the area in view from Open-Meteo's AWS bucket. */
   weatherLayer: WeatherLayerSettings
+  elevationLayer: ElevationLayerSettings
   slopeSurface: SlopeSurface
   /** Place names on the map. */
   placeLabels: boolean

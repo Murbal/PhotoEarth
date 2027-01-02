@@ -51,6 +51,7 @@ import { appState, useAppStore, type AppState, type Destination, type ViewshedPi
 import type { StandSpot } from '../lib/standFinder'
 import { AlignmentTool } from './AlignmentTool'
 import { CameraController, EYE_LEVEL_MAX_AGL, type FlyToLocationOptions } from './CameraController'
+import { ElevationLayer } from './ElevationLayer'
 import { FaceLightTool } from './FaceLightTool'
 import { GlobeMaterial } from './GlobeMaterial'
 import { GoogleImagery } from './GoogleImagery'
@@ -127,6 +128,7 @@ export class Engine {
   readonly imagery: GoogleImagery
   readonly lightPollution: LightPollution
   readonly weather: WeatherLayer
+  readonly elevation: ElevationLayer
   readonly labels: PlaceLabels
   private readonly placeTiles: PlaceTiles
   readonly camera: CameraController
@@ -254,6 +256,7 @@ export class Engine {
       () => this.overlayView(),
       () => this.applyGlobeOverlays()
     )
+    this.elevation = new ElevationLayer(scene)
     this.tiles = new TilesetManager(scene, {
       onError: tiles.error,
       onReady: () => {
@@ -264,7 +267,7 @@ export class Engine {
         appState().set({ pendingTiles: pending })
         if (pending === 0) this.scheduleRefresh()
       }
-    }, this.terrainShadows.binding, this.viewshed.binding, this.lightPollution.binding, this.weather.binding)
+    }, this.terrainShadows.binding, this.viewshed.binding, this.lightPollution.binding, this.weather.binding, this.elevation.binding)
     this.terrain = new TerrainManager(terrain.error, () => {
       terrain.ready()
       appState().set({ terrainReady: true })
@@ -304,7 +307,7 @@ export class Engine {
       () => (appState().tilesetReady ? this.tiles.tileset : null)
     )
     scene.primitives.add(this.routes)
-    this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed, this.weather.binding)
+    this.globeMaterial = new GlobeMaterial(scene, this.terrainShadows, this.viewshed, this.weather.binding, this.elevation.binding)
     this.profile = new ProfileTool(
       this.widget,
       (points) => this.sampleProfile(points),
@@ -406,6 +409,7 @@ export class Engine {
     this.imagery.destroy()
     this.lightPollution.destroy()
     this.weather.destroy()
+    this.elevation.destroy()
     this.labels.destroy()
     this.terrainShadows.destroy()
     this.viewshed.destroy()
@@ -580,6 +584,7 @@ export class Engine {
     s.push(useAppStore.subscribe((st) => pathsHeight(st.camera, st.target), (agl) => this.weather.setHeight(agl)))
     s.push(useAppStore.subscribe((st) => st.panels.time, (open) => open && this.weather.refresh()))
     s.push(subscribeJson((st) => [st.settings.overlay, st.settings.weatherLayer.opacity], () => this.applyWeather()))
+    s.push(subscribeJson((st) => st.settings.elevationLayer.opacity, () => this.applyGlobeOverlays()))
     s.push(useAppStore.subscribe((st) => st.sun, () => {
       this.updateTerrainSun()
       this.updateNightSky()
@@ -694,7 +699,10 @@ export class Engine {
     // Neither the globe nor the 3D Tiles are shaded by day and night under a data overlay, so
     // its colors read as its legend says.
     this.sun.setUnlit(this.lightPollution.shown)
-    const { lighting, overlay, slopeSurface } = appState().settings
+    const { tilesetReady, settings } = appState()
+    const { lighting, overlay, slopeSurface } = settings
+    // The smooth globe that stands in for missing terrain has no heights to color.
+    this.elevation.configure(overlay === 'elevation' && (tilesetReady || this.terrain.available), settings.elevationLayer.opacity)
     const clay = overlay === 'slopes' && slopeSurface === 'clay' && lighting === 'sun'
     this.globeMaterial.apply(this.scene.globe.show, this.terrainShadows.ready, this.viewshed.ready, clay)
   }

@@ -102,6 +102,17 @@ export const OVERLAY_LIST: readonly Overlay[] = [
     }
   },
   {
+    id: 'elevation',
+    command: 'toggle-elevation',
+    label: 'Elevation',
+    title: 'Height above sea level. Buildings and trees are colored by their own height',
+    keywords: 'terrain height altitude relief hypsometric tint topographic',
+    opacity: {
+      get: (s) => s.elevationLayer.opacity,
+      set: (d, opacity) => void (d.elevationLayer.opacity = opacity)
+    }
+  },
+  {
     id: 'slopes',
     command: 'toggle-light-preview',
     label: 'Light on slopes',

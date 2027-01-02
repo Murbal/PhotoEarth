@@ -1,4 +1,5 @@
 import { Material, Matrix4, type Scene } from 'cesium'
+import { ELEVATION_RECEIVER_GLSL, ELEVATION_UNIFORMS, type ElevationBinding } from './ElevationLayer'
 import { RECEIVER_GLSL } from './shadows/shaders'
 import { RECEIVER_UNIFORMS, type TerrainShadows } from './TerrainShadows'
 import { VIEWSHED_RECEIVER_GLSL } from './viewshed/shaders'
@@ -7,13 +8,14 @@ import { WEATHER_RECEIVER_GLSL, WEATHER_UNIFORMS, type WeatherBinding } from './
 
 /**
  * The terrain globe's overlays, for when it stands in for the 3D Tiles (none loaded, or
- * unavailable): heightmap terrain shadows, the weather and the viewshed, the same layers the 3D Tiles get
- * from their custom shader. The result alpha-blends over the draped imagery.
+ * unavailable): heightmap terrain shadows, the weather, elevation and the viewshed, the same layers
+ * the 3D Tiles get from their custom shader. The result alpha-blends over the draped imagery.
  */
 export const GLOBE_SHADER = /* glsl */ `
 ${RECEIVER_GLSL}
 ${VIEWSHED_RECEIVER_GLSL}
 ${WEATHER_RECEIVER_GLSL}
+${ELEVATION_RECEIVER_GLSL}
 void pe_over(inout vec3 color, inout float alpha, vec3 src, float srcAlpha) {
   float outAlpha = srcAlpha + alpha * (1.0 - srcAlpha);
   if (outAlpha > 0.0) {
@@ -39,6 +41,11 @@ czm_material czm_getMaterial(czm_materialInput materialInput) {
     pe_over(color, alpha, wx.rgb, wx.a);
   }
 
+  vec4 el = pe_elevation(-materialInput.positionToEyeEC);
+  if (el.a > 0.0) {
+    pe_over(color, alpha, el.rgb, el.a);
+  }
+
   vec4 vs = pe_viewshedOverlay(-materialInput.positionToEyeEC);
   if (vs.a > 0.0) {
     pe_over(color, alpha, vs.rgb, vs.a);
@@ -51,16 +58,19 @@ czm_material czm_getMaterial(czm_materialInput materialInput) {
 `
 
 /**
- * The weather alone, for a globe without real terrain (no Cesium ion token). Cesium leaves out a
- * material whose source names surface normals where the terrain has none.
+ * The weather and elevation alone, for terrain without surface normals, such as the smooth globe
+ * there is without a Cesium ion token. Cesium leaves out a material whose source names normals there.
  */
-export const GLOBE_WEATHER_SHADER = /* glsl */ `
+export const GLOBE_BARE_SHADER = /* glsl */ `
 ${WEATHER_RECEIVER_GLSL}
+${ELEVATION_RECEIVER_GLSL}
 czm_material czm_getMaterial(czm_materialInput materialInput) {
   czm_material material = czm_getDefaultMaterial(materialInput);
   vec4 wx = pe_weather((czm_inverseView * vec4(-materialInput.positionToEyeEC, 1.0)).xyz);
-  material.diffuse = wx.rgb;
-  material.alpha = wx.a;
+  // One overlay shows at a time.
+  vec4 el = pe_elevation(-materialInput.positionToEyeEC);
+  material.diffuse = el.a > 0.0 ? el.rgb : wx.rgb;
+  material.alpha = max(el.a, wx.a);
   return material;
 }
 `
@@ -100,27 +110,30 @@ function viewshedReceiverUniforms(viewshed: ViewshedTool): Record<string, unknow
   return out
 }
 
-/** Initial values for the weather uniforms; `syncWeather` puts in the live ones. */
-function weatherUniforms(weather: WeatherBinding): Record<string, unknown> {
+/** Initial values for the weather and elevation uniforms; `syncOverlays` puts in the live ones. */
+function overlayUniforms(weather: WeatherBinding, elevation: ElevationBinding): Record<string, unknown> {
   const placeholder = document.createElement('canvas')
   placeholder.width = 1
   placeholder.height = 1
   return {
     [WEATHER_UNIFORMS.texture]: placeholder,
     [WEATHER_UNIFORMS.rect]: weather.rect,
-    [WEATHER_UNIFORMS.params]: weather.params
+    [WEATHER_UNIFORMS.params]: weather.params,
+    [ELEVATION_UNIFORMS.camera]: elevation.camera,
+    [ELEVATION_UNIFORMS.params]: elevation.params
   }
 }
 
 export class GlobeMaterial {
   private material: Material | null = null
-  private weatherMaterial: Material | null = null
+  private bareMaterial: Material | null = null
 
   constructor(
     private readonly scene: Scene,
     private readonly shadows: TerrainShadows,
     private readonly viewshed: ViewshedTool,
-    private readonly weather: WeatherBinding
+    private readonly weather: WeatherBinding,
+    private readonly elevation: ElevationBinding
   ) {}
 
   private ensureMaterial(): Material {
@@ -134,7 +147,7 @@ export class GlobeMaterial {
           clay: 0,
           ...receiverUniforms(this.shadows),
           ...viewshedReceiverUniforms(this.viewshed),
-          ...weatherUniforms(this.weather)
+          ...overlayUniforms(this.weather, this.elevation)
         },
         source: GLOBE_SHADER
       }
@@ -151,7 +164,8 @@ export class GlobeMaterial {
    */
   apply(globeShown: boolean, terrainShadows: boolean, viewshedActive: boolean, clay: boolean): void {
     const globe = this.scene.globe
-    if (!globeShown || (!terrainShadows && !viewshedActive && !clay && this.weather.params.x <= 0)) {
+    const overlaid = this.weather.params.x > 0 || this.elevation.params.x > 0
+    if (!globeShown || (!terrainShadows && !viewshedActive && !clay && !overlaid)) {
       if (globe.material) globe.material = undefined as unknown as Material
       this.scene.requestRender()
       return
@@ -162,21 +176,23 @@ export class GlobeMaterial {
       ;(m.uniforms as Record<string, unknown>).shadowOpacity = terrainShadows ? SHADOW_OPACITY : 0
       ;(m.uniforms as Record<string, unknown>).clay = clay ? 1 : 0
     } else {
-      m = this.weatherMaterial ??= new Material({
+      m = this.bareMaterial ??= new Material({
         translucent: false,
-        fabric: { type: 'PhotoEarthGlobeWeather', uniforms: weatherUniforms(this.weather), source: GLOBE_WEATHER_SHADER }
+        fabric: { type: 'PhotoEarthGlobeBare', uniforms: overlayUniforms(this.weather, this.elevation), source: GLOBE_BARE_SHADER }
       })
     }
-    this.syncWeather(m)
+    this.syncOverlays(m)
     if (globe.material !== m) globe.material = m
     this.scene.requestRender()
   }
 
   /** A material starts with copies of its values; this hands it the live ones. */
-  private syncWeather(m: Material): void {
+  private syncOverlays(m: Material): void {
     const u = m.uniforms as Record<string, unknown>
     if (this.weather.texture) u[WEATHER_UNIFORMS.texture] = this.weather.texture
     u[WEATHER_UNIFORMS.rect] = this.weather.rect
     u[WEATHER_UNIFORMS.params] = this.weather.params
+    u[ELEVATION_UNIFORMS.camera] = this.elevation.camera
+    u[ELEVATION_UNIFORMS.params] = this.elevation.params
   }
 }
